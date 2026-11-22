@@ -38,23 +38,33 @@ function bootstrap() {
  * @return string Modified canonical URL.
  */
 function filter_singular_canonical_url( $canonical_url, $post ) {
-	global $wp, $wp_rewrite;
-
 	if ( ! $post instanceof WP_Post || get_queried_object_id() !== $post->ID ) {
 		// Only modify the canonical URL of the current request.
 		return $canonical_url;
 	}
 
 	// Rebuild from the permalink, discarding Core's comment pagination.
-	$canonical_url = get_permalink( $post );
-	$page          = (int) get_query_var( 'page', 0 );
+	return get_singular_page_url( $post, (int) get_query_var( 'page', 0 ) );
+}
 
-	if ( $page < 2 ) {
-		return $canonical_url;
+/**
+ * Get the URL of a page of a post split by page breaks.
+ *
+ * @param WP_Post $post        The post.
+ * @param int     $page_number The page number.
+ * @return string The URL of the page.
+ */
+function get_singular_page_url( $post, $page_number ) {
+	global $wp, $wp_rewrite;
+
+	$url = get_permalink( $post );
+
+	if ( $page_number < 2 ) {
+		return $url;
 	}
 
 	if ( ! $wp_rewrite->using_permalinks() ) {
-		return add_query_arg( 'page', $page, $canonical_url );
+		return add_query_arg( 'page', $page_number, $url );
 	}
 
 	/*
@@ -68,10 +78,10 @@ function filter_singular_canonical_url( $canonical_url, $post ) {
 	 */
 	$is_static_front_page = 'page' === get_option( 'show_on_front' ) && (int) get_option( 'page_on_front' ) === $post->ID;
 	if ( ! empty( $wp->query_vars['paged'] ) || $is_static_front_page ) {
-		return trailingslashit( $canonical_url ) . user_trailingslashit( "{$wp_rewrite->pagination_base}/{$page}", 'single_paged' );
+		return trailingslashit( $url ) . user_trailingslashit( "{$wp_rewrite->pagination_base}/{$page_number}", 'single_paged' );
 	}
 
-	return trailingslashit( $canonical_url ) . user_trailingslashit( (string) $page, 'single_paged' );
+	return trailingslashit( $url ) . user_trailingslashit( (string) $page_number, 'single_paged' );
 }
 
 /**
@@ -97,6 +107,53 @@ function render_archive_canonical_url() {
  * @return string|false The canonical URL, false if the request is not a supported archive.
  */
 function get_archive_canonical_url() {
+	$archive = get_archive_base_url();
+
+	if ( ! $archive ) {
+		return false;
+	}
+
+	list( 'type' => $type, 'base_url' => $base_url, 'object' => $object ) = $archive;
+
+	$paged         = max( 1, (int) get_query_var( 'paged', 1 ) );
+	$canonical_url = add_pagination_to_url( $base_url, $paged );
+
+	/**
+	 * Filters the canonical URL of an archive page.
+	 *
+	 * The dynamic portion of the hook name, `$type`, refers to the archive
+	 * type. Possible hook names include:
+	 *
+	 * - `very_basic_seo_home-archive_canonical_url`
+	 * - `very_basic_seo_term-archive_canonical_url`
+	 * - `very_basic_seo_author-archive_canonical_url`
+	 * - `very_basic_seo_post-type-archive_canonical_url`
+	 * - `very_basic_seo_date-archive_canonical_url`
+	 *
+	 * Return a falsey value to prevent the canonical URL from being output.
+	 *
+	 * @param string|false $canonical_url  The canonical URL.
+	 * @param int          $paged          The current page number.
+	 * @param string       $base_url       The URL of the first page of the archive.
+	 * @param mixed        $queried_object The queried object, null for the home and date archives.
+	 */
+	return apply_filters( "very_basic_seo_{$type}-archive_canonical_url", $canonical_url, $paged, $base_url, $object );
+}
+
+/**
+ * Get the URL of the first page of the current archive.
+ *
+ * Search results and 404 pages are not supported archives.
+ *
+ * @return array|false {
+ *     The archive details, false if the request is not a supported archive.
+ *
+ *     @type string $type     The archive type: home, term, author, post-type or date.
+ *     @type string $base_url The URL of the first page of the archive.
+ *     @type mixed  $object   The queried object, null for the home and date archives.
+ * }
+ */
+function get_archive_base_url() {
 	if ( is_singular() || is_search() || is_404() || is_feed() || is_embed() ) {
 		return false;
 	}
@@ -129,29 +186,11 @@ function get_archive_canonical_url() {
 		return false;
 	}
 
-	$paged         = max( 1, (int) get_query_var( 'paged', 1 ) );
-	$canonical_url = add_pagination_to_url( $base_url, $paged );
-
-	/**
-	 * Filters the canonical URL of an archive page.
-	 *
-	 * The dynamic portion of the hook name, `$type`, refers to the archive
-	 * type. Possible hook names include:
-	 *
-	 * - `very_basic_seo_home-archive_canonical_url`
-	 * - `very_basic_seo_term-archive_canonical_url`
-	 * - `very_basic_seo_author-archive_canonical_url`
-	 * - `very_basic_seo_post-type-archive_canonical_url`
-	 * - `very_basic_seo_date-archive_canonical_url`
-	 *
-	 * Return a falsey value to prevent the canonical URL from being output.
-	 *
-	 * @param string|false $canonical_url  The canonical URL.
-	 * @param int          $paged          The current page number.
-	 * @param string       $base_url       The URL of the first page of the archive.
-	 * @param mixed        $queried_object The queried object, null for the home and date archives.
-	 */
-	return apply_filters( "very_basic_seo_{$type}-archive_canonical_url", $canonical_url, $paged, $base_url, $object );
+	return array(
+		'type'     => $type,
+		'base_url' => $base_url,
+		'object'   => $object,
+	);
 }
 
 /**
