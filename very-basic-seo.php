@@ -27,5 +27,6 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 require_once __DIR__ . '/inc/namespace.php';
 require_once __DIR__ . '/inc/canonical.php';
+require_once __DIR__ . '/inc/rel-navigation.php';
 
 bootstrap();
