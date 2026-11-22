@@ -10,7 +10,7 @@
  * @wordpress-plugin
  * Plugin Name: Very Basic SEO
  * Description: Very Basic SEO
- * Version: 1.0.0
+ * Version: 0.1.0
  * Requires at least: 6.6
  * Requires PHP: 8.0
  * Author: Peter Wilson
