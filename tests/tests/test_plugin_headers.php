@@ -2,10 +2,10 @@
 /**
  * Test Plugin Readme and PHP Headers
  *
- * @package WpPluginTemplate
+ * @package VeryBasicSEO
  */
 
-namespace PWCC\WpPluginTemplate\Tests;
+namespace PWCC\VeryBasicSEO\Tests;
 
 use WP_UnitTestCase;
 

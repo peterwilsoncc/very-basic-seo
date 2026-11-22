@@ -1,11 +1,11 @@
 <?php
 /**
- * WP Plugin Template
+ * Very Basic SEO
  *
- * @package           WpPluginTemplate
+ * @package           VeryBasicSEO
  */
 
-namespace PWCC\WpPluginTemplate;
+namespace PWCC\VeryBasicSEO;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit; // Exit if accessed directly.
