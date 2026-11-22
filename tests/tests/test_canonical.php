@@ -112,9 +112,9 @@ class Test_Canonical extends WP_UnitTestCase {
 	public function set_up() {
 		parent::set_up();
 
-		update_option( 'posts_per_page', 2 );
-		update_option( 'page_comments', 1 );
-		update_option( 'comments_per_page', 5 );
+		$this->set_option( 'posts_per_page', 2 );
+		$this->set_option( 'page_comments', 1 );
+		$this->set_option( 'comments_per_page', 5 );
 
 		$this->set_permalink_structure( self::PERMALINK_STRUCTURE );
 
@@ -135,12 +135,32 @@ class Test_Canonical extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Set an option's value for the current test.
+	 *
+	 * Uses the `pre_option_{$option}` filter rather than updating the database.
+	 * Hooks are reset during tear down, so the value only applies to the
+	 * current test.
+	 *
+	 * @param string     $option Option name.
+	 * @param string|int $value  Option value, cast to a string as if read from the database.
+	 */
+	public function set_option( $option, $value ) {
+		$value = (string) $value;
+		add_filter(
+			"pre_option_{$option}",
+			static function () use ( $value ) {
+				return $value;
+			}
+		);
+	}
+
+	/**
 	 * Configure the site to display a static front page and a posts page.
 	 */
 	public function set_static_front_page() {
-		update_option( 'show_on_front', 'page' );
-		update_option( 'page_on_front', self::$ids['static_front'] );
-		update_option( 'page_for_posts', self::$ids['blog'] );
+		$this->set_option( 'show_on_front', 'page' );
+		$this->set_option( 'page_on_front', self::$ids['static_front'] );
+		$this->set_option( 'page_for_posts', self::$ids['blog'] );
 	}
 
 	/**

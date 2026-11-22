@@ -118,9 +118,9 @@ class Test_Rel_Navigation extends WP_UnitTestCase {
 	public function set_up() {
 		parent::set_up();
 
-		update_option( 'posts_per_page', 2 );
-		update_option( 'page_comments', 1 );
-		update_option( 'comments_per_page', 5 );
+		$this->set_option( 'posts_per_page', 2 );
+		$this->set_option( 'page_comments', 1 );
+		$this->set_option( 'comments_per_page', 5 );
 
 		$this->set_permalink_structure( self::PERMALINK_STRUCTURE );
 
@@ -141,12 +141,32 @@ class Test_Rel_Navigation extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Set an option's value for the current test.
+	 *
+	 * Uses the `pre_option_{$option}` filter rather than updating the database.
+	 * Hooks are reset during tear down, so the value only applies to the
+	 * current test.
+	 *
+	 * @param string     $option Option name.
+	 * @param string|int $value  Option value, cast to a string as if read from the database.
+	 */
+	public function set_option( $option, $value ) {
+		$value = (string) $value;
+		add_filter(
+			"pre_option_{$option}",
+			static function () use ( $value ) {
+				return $value;
+			}
+		);
+	}
+
+	/**
 	 * Configure the site to display a static front page and a posts page.
 	 */
 	public function set_static_front_page() {
-		update_option( 'show_on_front', 'page' );
-		update_option( 'page_on_front', self::$ids['static_front'] );
-		update_option( 'page_for_posts', self::$ids['blog'] );
+		$this->set_option( 'show_on_front', 'page' );
+		$this->set_option( 'page_on_front', self::$ids['static_front'] );
+		$this->set_option( 'page_for_posts', self::$ids['blog'] );
 	}
 
 	/**
@@ -395,6 +415,131 @@ class Test_Rel_Navigation extends WP_UnitTestCase {
 			'front page, page 2' => array( '/?page=2', '/', '/?page=3' ),
 			'posts page'         => array( '/?page_id={blog}', false, '/?page_id={blog}&paged=2' ),
 			'posts page, page 2' => array( '/?page_id={blog}&paged=2', '/?page_id={blog}', '/?page_id={blog}&paged=3' ),
+		);
+	}
+
+	/**
+	 * Test the rel navigation links filter is applied with the expected arguments.
+	 *
+	 * @dataProvider data_rel_navigation_links_filter
+	 *
+	 * @param string       $path          Path to request.
+	 * @param string|false $expected_type Expected request type passed to the filter.
+	 * @param string|false $expected_prev Expected prev path passed to the filter, false for no link.
+	 * @param string|false $expected_next Expected next path passed to the filter, false for no link.
+	 */
+	public function test_rel_navigation_links_filter( $path, $expected_type, $expected_prev, $expected_next ) {
+		$filter = new \MockAction();
+		add_filter( 'very_basic_seo_rel_navigation_links', array( $filter, 'filter' ), 10, 3 );
+
+		$this->go_to( home_url( $path ) );
+		get_echo( 'wp_head' );
+
+		$this->assertSame( 1, $filter->get_call_count(), 'The filter should be called once.' );
+
+		$args     = $filter->get_args()[0];
+		$expected = array(
+			'prev' => false === $expected_prev ? false : home_url( $expected_prev ),
+			'next' => false === $expected_next ? false : home_url( $expected_next ),
+		);
+		$this->assertSame( $expected, $args[0], 'The links should be passed to the filter.' );
+		$this->assertSame( $expected_type, $args[1], 'The request type should be passed to the filter.' );
+		$this->assertSame( get_queried_object(), $args[2], 'The queried object should be passed to the filter.' );
+	}
+
+	/**
+	 * Data provider for test_rel_navigation_links_filter.
+	 *
+	 * @return array[] Test data.
+	 */
+	public function data_rel_navigation_links_filter() {
+		return array(
+			'home'              => array( '/page/2/', 'home', '/', '/page/3/' ),
+			'category'          => array( '/category/rel-cat/page/2/', 'term', '/category/rel-cat/', '/category/rel-cat/page/3/' ),
+			'author'            => array( '/author/rel-author/page/2/', 'author', '/author/rel-author/', '/author/rel-author/page/3/' ),
+			'post type archive' => array( '/vbs-rel-archives/page/2/', 'post-type', '/vbs-rel-archives/', false ),
+			'date'              => array( '/2025/06/page/2/', 'date', '/2025/06/', '/2025/06/page/3/' ),
+			'paged post'        => array( '/2025/06/15/rel-paged-post/2/', 'singular', '/2025/06/15/rel-paged-post/', '/2025/06/15/rel-paged-post/3/' ),
+			'single post'       => array( '/2025/06/15/rel-single-post/', 'singular', false, false ),
+			'search'            => array( '/?s=archive', false, false, false ),
+			'not found'         => array( '/does-not-exist/', false, false, false ),
+		);
+	}
+
+	/**
+	 * Test the rel navigation links filter can modify, remove and add links.
+	 *
+	 * @dataProvider data_rel_navigation_links_filter_modifies_links
+	 *
+	 * @param string       $path          Path to request.
+	 * @param array        $filtered      Links returned by the filter.
+	 * @param string|false $expected_prev Expected prev URL, false for no link.
+	 * @param string|false $expected_next Expected next URL, false for no link.
+	 */
+	public function test_rel_navigation_links_filter_modifies_links( $path, $filtered, $expected_prev, $expected_next ) {
+		add_filter(
+			'very_basic_seo_rel_navigation_links',
+			static function () use ( $filtered ) {
+				return $filtered;
+			}
+		);
+
+		$this->go_to( home_url( $path ) );
+		$links = $this->get_rendered_rel_navigation();
+
+		$this->assertSame( false === $expected_prev ? array() : array( $expected_prev ), $links['prev'], 'Unexpected rel="prev" link.' );
+		$this->assertSame( false === $expected_next ? array() : array( $expected_next ), $links['next'], 'Unexpected rel="next" link.' );
+	}
+
+	/**
+	 * Data provider for test_rel_navigation_links_filter_modifies_links.
+	 *
+	 * @return array[] Test data.
+	 */
+	public function data_rel_navigation_links_filter_modifies_links() {
+		return array(
+			'modify links'     => array(
+				'/page/2/',
+				array(
+					'prev' => 'https://example.com/prev/',
+					'next' => 'https://example.com/next/',
+				),
+				'https://example.com/prev/',
+				'https://example.com/next/',
+			),
+			'remove links'     => array(
+				'/page/2/',
+				array(
+					'prev' => false,
+					'next' => '',
+				),
+				false,
+				false,
+			),
+			'add links'        => array(
+				'/?s=archive',
+				array(
+					'prev' => 'https://example.com/prev/',
+					'next' => 'https://example.com/next/',
+				),
+				'https://example.com/prev/',
+				'https://example.com/next/',
+			),
+			'missing keys'     => array(
+				'/page/2/',
+				array(),
+				false,
+				false,
+			),
+			'non-string links' => array(
+				'/page/2/',
+				array(
+					'prev' => array( 'https://example.com/prev/' ),
+					'next' => 1,
+				),
+				false,
+				false,
+			),
 		);
 	}
 }
