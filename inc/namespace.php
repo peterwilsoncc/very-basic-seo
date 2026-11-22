@@ -17,4 +17,5 @@ const PLUGIN_VERSION = '0.1.0';
  * Bootstrap the plugin.
  */
 function bootstrap() {
+	Canonical\bootstrap();
 }

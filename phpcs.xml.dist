@@ -28,7 +28,13 @@
 	<rule ref="WordPress.NamingConventions.PrefixAllGlobals">
 		<properties>
 			<!-- Value: replace the function, class, and variable prefixes used. Separate multiple prefixes with a comma. -->
-			<property name="prefixes" type="array" value="pwcc_,_pwcc_"/>
+			<property name="prefixes" type="array" value="pwcc_,_pwcc_,very_basic_seo_"/>
+		</properties>
+	</rule>
+	<rule ref="WordPress.NamingConventions.ValidHookName">
+		<properties>
+			<!-- Allow hyphens in hook names, eg very_basic_seo_{$type}-archive_canonical_url. -->
+			<property name="additionalWordDelimiters" value="-"/>
 		</properties>
 	</rule>
 	<rule ref="WordPress.WP.I18n">
