@@ -9,3 +9,5 @@
 /package-lock.json export-ignore
 /bin/ export-ignore
 /tests/ export-ignore
+/.nvmrc export-ignore
+/eslint.config.js export-ignore
