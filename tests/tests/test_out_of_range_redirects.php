@@ -204,7 +204,7 @@ class Test_Out_Of_Range_Redirects extends WP_UnitTestCase {
 	 */
 	public function get_redirect( $callback ) {
 		$this->redirect = false;
-		add_filter( 'x_redirect_by', array( $this, 'intercept_redirect' ), PHP_INT_MAX, 3 );
+		add_filter( 'x_redirect_by', array( $this, 'intercept_redirect' ), 100, 3 );
 
 		try {
 			call_user_func( $callback );
@@ -213,7 +213,7 @@ class Test_Out_Of_Range_Redirects extends WP_UnitTestCase {
 				throw $e;
 			}
 		} finally {
-			remove_filter( 'x_redirect_by', array( $this, 'intercept_redirect' ), PHP_INT_MAX );
+			remove_filter( 'x_redirect_by', array( $this, 'intercept_redirect' ), 100 );
 		}
 
 		return $this->redirect;
@@ -397,12 +397,260 @@ class Test_Out_Of_Range_Redirects extends WP_UnitTestCase {
 			'paged post, last page'            => array( '/2025/06/15/rp-paged-post/3/' ),
 			'paged page, last page'            => array( '/rp-paged-page/3/' ),
 			'single post'                      => array( '/2025/06/15/rp-single-post/' ),
-			'comment page, last page'          => array( '/2025/06/15/rp-single-post/comment-page-2/' ),
-			'comment page, past last'          => array( '/2025/06/15/rp-single-post/comment-page-99/' ),
 			'home, page 2'                     => array( '/page/2/' ),
 			'home, past last page (404)'       => array( '/page/999/' ),
 			'paged post, page 2, query string' => array( '/2025/06/15/rp-paged-post/2/?param=value' ),
 			'single post, query string'        => array( '/2025/06/15/rp-single-post/?param=value' ),
+		);
+	}
+
+	/**
+	 * Test out of range comment pages redirect to the post with a 302 status.
+	 *
+	 * The single post fixture has 10 comments, 5 per page: 2 comment pages.
+	 * The paged post fixture has no comments: 1 comment page.
+	 *
+	 * @dataProvider data_out_of_range_comment_page_redirect
+	 *
+	 * @param string $path              Path to request.
+	 * @param string $expected_location Expected location path.
+	 */
+	public function test_out_of_range_comment_page_redirect( $path, $expected_location ) {
+		$this->assert_redirect( $expected_location, 302, 'Very Basic SEO', $this->get_template_redirect( $path ) );
+	}
+
+	/**
+	 * Data provider for test_out_of_range_comment_page_redirect.
+	 *
+	 * @return array[] Test data.
+	 */
+	public function data_out_of_range_comment_page_redirect() {
+		return array(
+			'comment page 3'                 => array( '/2025/06/15/rp-single-post/comment-page-3/', '/2025/06/15/rp-single-post/' ),
+			'comment page 99'                => array( '/2025/06/15/rp-single-post/comment-page-99/', '/2025/06/15/rp-single-post/' ),
+			'comment page 3, query string'   => array( '/2025/06/15/rp-single-post/comment-page-3/?param=value', '/2025/06/15/rp-single-post/?param=value' ),
+			'comment page 3, query strings'  => array( '/2025/06/15/rp-single-post/comment-page-3/?param=value&other=value2', '/2025/06/15/rp-single-post/?param=value&other=value2' ),
+			'post without comments, page 2'  => array( '/2025/06/15/rp-paged-post/comment-page-2/', '/2025/06/15/rp-paged-post/' ),
+			'paged page without comments, 2' => array( '/rp-paged-page/comment-page-2/', '/rp-paged-page/' ),
+		);
+	}
+
+	/**
+	 * Test out of range comment pages redirect to the post with plain permalinks.
+	 *
+	 * @dataProvider data_out_of_range_comment_page_redirect_plain_permalinks
+	 *
+	 * @param string $path              Path to request, may contain fixture ID placeholders.
+	 * @param string $expected_location Expected location path, may contain fixture ID placeholders.
+	 */
+	public function test_out_of_range_comment_page_redirect_plain_permalinks( $path, $expected_location ) {
+		$this->set_permalink_structure( '' );
+
+		$this->assert_redirect( $expected_location, 302, 'Very Basic SEO', $this->get_template_redirect( $path ) );
+	}
+
+	/**
+	 * Data provider for test_out_of_range_comment_page_redirect_plain_permalinks.
+	 *
+	 * @return array[] Test data.
+	 */
+	public function data_out_of_range_comment_page_redirect_plain_permalinks() {
+		return array(
+			'comment page 3'               => array( '/?p={single_post}&cpage=3', '/?p={single_post}' ),
+			'comment page 3, query string' => array( '/?p={single_post}&cpage=3&param=value', '/?p={single_post}&param=value' ),
+		);
+	}
+
+	/**
+	 * Test comment pages redirect to the post with a 301 when comment pagination is disabled.
+	 *
+	 * With comment pagination disabled, all comments are displayed on the post
+	 * so comment pages are permanently redirected to the post by WordPress
+	 * Core's `redirect_canonical()`. The status is not modified, including for
+	 * pages beyond the number of comment pages had pagination been enabled.
+	 *
+	 * @dataProvider data_comment_page_redirect_comment_pagination_disabled
+	 *
+	 * @param string $path              Path to request.
+	 * @param string $expected_location Expected location path.
+	 */
+	public function test_comment_page_redirect_comment_pagination_disabled( $path, $expected_location ) {
+		$this->set_option( 'page_comments', 0 );
+
+		$this->assert_redirect( $expected_location, 301, 'WordPress', $this->get_template_redirect( $path ) );
+	}
+
+	/**
+	 * Data provider for test_comment_page_redirect_comment_pagination_disabled.
+	 *
+	 * @return array[] Test data.
+	 */
+	public function data_comment_page_redirect_comment_pagination_disabled() {
+		return array(
+			'comment page 1'               => array( '/2025/06/15/rp-single-post/comment-page-1/', '/2025/06/15/rp-single-post/' ),
+			'comment page 2'               => array( '/2025/06/15/rp-single-post/comment-page-2/', '/2025/06/15/rp-single-post/' ),
+			'comment page 3'               => array( '/2025/06/15/rp-single-post/comment-page-3/', '/2025/06/15/rp-single-post/' ),
+			'comment page 99'              => array( '/2025/06/15/rp-single-post/comment-page-99/', '/2025/06/15/rp-single-post/' ),
+			'comment page 2, query string' => array( '/2025/06/15/rp-single-post/comment-page-2/?param=value', '/2025/06/15/rp-single-post/?param=value' ),
+		);
+	}
+
+	/**
+	 * Test comment pages redirect to the post with a 301 when comment pagination is disabled with plain permalinks.
+	 *
+	 * WordPress Core only redirects comment pages with pretty permalinks, so the
+	 * plugin performs these redirects, matching Core's 301 status.
+	 *
+	 * @dataProvider data_comment_page_redirect_comment_pagination_disabled_plain_permalinks
+	 *
+	 * @param string $path              Path to request, may contain fixture ID placeholders.
+	 * @param string $expected_location Expected location path, may contain fixture ID placeholders.
+	 */
+	public function test_comment_page_redirect_comment_pagination_disabled_plain_permalinks( $path, $expected_location ) {
+		$this->set_permalink_structure( '' );
+		$this->set_option( 'page_comments', 0 );
+
+		$this->assert_redirect( $expected_location, 301, 'Very Basic SEO', $this->get_template_redirect( $path ) );
+	}
+
+	/**
+	 * Data provider for test_comment_page_redirect_comment_pagination_disabled_plain_permalinks.
+	 *
+	 * @return array[] Test data.
+	 */
+	public function data_comment_page_redirect_comment_pagination_disabled_plain_permalinks() {
+		return array(
+			'comment page 1'               => array( '/?p={single_post}&cpage=1', '/?p={single_post}' ),
+			'comment page 2'               => array( '/?p={single_post}&cpage=2', '/?p={single_post}' ),
+			'comment page 3'               => array( '/?p={single_post}&cpage=3', '/?p={single_post}' ),
+			'comment page 2, query string' => array( '/?p={single_post}&cpage=2&param=value', '/?p={single_post}&param=value' ),
+		);
+	}
+
+	/**
+	 * Test comment page redirects when the oldest comments are displayed first.
+	 *
+	 * With `default_comments_page` set to `oldest`, the post displays the first
+	 * comment page so WordPress Core permanently redirects comment page 1 to the
+	 * post. Core only does so with pretty permalinks. Out of range comment pages
+	 * redirect to the post with a 302.
+	 *
+	 * @dataProvider data_comment_page_redirect_oldest_first
+	 *
+	 * @param string $path              Path to request, may contain fixture ID placeholders.
+	 * @param string $expected_location Expected location path, may contain fixture ID placeholders.
+	 * @param int    $expected_status   Expected HTTP status code.
+	 * @param string $expected_by       Expected X-Redirect-By value.
+	 * @param string $permalinks        Permalink structure, pretty or plain.
+	 */
+	public function test_comment_page_redirect_oldest_first( $path, $expected_location, $expected_status, $expected_by, $permalinks ) {
+		if ( 'plain' === $permalinks ) {
+			$this->set_permalink_structure( '' );
+		}
+		$this->set_option( 'default_comments_page', 'oldest' );
+
+		$this->assert_redirect( $expected_location, $expected_status, $expected_by, $this->get_template_redirect( $path ) );
+	}
+
+	/**
+	 * Data provider for test_comment_page_redirect_oldest_first.
+	 *
+	 * @return array[] Test data.
+	 */
+	public function data_comment_page_redirect_oldest_first() {
+		return array(
+			// Redirected by WordPress Core, status not modified.
+			'comment page 1'                   => array( '/2025/06/15/rp-single-post/comment-page-1/', '/2025/06/15/rp-single-post/', 301, 'WordPress', 'pretty' ),
+			'comment page 1, query string'     => array( '/2025/06/15/rp-single-post/comment-page-1/?param=value', '/2025/06/15/rp-single-post/?param=value', 301, 'WordPress', 'pretty' ),
+
+			// Out of range, redirected by the plugin.
+			'comment page 3'                   => array( '/2025/06/15/rp-single-post/comment-page-3/', '/2025/06/15/rp-single-post/', 302, 'Very Basic SEO', 'pretty' ),
+			'comment page 3, query string'     => array( '/2025/06/15/rp-single-post/comment-page-3/?param=value', '/2025/06/15/rp-single-post/?param=value', 302, 'Very Basic SEO', 'pretty' ),
+			'comment page 3, plain permalinks' => array( '/?p={single_post}&cpage=3', '/?p={single_post}', 302, 'Very Basic SEO', 'plain' ),
+		);
+	}
+
+	/**
+	 * Test in range comment pages do not redirect when the oldest comments are displayed first.
+	 *
+	 * With plain permalinks WordPress Core does not redirect comment page 1 to
+	 * the post and as the page is in range, nor does the plugin.
+	 *
+	 * @dataProvider data_no_redirect_comment_page_oldest_first
+	 *
+	 * @param string $path       Path to request, may contain fixture ID placeholders.
+	 * @param string $permalinks Permalink structure, pretty or plain.
+	 */
+	public function test_no_redirect_comment_page_oldest_first( $path, $permalinks ) {
+		if ( 'plain' === $permalinks ) {
+			$this->set_permalink_structure( '' );
+		}
+		$this->set_option( 'default_comments_page', 'oldest' );
+
+		$this->assertFalse( $this->get_template_redirect( $path ) );
+	}
+
+	/**
+	 * Data provider for test_no_redirect_comment_page_oldest_first.
+	 *
+	 * @return array[] Test data.
+	 */
+	public function data_no_redirect_comment_page_oldest_first() {
+		return array(
+			'post'                             => array( '/2025/06/15/rp-single-post/', 'pretty' ),
+			'comment page 2, last page'        => array( '/2025/06/15/rp-single-post/comment-page-2/', 'pretty' ),
+			'comment page 2, plain permalinks' => array( '/?p={single_post}&cpage=2', 'plain' ),
+			'comment page 1, plain permalinks' => array( '/?p={single_post}&cpage=1', 'plain' ),
+		);
+	}
+
+	/**
+	 * Test in range comment pages do not redirect.
+	 *
+	 * @dataProvider data_no_redirect_comment_page
+	 *
+	 * @param string $path Path to request, may contain fixture ID placeholders.
+	 */
+	public function test_no_redirect_comment_page( $path ) {
+		$this->assertFalse( $this->get_template_redirect( $path ) );
+	}
+
+	/**
+	 * Data provider for test_no_redirect_comment_page.
+	 *
+	 * @return array[] Test data.
+	 */
+	public function data_no_redirect_comment_page() {
+		return array(
+			'comment page 1'                => array( '/2025/06/15/rp-single-post/comment-page-1/' ),
+			'comment page 2, last page'     => array( '/2025/06/15/rp-single-post/comment-page-2/' ),
+			'comment page 2, query string'  => array( '/2025/06/15/rp-single-post/comment-page-2/?param=value' ),
+			'post without comments, page 1' => array( '/2025/06/15/rp-paged-post/comment-page-1/' ),
+		);
+	}
+
+	/**
+	 * Test in range comment pages do not redirect with plain permalinks.
+	 *
+	 * @dataProvider data_no_redirect_comment_page_plain_permalinks
+	 *
+	 * @param string $path Path to request, may contain fixture ID placeholders.
+	 */
+	public function test_no_redirect_comment_page_plain_permalinks( $path ) {
+		$this->set_permalink_structure( '' );
+
+		$this->assertFalse( $this->get_template_redirect( $path ) );
+	}
+
+	/**
+	 * Data provider for test_no_redirect_comment_page_plain_permalinks.
+	 *
+	 * @return array[] Test data.
+	 */
+	public function data_no_redirect_comment_page_plain_permalinks() {
+		return array(
+			'comment page 1' => array( '/?p={single_post}&cpage=1' ),
+			'comment page 2' => array( '/?p={single_post}&cpage=2' ),
 		);
 	}
 
