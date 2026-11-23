@@ -65,6 +65,20 @@ function filter_singular_canonical_url( $canonical_url, $post ) {
 }
 
 /**
+ * Get the number of pages of a post split by page breaks.
+ *
+ * @param WP_Post $post The post.
+ * @return int The number of pages, 1 if the post is not split.
+ */
+function get_singular_page_count( $post ) {
+	global $wp_query;
+
+	$post_data = $wp_query->generate_postdata( $post );
+
+	return $post_data ? max( 1, (int) $post_data['numpages'] ) : 1;
+}
+
+/**
  * Get the URL of a page of a post split by page breaks.
  *
  * @param WP_Post $post        The post.
