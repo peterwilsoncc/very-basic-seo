@@ -20,6 +20,7 @@ function bootstrap() {
 	Canonical\bootstrap();
 	RelNavigation\bootstrap();
 	Redirects\bootstrap();
+	GuessRedirects\bootstrap();
 }
 
 /**
