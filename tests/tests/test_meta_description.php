@@ -543,4 +543,90 @@ class Test_Meta_Description extends Test_Case {
 			'integer'      => array( 1 ),
 		);
 	}
+	/**
+	 * Test the home page description setting is used on the front page.
+	 *
+	 * The setting takes priority on the front page, whether it displays the
+	 * latest posts or a static page. When empty, the front page falls back to
+	 * the site tagline or the static page's excerpt.
+	 *
+	 * @dataProvider data_home_page_description_setting
+	 *
+	 * @param string       $path     Path to request.
+	 * @param string       $setting  Home page description setting.
+	 * @param string|false $expected Expected meta description, false for none.
+	 * @param array        $context  Request context, see set_context().
+	 */
+	public function test_home_page_description_setting( $path, $setting, $expected, $context ) {
+		$this->set_option( 'blogdescription', 'The site tagline.' );
+		$this->set_option( 'very_basic_seo', array( 'home_description' => $setting ) );
+		$this->set_context( $context );
+		$this->go_to( home_url( $path ) );
+
+		$this->assertSame( $expected, $this->get_current_meta_description() );
+	}
+
+	/**
+	 * Data provider for test_home_page_description_setting.
+	 *
+	 * @return array[] Test data.
+	 */
+	public function data_home_page_description_setting() {
+		$static = array( 'static' => true );
+
+		return array(
+			// Front page displaying the latest posts.
+			'latest posts'                     => array( '/', 'The home description.', 'The home description.', array() ),
+			'latest posts, page 2'             => array( '/page/2/', 'The home description.', 'The home description.', array() ),
+			'latest posts, plain permalinks'   => array( '/', 'The home description.', 'The home description.', array( 'permalinks' => 'plain' ) ),
+			'latest posts, empty setting'      => array( '/', '', 'The site tagline.', array() ),
+			'latest posts, whitespace setting' => array( '/', " \n ", 'The site tagline.', array() ),
+			'latest posts, setting cleaned'    => array( '/', "<p>The  home\n description.</p>", 'The home description.', array() ),
+
+			// Front page displaying a static page.
+			'static front page'                => array( '/', 'The home description.', 'The home description.', $static ),
+			'static front page, page 2'        => array( '/page/2/', 'The home description.', 'The home description.', $static ),
+			'static front page, empty setting' => array( '/', '', 'The front page excerpt.', $static ),
+
+			// Not the front page.
+			'posts page'                       => array( '/md-blog/', 'The home description.', 'The posts page excerpt.', $static ),
+			'post'                             => array( '/2025/06/15/md-excerpt-post/', 'The home description.', 'The manual excerpt.', array() ),
+			'category'                         => array( '/category/md-category/', 'The home description.', 'The category description.', array() ),
+		);
+	}
+
+	/**
+	 * Test the meta description filter receives the home page description setting.
+	 *
+	 * @dataProvider data_home_page_description_setting_filtered
+	 *
+	 * @param array  $context       Request context, see set_context().
+	 * @param string $expected_type Expected request type passed to the filter.
+	 */
+	public function test_home_page_description_setting_filtered( $context, $expected_type ) {
+		$this->set_option( 'very_basic_seo', array( 'home_description' => 'The home description.' ) );
+		$this->set_context( $context );
+
+		$filter = new \MockAction();
+		add_filter( 'very_basic_seo_meta_description', array( $filter, 'filter' ), 10, 3 );
+
+		$this->go_to( home_url( '/' ) );
+		get_echo( 'wp_head' );
+
+		$args = $filter->get_args()[0];
+		$this->assertSame( 'The home description.', $args[0], 'The setting should be passed to the filter.' );
+		$this->assertSame( $expected_type, $args[1], 'The request type should be passed to the filter.' );
+	}
+
+	/**
+	 * Data provider for test_home_page_description_setting_filtered.
+	 *
+	 * @return array[] Test data.
+	 */
+	public function data_home_page_description_setting_filtered() {
+		return array(
+			'latest posts'      => array( array(), 'home' ),
+			'static front page' => array( array( 'static' => true ), 'singular' ),
+		);
+	}
 }

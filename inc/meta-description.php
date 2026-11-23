@@ -12,6 +12,9 @@
  * - Authors: the author's biographical info.
  * - Front page displaying the latest posts: the site tagline.
  *
+ * The home page description setting takes priority on the front page,
+ * whether it displays the latest posts or a static page.
+ *
  * Descriptions have HTML removed and whitespace collapsed. No tag is rendered
  * if the description is empty.
  *
@@ -20,6 +23,7 @@
 
 namespace PWCC\VeryBasicSEO\MetaDescription;
 
+use PWCC\VeryBasicSEO\Settings;
 use WP_Post;
 use WP_Term;
 use WP_User;
@@ -83,6 +87,15 @@ function get_meta_description() {
 	} elseif ( is_author() && $object instanceof WP_User ) {
 		$type        = 'author';
 		$description = clean_description( get_the_author_meta( 'description', $object->ID ) );
+	}
+
+	// The home page description setting takes priority on the front page.
+	if ( is_front_page() ) {
+		$home_description = clean_description( Settings\get_setting( 'home_description' ) );
+
+		if ( '' !== $home_description ) {
+			$description = $home_description;
+		}
 	}
 
 	/**

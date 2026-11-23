@@ -36,7 +36,7 @@ class Test_Settings extends Test_Case {
 	 *
 	 * @var string[]
 	 */
-	const ADMIN_GLOBALS = array( 'menu', 'submenu', 'pagenow', 'title', 'plugin_page', '_registered_pages', '_parent_pages' );
+	const ADMIN_GLOBALS = array( 'menu', 'submenu', 'pagenow', 'title', 'plugin_page', '_registered_pages', '_parent_pages', 'wp_settings_sections', 'wp_settings_fields' );
 
 	/**
 	 * Backup of the admin menu globals, restored after each test.
@@ -132,5 +132,150 @@ class Test_Settings extends Test_Case {
 		wp_set_current_user( self::$ids['editor'] );
 
 		$this->assertSame( '', get_echo( 'PWCC\VeryBasicSEO\Settings\render_settings_page' ) );
+	}
+	/**
+	 * Simulate a request for the settings page.
+	 *
+	 * Registers the page, its sections and fields as an administrator.
+	 */
+	public function go_to_settings_page() {
+		wp_set_current_user( self::$ids['administrator'] );
+		Settings\register_settings_page();
+		Settings\register_settings_fields();
+
+		$GLOBALS['pagenow']     = 'options-general.php'; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Simulating the settings page request.
+		$GLOBALS['plugin_page'] = 'very-basic-seo'; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Simulating the settings page request.
+	}
+
+	/**
+	 * Test the setting is registered.
+	 */
+	public function test_setting_registered() {
+		$registered = get_registered_settings();
+
+		$this->assertArrayHasKey( 'very_basic_seo', $registered, 'The setting should be registered.' );
+		$this->assertSame( 'very_basic_seo', $registered['very_basic_seo']['group'], 'The setting should be in the plugin group.' );
+		$this->assertSame( array( 'home_description' => '' ), $registered['very_basic_seo']['default'], 'The setting should have defaults.' );
+		$this->assertSame(
+			array( 'type' => 'string' ),
+			$registered['very_basic_seo']['show_in_rest']['schema']['properties']['home_description'],
+			'The home page description should be available to the REST API.'
+		);
+	}
+
+	/**
+	 * Test getting a setting.
+	 *
+	 * @dataProvider data_get_setting
+	 *
+	 * @param mixed  $option   Stored option value, null if not stored.
+	 * @param string $expected Expected home page description setting.
+	 */
+	public function test_get_setting( $option, $expected ) {
+		if ( null !== $option ) {
+			update_option( 'very_basic_seo', $option );
+		}
+
+		$this->assertSame( $expected, Settings\get_setting( 'home_description' ) );
+	}
+
+	/**
+	 * Data provider for test_get_setting.
+	 *
+	 * @return array[] Test data.
+	 */
+	public function data_get_setting() {
+		return array(
+			'not stored'      => array( null, '' ),
+			'stored'          => array( array( 'home_description' => 'Stored description.' ), 'Stored description.' ),
+			'missing setting' => array( array( 'other' => 'value' ), '' ),
+		);
+	}
+
+	/**
+	 * Test getting an unknown setting returns null.
+	 */
+	public function test_get_unknown_setting() {
+		$this->assertNull( Settings\get_setting( 'unknown' ) );
+	}
+
+	/**
+	 * Test the settings are sanitized when saved.
+	 *
+	 * @dataProvider data_settings_sanitized
+	 *
+	 * @param mixed $value    Value to save.
+	 * @param array $expected Expected stored settings.
+	 */
+	public function test_settings_sanitized( $value, $expected ) {
+		update_option( 'very_basic_seo', $value );
+
+		$this->assertSame( $expected, get_option( 'very_basic_seo' ) );
+	}
+
+	/**
+	 * Data provider for test_settings_sanitized.
+	 *
+	 * @return array[] Test data.
+	 */
+	public function data_settings_sanitized() {
+		return array(
+			'plain text'       => array( array( 'home_description' => 'A description.' ), array( 'home_description' => 'A description.' ) ),
+			'HTML removed'     => array( array( 'home_description' => '<p>A <strong>bold</strong> description.</p>' ), array( 'home_description' => 'A bold description.' ) ),
+			'line breaks kept' => array( array( 'home_description' => "  Line one.\nLine two.  " ), array( 'home_description' => "Line one.\nLine two." ) ),
+			'unknown removed'  => array(
+				array(
+					'home_description' => 'A description.',
+					'unknown'          => 'value',
+				),
+				array( 'home_description' => 'A description.' ),
+			),
+			'non-string'       => array( array( 'home_description' => array( 'value' ) ), array( 'home_description' => '' ) ),
+			'not an array'     => array( 'a string', array( 'home_description' => '' ) ),
+		);
+	}
+
+	/**
+	 * Test the settings page renders a settings form.
+	 */
+	public function test_settings_page_renders_form() {
+		$this->go_to_settings_page();
+
+		$processor = new \WP_HTML_Tag_Processor( get_echo( 'PWCC\VeryBasicSEO\Settings\render_settings_page' ) );
+
+		$this->assertTrue( $processor->next_tag( 'FORM' ), 'The page should have a form.' );
+		$this->assertSame( 'options.php', $processor->get_attribute( 'action' ), 'The form should submit to options.php.' );
+		$this->assertSame( 'post', $processor->get_attribute( 'method' ), 'The form should use the post method.' );
+
+		$found = array();
+		while ( $processor->next_tag() ) {
+			$name = $processor->get_attribute( 'name' );
+			if ( is_string( $name ) ) {
+				$found[ $name ] = $processor->get_attribute( 'value' );
+			}
+			if ( 'submit' === $processor->get_attribute( 'type' ) ) {
+				$found['submit'] = true;
+			}
+		}
+
+		$this->assertArrayHasKey( 'option_page', $found, 'The form should include the settings fields.' );
+		$this->assertSame( 'very_basic_seo', $found['option_page'], 'The form should save the plugin settings group.' );
+		$this->assertArrayHasKey( 'very_basic_seo[home_description]', $found, 'The form should include the home page description field.' );
+		$this->assertArrayHasKey( 'submit', $found, 'The form should have a submit button.' );
+	}
+
+	/**
+	 * Test the home page description field renders the stored setting.
+	 */
+	public function test_home_description_field_renders_setting() {
+		update_option( 'very_basic_seo', array( 'home_description' => 'A "quoted" & stored description.' ) );
+		$this->go_to_settings_page();
+
+		$processor = new \WP_HTML_Tag_Processor( get_echo( 'PWCC\VeryBasicSEO\Settings\render_home_description_field' ) );
+
+		$this->assertTrue( $processor->next_tag( 'TEXTAREA' ), 'The field should be a textarea.' );
+		$this->assertSame( 'very_basic_seo_home_description', $processor->get_attribute( 'id' ), 'The textarea should have the ID its label targets.' );
+		$this->assertSame( 'very_basic_seo[home_description]', $processor->get_attribute( 'name' ), 'The textarea should save to the setting.' );
+		$this->assertSame( 'A "quoted" & stored description.', $processor->get_modifiable_text(), 'The textarea should contain the stored setting.' );
 	}
 }

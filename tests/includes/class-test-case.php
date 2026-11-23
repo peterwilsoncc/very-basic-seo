@@ -104,11 +104,13 @@ abstract class Test_Case extends WP_UnitTestCase {
 	 * Hooks are reset during tear down, so the value only applies to the
 	 * current test.
 	 *
-	 * @param string     $option Option name.
-	 * @param string|int $value  Option value, cast to a string as if read from the database.
+	 * @param string           $option Option name.
+	 * @param string|int|array $value  Option value. Scalar values are cast to a string as if read from the database.
 	 */
 	public function set_option( $option, $value ) {
-		$value = (string) $value;
+		if ( is_scalar( $value ) ) {
+			$value = (string) $value;
+		}
 		add_filter(
 			"pre_option_{$option}",
 			static function () use ( $value ) {
