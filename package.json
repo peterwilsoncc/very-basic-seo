@@ -8,7 +8,7 @@
 	"scripts": {
 		"build": "wp-scripts build src/editor.js",
 		"start": "wp-scripts start src/editor.js",
-		"lint:js": "wp-scripts lint-js src",
+		"lint:js": "wp-scripts lint-js",
 		"format": "wp-scripts format src",
 		"packages-update": "wp-scripts packages-update"
 	},
