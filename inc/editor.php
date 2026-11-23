@@ -59,4 +59,6 @@ function enqueue_editor_assets() {
 		$asset['version'],
 		true
 	);
+
+	wp_set_script_translations( SCRIPT_HANDLE, 'very-basic-seo' );
 }

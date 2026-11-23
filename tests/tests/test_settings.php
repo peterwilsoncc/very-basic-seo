@@ -155,12 +155,22 @@ class Test_Settings extends Test_Case {
 
 		$this->assertArrayHasKey( 'very_basic_seo', $registered, 'The setting should be registered.' );
 		$this->assertSame( 'very_basic_seo', $registered['very_basic_seo']['group'], 'The setting should be in the plugin group.' );
-		$this->assertSame( array( 'home_description' => '' ), $registered['very_basic_seo']['default'], 'The setting should have defaults.' );
 		$this->assertSame(
-			array( 'type' => 'string' ),
-			$registered['very_basic_seo']['show_in_rest']['schema']['properties']['home_description'],
-			'The home page description should be available to the REST API.'
+			array(
+				'home_description'             => '',
+				'noindex_date_archives'        => false,
+				'noindex_author_archives'      => false,
+				'noindex_post_format_archives' => false,
+			),
+			$registered['very_basic_seo']['default'],
+			'The setting should have defaults.'
 		);
+
+		$properties = $registered['very_basic_seo']['show_in_rest']['schema']['properties'];
+		$this->assertSame( array( 'type' => 'string' ), $properties['home_description'], 'The home page description should be available to the REST API.' );
+		$this->assertSame( array( 'type' => 'boolean' ), $properties['noindex_date_archives'], 'The date archive setting should be available to the REST API.' );
+		$this->assertSame( array( 'type' => 'boolean' ), $properties['noindex_author_archives'], 'The author archive setting should be available to the REST API.' );
+		$this->assertSame( array( 'type' => 'boolean' ), $properties['noindex_post_format_archives'], 'The post format archive setting should be available to the REST API.' );
 	}
 
 	/**
@@ -210,7 +220,8 @@ class Test_Settings extends Test_Case {
 	public function test_settings_sanitized( $value, $expected ) {
 		update_option( 'very_basic_seo', $value );
 
-		$this->assertSame( $expected, get_option( 'very_basic_seo' ) );
+		// Settings not included in the expected value are their default.
+		$this->assertSame( array_merge( Settings\get_default_settings(), $expected ), get_option( 'very_basic_seo' ) );
 	}
 
 	/**
@@ -232,6 +243,27 @@ class Test_Settings extends Test_Case {
 			),
 			'non-string'       => array( array( 'home_description' => array( 'value' ) ), array( 'home_description' => '' ) ),
 			'not an array'     => array( 'a string', array( 'home_description' => '' ) ),
+			'checkboxes on'    => array(
+				array(
+					'noindex_date_archives'        => '1',
+					'noindex_author_archives'      => 'on',
+					'noindex_post_format_archives' => true,
+				),
+				array(
+					'noindex_date_archives'        => true,
+					'noindex_author_archives'      => true,
+					'noindex_post_format_archives' => true,
+				),
+			),
+			'checkboxes off'   => array(
+				array(
+					'noindex_date_archives'        => '0',
+					'noindex_author_archives'      => false,
+					'noindex_post_format_archives' => '',
+				),
+				array(),
+			),
+			'checkboxes unset' => array( array( 'home_description' => 'A description.' ), array( 'home_description' => 'A description.' ) ),
 		);
 	}
 
@@ -277,5 +309,80 @@ class Test_Settings extends Test_Case {
 		$this->assertSame( 'very_basic_seo_home_description', $processor->get_attribute( 'id' ), 'The textarea should have the ID its label targets.' );
 		$this->assertSame( 'very_basic_seo[home_description]', $processor->get_attribute( 'name' ), 'The textarea should save to the setting.' );
 		$this->assertSame( 'A "quoted" & stored description.', $processor->get_modifiable_text(), 'The textarea should contain the stored setting.' );
+	}
+
+	/**
+	 * Test the settings page renders the archive checkboxes.
+	 *
+	 * @dataProvider data_archive_checkbox_fields
+	 *
+	 * @param string $setting Setting name.
+	 */
+	public function test_archive_checkbox_fields( $setting ) {
+		$this->go_to_settings_page();
+
+		$processor = new \WP_HTML_Tag_Processor( get_echo( 'PWCC\VeryBasicSEO\Settings\render_settings_page' ) );
+
+		$checkbox = null;
+		while ( $processor->next_tag( 'INPUT' ) ) {
+			if ( "very_basic_seo[{$setting}]" === $processor->get_attribute( 'name' ) ) {
+				$checkbox = array(
+					'type'    => $processor->get_attribute( 'type' ),
+					'id'      => $processor->get_attribute( 'id' ),
+					'value'   => $processor->get_attribute( 'value' ),
+					'checked' => null !== $processor->get_attribute( 'checked' ),
+				);
+				break;
+			}
+		}
+
+		$this->assertIsArray( $checkbox, 'The settings page should include the checkbox.' );
+		$this->assertSame( 'checkbox', $checkbox['type'], 'The field should be a checkbox.' );
+		$this->assertSame( "very_basic_seo_{$setting}", $checkbox['id'], 'The checkbox should have the ID its label targets.' );
+		$this->assertSame( '1', $checkbox['value'], 'The checkbox should submit a value of 1.' );
+		$this->assertFalse( $checkbox['checked'], 'The checkbox should be unchecked by default.' );
+	}
+
+	/**
+	 * Test the archive checkboxes are checked when their setting is on.
+	 *
+	 * @dataProvider data_archive_checkbox_fields
+	 *
+	 * @param string $setting Setting name.
+	 */
+	public function test_archive_checkbox_fields_checked( $setting ) {
+		update_option( 'very_basic_seo', array( $setting => true ) );
+		$this->go_to_settings_page();
+
+		$processor = new \WP_HTML_Tag_Processor(
+			get_echo(
+				'PWCC\VeryBasicSEO\Settings\render_checkbox_field',
+				array(
+					array(
+						'label_for' => "very_basic_seo_{$setting}",
+						'setting'   => $setting,
+						'label'     => 'Label',
+					),
+				)
+			)
+		);
+
+		$this->assertTrue( $processor->next_tag( 'INPUT' ), 'The field should be an input.' );
+		$this->assertNotNull( $processor->get_attribute( 'checked' ), 'The checkbox should be checked.' );
+	}
+
+	/**
+	 * Data provider for:
+	 * - test_archive_checkbox_fields
+	 * - test_archive_checkbox_fields_checked
+	 *
+	 * @return array[] Test data.
+	 */
+	public function data_archive_checkbox_fields() {
+		return array(
+			'date archives'        => array( 'noindex_date_archives' ),
+			'author archives'      => array( 'noindex_author_archives' ),
+			'post format archives' => array( 'noindex_post_format_archives' ),
+		);
 	}
 }

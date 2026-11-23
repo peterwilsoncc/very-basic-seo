@@ -59,7 +59,33 @@ function bootstrap() {
  */
 function get_default_settings() {
 	return array(
-		'home_description' => '',
+		'home_description'             => '',
+		'noindex_date_archives'        => false,
+		'noindex_author_archives'      => false,
+		'noindex_post_format_archives' => false,
+	);
+}
+
+/**
+ * Get the archive indexing settings.
+ *
+ * @return array[] {
+ *     Archive settings, keyed by setting name.
+ *
+ *     @type string $label Label of the setting's checkbox.
+ * }
+ */
+function get_archive_settings() {
+	return array(
+		'noindex_date_archives'        => array(
+			'label' => __( 'Hide date archives from search engines', 'very-basic-seo' ),
+		),
+		'noindex_author_archives'      => array(
+			'label' => __( 'Hide author archives from search engines', 'very-basic-seo' ),
+		),
+		'noindex_post_format_archives' => array(
+			'label' => __( 'Hide post format archives from search engines', 'very-basic-seo' ),
+		),
 	);
 }
 
@@ -106,8 +132,17 @@ function register_settings() {
 				'schema' => array(
 					'type'                 => 'object',
 					'properties'           => array(
-						'home_description' => array(
+						'home_description'             => array(
 							'type' => 'string',
+						),
+						'noindex_date_archives'        => array(
+							'type' => 'boolean',
+						),
+						'noindex_author_archives'      => array(
+							'type' => 'boolean',
+						),
+						'noindex_post_format_archives' => array(
+							'type' => 'boolean',
 						),
 					),
 					'additionalProperties' => false,
@@ -136,6 +171,11 @@ function sanitize_settings( $settings ) {
 		$sanitized['home_description'] = sanitize_textarea_field( $settings['home_description'] );
 	}
 
+	// Unchecked checkboxes are not submitted, so a missing setting is false.
+	foreach ( array_keys( get_archive_settings() ) as $name ) {
+		$sanitized[ $name ] = isset( $settings[ $name ] ) && rest_sanitize_boolean( $settings[ $name ] );
+	}
+
 	return $sanitized;
 }
 
@@ -160,6 +200,60 @@ function register_settings_fields() {
 			'label_for' => 'very_basic_seo_home_description',
 		)
 	);
+
+	add_settings_section(
+		'very_basic_seo_archives',
+		__( 'Archives', 'very-basic-seo' ),
+		__NAMESPACE__ . '\\render_archives_section',
+		PAGE_SLUG
+	);
+
+	foreach ( get_archive_settings() as $name => $archive_setting ) {
+		add_settings_field(
+			"very_basic_seo_{$name}",
+			$archive_setting['label'],
+			__NAMESPACE__ . '\\render_checkbox_field',
+			PAGE_SLUG,
+			'very_basic_seo_archives',
+			array(
+				'label_for' => "very_basic_seo_{$name}",
+				'setting'   => $name,
+				'label'     => $archive_setting['label'],
+			)
+		);
+	}
+}
+
+/**
+ * Render the description of the archives section.
+ */
+function render_archives_section() {
+	?>
+	<p><?php esc_html_e( 'Hidden archives are output with a noindex robots meta tag. Individual posts can be hidden from search engines in the block editor.', 'very-basic-seo' ); ?></p>
+	<?php
+}
+
+/**
+ * Render a checkbox field.
+ *
+ * @param array $args {
+ *     Field arguments.
+ *
+ *     @type string $label_for ID of the checkbox.
+ *     @type string $setting   Setting name.
+ *     @type string $label     Label of the checkbox.
+ * }
+ */
+function render_checkbox_field( $args ) {
+	?>
+	<input
+		type="checkbox"
+		id="<?php echo esc_attr( $args['label_for'] ); ?>"
+		name="<?php echo esc_attr( OPTION_NAME . '[' . $args['setting'] . ']' ); ?>"
+		value="1"
+		<?php checked( (bool) get_setting( $args['setting'] ) ); ?>
+	/>
+	<?php
 }
 
 /**
