@@ -1,0 +1,18 @@
+{
+	"name": "very-basic-seo",
+	"version": "0.1.0",
+	"private": true,
+	"description": "Very Basic SEO.",
+	"author": "Peter Wilson",
+	"license": "MIT",
+	"scripts": {
+		"build": "wp-scripts build src/editor.js",
+		"start": "wp-scripts start src/editor.js",
+		"lint:js": "wp-scripts lint-js src",
+		"format": "wp-scripts format src",
+		"packages-update": "wp-scripts packages-update"
+	},
+	"devDependencies": {
+		"@wordpress/scripts": "^37.2.0"
+	}
+}
