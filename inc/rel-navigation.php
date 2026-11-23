@@ -10,6 +10,8 @@ namespace PWCC\VeryBasicSEO\RelNavigation;
 use PWCC\VeryBasicSEO\Canonical;
 use WP_Post;
 
+use function PWCC\VeryBasicSEO\prepare_output_url;
+
 if ( ! defined( 'ABSPATH' ) ) {
 	exit; // Exit if accessed directly.
 }
@@ -27,12 +29,12 @@ function bootstrap() {
 function render_rel_navigation() {
 	$links = get_rel_navigation();
 
-	foreach ( array( 'prev', 'next' ) as $rel ) {
-		if ( empty( $links[ $rel ] ) || ! is_string( $links[ $rel ] ) ) {
+	foreach ( $links as $rel => $url ) {
+		if ( ! $url ) {
 			continue;
 		}
 
-		echo '<link rel="' . esc_attr( $rel ) . '" href="' . esc_url( $links[ $rel ] ) . '" />' . "\n";
+		echo '<link rel="' . esc_attr( $rel ) . '" href="' . esc_url( $url ) . '" />' . "\n";
 	}
 }
 
@@ -68,8 +70,9 @@ function get_rel_navigation() {
 	 * Filters the rel="prev" and rel="next" links of the current request.
 	 *
 	 * Runs on every front end request, including those without pagination,
-	 * so links can be added as well as modified or removed. Set a link to a
-	 * falsey value to prevent it from being output.
+	 * so links can be added as well as modified or removed. Set a link to an
+	 * empty value, eg false, null or an empty string, to prevent it from
+	 * being output.
 	 *
 	 * @param array $links {
 	 *     The navigation URLs.
@@ -77,7 +80,7 @@ function get_rel_navigation() {
 	 *     @type string|false $prev The previous page URL, false if there is none.
 	 *     @type string|false $next The next page URL, false if there is none.
 	 * }
-	 * @param string|false $type          The request type: singular, or the archive type (home, term,
+	 * @param string|false $type           The request type: singular, or the archive type (home, term,
 	 *                                     author, post-type or date). False for other requests,
 	 *                                     eg search results and 404s.
 	 * @param mixed        $queried_object The queried object.
@@ -85,8 +88,8 @@ function get_rel_navigation() {
 	$links = apply_filters( 'very_basic_seo_rel_navigation_links', $links, $type, get_queried_object() );
 
 	return array(
-		'prev' => isset( $links['prev'] ) ? $links['prev'] : false,
-		'next' => isset( $links['next'] ) ? $links['next'] : false,
+		'prev' => prepare_output_url( isset( $links['prev'] ) ? $links['prev'] : false ),
+		'next' => prepare_output_url( isset( $links['next'] ) ? $links['next'] : false ),
 	);
 }
 

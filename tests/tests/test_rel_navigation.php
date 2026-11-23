@@ -498,7 +498,7 @@ class Test_Rel_Navigation extends WP_UnitTestCase {
 	 */
 	public function data_rel_navigation_links_filter_modifies_links() {
 		return array(
-			'modify links'     => array(
+			'modify links'            => array(
 				'/page/2/',
 				array(
 					'prev' => 'https://example.com/prev/',
@@ -507,16 +507,7 @@ class Test_Rel_Navigation extends WP_UnitTestCase {
 				'https://example.com/prev/',
 				'https://example.com/next/',
 			),
-			'remove links'     => array(
-				'/page/2/',
-				array(
-					'prev' => false,
-					'next' => '',
-				),
-				false,
-				false,
-			),
-			'add links'        => array(
+			'add links'               => array(
 				'/?s=archive',
 				array(
 					'prev' => 'https://example.com/prev/',
@@ -525,21 +516,83 @@ class Test_Rel_Navigation extends WP_UnitTestCase {
 				'https://example.com/prev/',
 				'https://example.com/next/',
 			),
-			'missing keys'     => array(
+			'whitespace around links' => array(
+				'/page/2/',
+				array(
+					'prev' => ' https://example.com/prev/ ',
+					'next' => "\thttps://example.com/next/\n",
+				),
+				'https://example.com/prev/',
+				'https://example.com/next/',
+			),
+			'missing keys'            => array(
 				'/page/2/',
 				array(),
 				false,
 				false,
 			),
-			'non-string links' => array(
-				'/page/2/',
-				array(
-					'prev' => array( 'https://example.com/prev/' ),
-					'next' => 1,
-				),
-				false,
-				false,
-			),
 		);
+	}
+
+	/**
+	 * Test a rel navigation link filtered to an empty value is not rendered.
+	 *
+	 * The other link is filtered to its original value and should be rendered.
+	 *
+	 * @dataProvider data_rel_navigation_link_filtered_to_empty_value
+	 *
+	 * @param string $empty_rel The link to filter to an empty value, prev or next.
+	 * @param mixed  $value     The empty value.
+	 */
+	public function test_rel_navigation_link_filtered_to_empty_value( $empty_rel, $value ) {
+		add_filter(
+			'very_basic_seo_rel_navigation_links',
+			static function ( $links ) use ( $empty_rel, $value ) {
+				$links[ $empty_rel ] = $value;
+				return $links;
+			}
+		);
+
+		$this->go_to( home_url( '/page/2/' ) );
+		$links = $this->get_rendered_rel_navigation();
+
+		$other_rel = 'prev' === $empty_rel ? 'next' : 'prev';
+		$expected  = array(
+			'prev' => array( home_url( '/' ) ),
+			'next' => array( home_url( '/page/3/' ) ),
+		);
+
+		$this->assertSame( array(), $links[ $empty_rel ], "The rel=\"{$empty_rel}\" link should not be rendered." );
+		$this->assertSame( $expected[ $other_rel ], $links[ $other_rel ], "The rel=\"{$other_rel}\" link should be rendered." );
+	}
+
+	/**
+	 * Data provider for test_rel_navigation_link_filtered_to_empty_value.
+	 *
+	 * @return array[] Test data.
+	 */
+	public function data_rel_navigation_link_filtered_to_empty_value() {
+		$empty_values = array(
+			'null'                => null,
+			'false'               => false,
+			'empty string'        => '',
+			'space'               => ' ',
+			'whitespace'          => " \t\n",
+			'string zero'         => '0',
+			'integer zero'        => 0,
+			'empty array'         => array(),
+			'true'                => true,
+			'array of URLs'       => array( 'https://example.com/' ),
+			'disallowed protocol' => 'javascript:alert(1)',
+		);
+
+		$data = array();
+		foreach ( array( 'prev', 'next' ) as $rel ) {
+			foreach ( $empty_values as $name => $value ) {
+				$data[ "{$rel}, {$name}" ] = array( $rel, $value );
+			}
+		}
+
+		return $data;
 	}
 }

@@ -12,6 +12,8 @@ use WP_Post_Type;
 use WP_Term;
 use WP_User;
 
+use function PWCC\VeryBasicSEO\prepare_output_url;
+
 if ( ! defined( 'ABSPATH' ) ) {
 	exit; // Exit if accessed directly.
 }
@@ -21,7 +23,22 @@ if ( ! defined( 'ABSPATH' ) ) {
  */
 function bootstrap() {
 	add_filter( 'get_canonical_url', __NAMESPACE__ . '\\filter_singular_canonical_url', 10, 2 );
+	add_filter( 'get_canonical_url', __NAMESPACE__ . '\\filter_empty_canonical_url', 100 );
 	add_action( 'wp_head', __NAMESPACE__ . '\\render_archive_canonical_url' );
+}
+
+/**
+ * Prevent output of singular canonical URLs filtered to an empty value.
+ *
+ * WordPress Core's `rel_canonical()` skips falsey values but renders an
+ * empty `href` for values such as whitespace. Runs late to catch values
+ * returned by other filters.
+ *
+ * @param mixed $canonical_url The post's canonical URL.
+ * @return string|false The trimmed canonical URL, false if it is empty.
+ */
+function filter_empty_canonical_url( $canonical_url ) {
+	return prepare_output_url( $canonical_url );
 }
 
 /**
@@ -90,9 +107,9 @@ function get_singular_page_url( $post, $page_number ) {
  * Singular canonical URLs are rendered by WordPress Core's `rel_canonical()`.
  */
 function render_archive_canonical_url() {
-	$canonical_url = get_archive_canonical_url();
+	$canonical_url = prepare_output_url( get_archive_canonical_url() );
 
-	if ( empty( $canonical_url ) ) {
+	if ( ! $canonical_url ) {
 		return;
 	}
 
@@ -130,7 +147,8 @@ function get_archive_canonical_url() {
 	 * - `very_basic_seo_post-type-archive_canonical_url`
 	 * - `very_basic_seo_date-archive_canonical_url`
 	 *
-	 * Return a falsey value to prevent the canonical URL from being output.
+	 * Return an empty value, eg false, null or an empty string, to prevent
+	 * the canonical URL from being output.
 	 *
 	 * @param string|false $canonical_url  The canonical URL.
 	 * @param int          $paged          The current page number.

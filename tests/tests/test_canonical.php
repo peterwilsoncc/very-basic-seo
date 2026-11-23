@@ -456,13 +456,96 @@ class Test_Canonical extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test the archive canonical URL is not rendered when filtered to a falsey value.
+	 * Test the archive canonical URL is not rendered when filtered to an empty value.
+	 *
+	 * @dataProvider data_canonical_url_filtered_to_empty_value
+	 *
+	 * @param mixed $value The empty value.
 	 */
-	public function test_render_archive_canonical_url_filtered_to_false() {
-		add_filter( 'very_basic_seo_term-archive_canonical_url', '__return_false' );
+	public function test_archive_canonical_url_filtered_to_empty_value( $value ) {
+		add_filter(
+			'very_basic_seo_term-archive_canonical_url',
+			static function () use ( $value ) {
+				return $value;
+			}
+		);
 		$this->go_to( home_url( '/category/canonical-cat/page/2/' ) );
 
-		$this->assertSame( '', get_echo( 'PWCC\VeryBasicSEO\Canonical\render_archive_canonical_url' ) );
+		$this->assertSame( array(), $this->get_rendered_canonical_urls() );
+	}
+
+	/**
+	 * Test the singular canonical URL is not rendered when filtered to an empty value.
+	 *
+	 * @dataProvider data_canonical_url_filtered_to_empty_value
+	 *
+	 * @param mixed $value The empty value.
+	 */
+	public function test_singular_canonical_url_filtered_to_empty_value( $value ) {
+		add_filter(
+			'get_canonical_url',
+			static function () use ( $value ) {
+				return $value;
+			}
+		);
+		$this->go_to( home_url( '/2025/06/15/paged-post/2/' ) );
+
+		$this->assertSame( array(), $this->get_rendered_canonical_urls() );
+	}
+
+	/**
+	 * Data provider for:
+	 * - test_archive_canonical_url_filtered_to_empty_value
+	 * - test_singular_canonical_url_filtered_to_empty_value
+	 *
+	 * @return array[] Test data.
+	 */
+	public function data_canonical_url_filtered_to_empty_value() {
+		return array(
+			'null'                => array( null ),
+			'false'               => array( false ),
+			'empty string'        => array( '' ),
+			'space'               => array( ' ' ),
+			'whitespace'          => array( " \t\n" ),
+			'string zero'         => array( '0' ),
+			'integer zero'        => array( 0 ),
+			'empty array'         => array( array() ),
+			'true'                => array( true ),
+			'array of URLs'       => array( array( 'https://example.com/' ) ),
+			'disallowed protocol' => array( 'javascript:alert(1)' ),
+		);
+	}
+
+	/**
+	 * Test whitespace is trimmed from filtered canonical URLs.
+	 *
+	 * @dataProvider data_canonical_url_filtered_with_whitespace
+	 *
+	 * @param string $path Path to request.
+	 * @param string $hook Filter hook.
+	 */
+	public function test_canonical_url_filtered_with_whitespace( $path, $hook ) {
+		add_filter(
+			$hook,
+			static function () {
+				return " https://example.com/canonical/\n";
+			}
+		);
+		$this->go_to( home_url( $path ) );
+
+		$this->assertSame( array( 'https://example.com/canonical/' ), $this->get_rendered_canonical_urls() );
+	}
+
+	/**
+	 * Data provider for test_canonical_url_filtered_with_whitespace.
+	 *
+	 * @return array[] Test data.
+	 */
+	public function data_canonical_url_filtered_with_whitespace() {
+		return array(
+			'archive'  => array( '/category/canonical-cat/page/2/', 'very_basic_seo_term-archive_canonical_url' ),
+			'singular' => array( '/2025/06/15/paged-post/2/', 'get_canonical_url' ),
+		);
 	}
 
 	/**
