@@ -7,9 +7,6 @@
 
 namespace PWCC\VeryBasicSEO\Tests;
 
-use Exception;
-use WP_UnitTestCase;
-
 /**
  * Test out of range page requests redirect to page 1.
  *
@@ -24,21 +21,7 @@ use WP_UnitTestCase;
  * Redirects are intercepted via the `x_redirect_by` filter, which throws an
  * exception to prevent `wp_redirect()` sending headers and the caller exiting.
  */
-class Test_Out_Of_Range_Redirects extends WP_UnitTestCase {
-
-	/**
-	 * Pretty permalink structure used by the tests.
-	 *
-	 * @var string
-	 */
-	const PERMALINK_STRUCTURE = '/%year%/%monthnum%/%day%/%postname%/';
-
-	/**
-	 * Message of the exception thrown to intercept redirects.
-	 *
-	 * @var string
-	 */
-	const REDIRECT_INTERCEPTED = 'Very Basic SEO tests: redirect intercepted.';
+class Test_Out_Of_Range_Redirects extends Test_Case {
 
 	/**
 	 * Fixture IDs, keyed by name.
@@ -46,13 +29,6 @@ class Test_Out_Of_Range_Redirects extends WP_UnitTestCase {
 	 * @var int[]
 	 */
 	public static $ids = array();
-
-	/**
-	 * The intercepted redirect, false if there was none.
-	 *
-	 * @var array|false
-	 */
-	public $redirect = false;
 
 	/**
 	 * Create shared fixtures.
@@ -106,148 +82,6 @@ class Test_Out_Of_Range_Redirects extends WP_UnitTestCase {
 
 		// Additional posts so the blog index is paginated.
 		$factory->post->create_many( 3, array( 'post_date' => $date ) );
-	}
-
-	/**
-	 * Set up each test.
-	 */
-	public function set_up() {
-		parent::set_up();
-
-		$this->redirect = false;
-
-		$this->set_option( 'posts_per_page', 2 );
-		$this->set_option( 'page_comments', 1 );
-		$this->set_option( 'comments_per_page', 5 );
-
-		$this->set_permalink_structure( self::PERMALINK_STRUCTURE );
-	}
-
-	/**
-	 * Set an option's value for the current test.
-	 *
-	 * Uses the `pre_option_{$option}` filter rather than updating the database.
-	 * Hooks are reset during tear down, so the value only applies to the
-	 * current test.
-	 *
-	 * @param string     $option Option name.
-	 * @param string|int $value  Option value, cast to a string as if read from the database.
-	 */
-	public function set_option( $option, $value ) {
-		$value = (string) $value;
-		add_filter(
-			"pre_option_{$option}",
-			static function () use ( $value ) {
-				return $value;
-			}
-		);
-	}
-
-	/**
-	 * Configure the site to display a static front page and a posts page.
-	 */
-	public function set_static_front_page() {
-		$this->set_option( 'show_on_front', 'page' );
-		$this->set_option( 'page_on_front', self::$ids['static_front'] );
-		$this->set_option( 'page_for_posts', self::$ids['blog'] );
-	}
-
-	/**
-	 * Replace fixture ID placeholders, eg `{paged_post}`, in a string.
-	 *
-	 * @param string $text String containing placeholders.
-	 * @return string String with placeholders replaced.
-	 */
-	public function replace_id_placeholders( $text ) {
-		foreach ( self::$ids as $name => $id ) {
-			$text = str_replace( '{' . $name . '}', (string) $id, $text );
-		}
-
-		return $text;
-	}
-
-	/**
-	 * Intercept a redirect via the `x_redirect_by` filter.
-	 *
-	 * Records the redirect then throws an exception to prevent `wp_redirect()`
-	 * sending headers and the caller exiting.
-	 *
-	 * @throws Exception Always, to halt the redirect.
-	 *
-	 * @param string|false $x_redirect_by The application doing the redirect.
-	 * @param int          $status        Status code to use.
-	 * @param string       $location      The path to redirect to.
-	 */
-	public function intercept_redirect( $x_redirect_by, $status, $location ) {
-		$this->redirect = array(
-			'x_redirect_by' => $x_redirect_by,
-			'status'        => $status,
-			'location'      => $location,
-		);
-
-		throw new Exception( self::REDIRECT_INTERCEPTED ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Test suite, never output.
-	}
-
-	/**
-	 * Get the redirect performed by a callback.
-	 *
-	 * @throws Exception Exceptions thrown by the callback, other than intercepted redirects.
-	 *
-	 * @param callable $callback Callback that may redirect.
-	 * @return array|false {
-	 *     The redirect, false if there was none.
-	 *
-	 *     @type string|false $x_redirect_by The application doing the redirect.
-	 *     @type int          $status        The HTTP status code.
-	 *     @type string       $location      The redirect location.
-	 * }
-	 */
-	public function get_redirect( $callback ) {
-		$this->redirect = false;
-		add_filter( 'x_redirect_by', array( $this, 'intercept_redirect' ), 100, 3 );
-
-		try {
-			call_user_func( $callback );
-		} catch ( Exception $e ) {
-			if ( self::REDIRECT_INTERCEPTED !== $e->getMessage() ) {
-				throw $e;
-			}
-		} finally {
-			remove_filter( 'x_redirect_by', array( $this, 'intercept_redirect' ), 100 );
-		}
-
-		return $this->redirect;
-	}
-
-	/**
-	 * Request a path and get the redirect performed during `template_redirect`.
-	 *
-	 * @param string $path Path to request, may contain fixture ID placeholders.
-	 * @return array|false The redirect, false if there was none. See get_redirect().
-	 */
-	public function get_template_redirect( $path ) {
-		$this->go_to( home_url( $this->replace_id_placeholders( $path ) ) );
-
-		return $this->get_redirect(
-			static function () {
-				do_action( 'template_redirect' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Simulating the WordPress Core hook.
-			}
-		);
-	}
-
-	/**
-	 * Assert the redirect matches the expected redirect.
-	 *
-	 * @param string $expected_location Expected location path, may contain fixture ID placeholders.
-	 * @param int    $expected_status   Expected HTTP status code.
-	 * @param string $expected_by       Expected X-Redirect-By value.
-	 * @param mixed  $redirect          The redirect, see get_redirect().
-	 */
-	public function assert_redirect( $expected_location, $expected_status, $expected_by, $redirect ) {
-		$this->assertIsArray( $redirect, 'The request should redirect.' );
-		$this->assertSame( home_url( $this->replace_id_placeholders( $expected_location ) ), $redirect['location'], 'Unexpected redirect location.' );
-		$this->assertSame( $expected_status, $redirect['status'], 'Unexpected redirect status.' );
-		$this->assertSame( $expected_by, $redirect['x_redirect_by'], 'Unexpected X-Redirect-By value.' );
 	}
 
 	/**
@@ -756,6 +590,7 @@ class Test_Out_Of_Range_Redirects extends WP_UnitTestCase {
 		);
 
 		$this->assert_redirect( '/elsewhere/', $status, 'WordPress', $redirect );
+		$this->assertSame( array(), $redirect['headers'], 'No additional headers should be sent.' );
 	}
 
 	/**
@@ -769,6 +604,108 @@ class Test_Out_Of_Range_Redirects extends WP_UnitTestCase {
 			'302' => array( 302 ),
 			'307' => array( 307 ),
 			'308' => array( 308 ),
+		);
+	}
+
+	/**
+	 * Test out of range redirects send the X-Robots-Tag header.
+	 *
+	 * Applies to redirects performed by WordPress Core with a modified status and
+	 * those performed by the plugin. No other headers, eg cache headers, are sent
+	 * by the plugin.
+	 *
+	 * @dataProvider data_out_of_range_redirect_headers
+	 *
+	 * @param string $path    Path to request, may contain fixture ID placeholders.
+	 * @param array  $context Request context, see set_context().
+	 */
+	public function test_out_of_range_redirect_headers( $path, $context ) {
+		$this->set_context( $context );
+
+		$redirect = $this->get_template_redirect( $path );
+
+		$this->assertIsArray( $redirect, 'The request should redirect.' );
+		$this->assertSame( 302, $redirect['status'], 'The redirect should use a 302 status.' );
+		$this->assertSame( array( 'X-Robots-Tag' => 'noindex, follow' ), $redirect['headers'], 'Unexpected additional headers.' );
+	}
+
+	/**
+	 * Data provider for test_out_of_range_redirect_headers.
+	 *
+	 * @return array[] Test data.
+	 */
+	public function data_out_of_range_redirect_headers() {
+		return array(
+			// Redirected by WordPress Core, status modified.
+			'paged post, page 4'               => array( '/2025/06/15/rp-paged-post/4/', array() ),
+			'paged post, page 4, query string' => array( '/2025/06/15/rp-paged-post/4/?param=value', array() ),
+			'paged page, page 4'               => array( '/rp-paged-page/4/', array() ),
+			'single post, page 2'              => array( '/2025/06/15/rp-single-post/2/', array() ),
+			'paged post, page 4, plain'        => array( '/?p={paged_post}&page=4', array( 'permalinks' => 'plain' ) ),
+			'static front via slug, page 4'    => array( '/rp-static-front/4/', array( 'static' => true ) ),
+			'static front, page 4, plain'      => array(
+				'/?page=4',
+				array(
+					'permalinks' => 'plain',
+					'static'     => true,
+				),
+			),
+
+			// Redirected by the plugin.
+			'static front, page 4'             => array( '/page/4/', array( 'static' => true ) ),
+			'static front, page 4, query'      => array( '/page/4/?param=value', array( 'static' => true ) ),
+			'comment page 3'                   => array( '/2025/06/15/rp-single-post/comment-page-3/', array() ),
+			'comment page 3, query string'     => array( '/2025/06/15/rp-single-post/comment-page-3/?param=value', array() ),
+			'comment page 3, plain'            => array( '/?p={single_post}&cpage=3', array( 'permalinks' => 'plain' ) ),
+			'comment page 3, oldest first'     => array( '/2025/06/15/rp-single-post/comment-page-3/', array( 'options' => array( 'default_comments_page' => 'oldest' ) ) ),
+			'post without comments, page 2'    => array( '/2025/06/15/rp-paged-post/comment-page-2/', array() ),
+		);
+	}
+
+	/**
+	 * Test redirects that are not out of range do not send additional headers.
+	 *
+	 * @dataProvider data_redirect_headers_not_out_of_range
+	 *
+	 * @param string $path            Path to request, may contain fixture ID placeholders.
+	 * @param array  $context         Request context, see set_context().
+	 * @param int    $expected_status Expected HTTP status code.
+	 */
+	public function test_redirect_headers_not_out_of_range( $path, $context, $expected_status ) {
+		$this->set_context( $context );
+
+		$redirect = $this->get_template_redirect( $path );
+
+		$this->assertIsArray( $redirect, 'The request should redirect.' );
+		$this->assertSame( $expected_status, $redirect['status'], 'Unexpected redirect status.' );
+		$this->assertSame( array(), $redirect['headers'], 'No additional headers should be sent.' );
+	}
+
+	/**
+	 * Data provider for test_redirect_headers_not_out_of_range.
+	 *
+	 * @return array[] Test data.
+	 */
+	public function data_redirect_headers_not_out_of_range() {
+		return array(
+			// Canonical redirects by WordPress Core.
+			'missing trailing slash'                => array( '/2025/06/15/rp-single-post', array(), 301 ),
+			'in range page, no trailing slash'      => array( '/2025/06/15/rp-paged-post/2', array(), 301 ),
+			'post ID query string'                  => array( '/?p={single_post}', array(), 301 ),
+			'static front via slug, page 2'         => array( '/rp-static-front/2/', array( 'static' => true ), 301 ),
+			'comment page 1, oldest first'          => array( '/2025/06/15/rp-single-post/comment-page-1/', array( 'options' => array( 'default_comments_page' => 'oldest' ) ), 301 ),
+
+			// Comment pagination disabled.
+			'comments not paginated, page 2'        => array( '/2025/06/15/rp-single-post/comment-page-2/', array( 'options' => array( 'page_comments' => 0 ) ), 301 ),
+			'comments not paginated, page 3'        => array( '/2025/06/15/rp-single-post/comment-page-3/', array( 'options' => array( 'page_comments' => 0 ) ), 301 ),
+			'comments not paginated, page 2, plain' => array(
+				'/?p={single_post}&cpage=2',
+				array(
+					'permalinks' => 'plain',
+					'options'    => array( 'page_comments' => 0 ),
+				),
+				301,
+			),
 		);
 	}
 }

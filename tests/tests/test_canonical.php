@@ -8,19 +8,11 @@
 namespace PWCC\VeryBasicSEO\Tests;
 
 use PWCC\VeryBasicSEO\Canonical;
-use WP_UnitTestCase;
 
 /**
  * Test Canonical URLs.
  */
-class Test_Canonical extends WP_UnitTestCase {
-
-	/**
-	 * Pretty permalink structure used by the tests.
-	 *
-	 * @var string
-	 */
-	const PERMALINK_STRUCTURE = '/%year%/%monthnum%/%day%/%postname%/';
+class Test_Canonical extends Test_Case {
 
 	/**
 	 * Fixture IDs, keyed by name.
@@ -107,23 +99,9 @@ class Test_Canonical extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Set up each test.
+	 * Register post types used by the test class.
 	 */
-	public function set_up() {
-		parent::set_up();
-
-		$this->set_option( 'posts_per_page', 2 );
-		$this->set_option( 'page_comments', 1 );
-		$this->set_option( 'comments_per_page', 5 );
-
-		$this->set_permalink_structure( self::PERMALINK_STRUCTURE );
-
-		/*
-		 * Taxonomies and post types only add their rewrite rules if pretty
-		 * permalinks are enabled when they are registered, so they need to be
-		 * registered after the permalink structure is set.
-		 */
-		create_initial_taxonomies();
+	public function register_post_types() {
 		register_post_type(
 			'vbs_archive',
 			array(
@@ -131,36 +109,6 @@ class Test_Canonical extends WP_UnitTestCase {
 				'has_archive' => 'vbs-archives',
 			)
 		);
-		flush_rewrite_rules();
-	}
-
-	/**
-	 * Set an option's value for the current test.
-	 *
-	 * Uses the `pre_option_{$option}` filter rather than updating the database.
-	 * Hooks are reset during tear down, so the value only applies to the
-	 * current test.
-	 *
-	 * @param string     $option Option name.
-	 * @param string|int $value  Option value, cast to a string as if read from the database.
-	 */
-	public function set_option( $option, $value ) {
-		$value = (string) $value;
-		add_filter(
-			"pre_option_{$option}",
-			static function () use ( $value ) {
-				return $value;
-			}
-		);
-	}
-
-	/**
-	 * Configure the site to display a static front page and a posts page.
-	 */
-	public function set_static_front_page() {
-		$this->set_option( 'show_on_front', 'page' );
-		$this->set_option( 'page_on_front', self::$ids['static_front'] );
-		$this->set_option( 'page_for_posts', self::$ids['blog'] );
 	}
 
 	/**
@@ -173,22 +121,9 @@ class Test_Canonical extends WP_UnitTestCase {
 	 * @return string[] The canonical URLs, decoded.
 	 */
 	public function get_rendered_canonical_urls() {
-		$processor  = new \WP_HTML_Tag_Processor( get_echo( 'wp_head' ) );
-		$canonicals = array();
+		$links = $this->get_rendered_links();
 
-		while ( $processor->next_tag( 'LINK' ) ) {
-			$rel = $processor->get_attribute( 'rel' );
-			if ( ! is_string( $rel ) ) {
-				continue;
-			}
-
-			$rel_values = preg_split( '/\s+/', strtolower( trim( $rel ) ) );
-			if ( in_array( 'canonical', $rel_values, true ) ) {
-				$canonicals[] = $processor->get_attribute( 'href' );
-			}
-		}
-
-		return $canonicals;
+		return isset( $links['canonical'] ) ? $links['canonical'] : array();
 	}
 
 	/**
@@ -201,20 +136,6 @@ class Test_Canonical extends WP_UnitTestCase {
 		$this->assertLessThanOrEqual( 1, count( $canonicals ), 'There should be no more than one canonical URL.' );
 
 		return $canonicals ? $canonicals[0] : false;
-	}
-
-	/**
-	 * Replace fixture ID placeholders, eg `{paged_post}`, in a string.
-	 *
-	 * @param string $text String containing placeholders.
-	 * @return string String with placeholders replaced.
-	 */
-	public function replace_id_placeholders( $text ) {
-		foreach ( self::$ids as $name => $id ) {
-			$text = str_replace( '{' . $name . '}', (string) $id, $text );
-		}
-
-		return $text;
 	}
 
 	/**
@@ -591,5 +512,63 @@ class Test_Canonical extends WP_UnitTestCase {
 		$this->go_to( home_url( '/2025/06/15/comment-post/comment-page-2/' ) );
 
 		$this->assertSame( get_permalink( self::$ids['paged_post'] ), wp_get_canonical_url( self::$ids['paged_post'] ) );
+	}
+
+	/**
+	 * Test in range requests do not redirect or send the X-Robots-Tag header.
+	 *
+	 * The X-Robots-Tag header is only sent with out of range redirects.
+	 *
+	 * @dataProvider data_in_range_request_not_noindexed
+	 *
+	 * @param string $path    Path to request, may contain fixture ID placeholders.
+	 * @param array  $context Request context, see set_context().
+	 */
+	public function test_in_range_request_not_noindexed( $path, $context ) {
+		$this->set_context( $context );
+
+		$this->assertFalse( $this->get_template_redirect( $path ), 'The request should not redirect.' );
+		$this->assertNull( $this->get_response_header( 'X-Robots-Tag' ), 'The X-Robots-Tag header should not be sent.' );
+	}
+
+	/**
+	 * Data provider for test_in_range_request_not_noindexed.
+	 *
+	 * @return array[] Test data.
+	 */
+	public function data_in_range_request_not_noindexed() {
+		$static = array( 'static' => true );
+		$plain  = array( 'permalinks' => 'plain' );
+
+		return array(
+			// Posts and pages split by page breaks.
+			'paged post'                                => array( '/2025/06/15/paged-post/', array() ),
+			'paged post, page 2'                        => array( '/2025/06/15/paged-post/2/', array() ),
+			'paged post, last page'                     => array( '/2025/06/15/paged-post/3/', array() ),
+			'paged post, last page, query string'       => array( '/2025/06/15/paged-post/3/?param=value', array() ),
+			'paged page, last page'                     => array( '/paged-page/3/', array() ),
+			'paged post, last page, plain permalinks'   => array( '/?p={paged_post}&page=3', $plain ),
+
+			// Static front page.
+			'front page'                                => array( '/', $static ),
+			'front page, page 2'                        => array( '/page/2/', $static ),
+			'front page, last page'                     => array( '/page/3/', $static ),
+			'front page, last page, plain permalinks'   => array( '/?page=3', $plain + $static ),
+
+			// Comment pages: 10 comments, 5 per page.
+			'comments'                                  => array( '/2025/06/15/comment-post/', array() ),
+			'comments, comment page 1'                  => array( '/2025/06/15/comment-post/comment-page-1/', array() ),
+			'comments, last comment page'               => array( '/2025/06/15/comment-post/comment-page-2/', array() ),
+			'comments, last comment page, plain'        => array( '/?p={comment_post}&cpage=2', $plain ),
+			'comments, last comment page, oldest first' => array( '/2025/06/15/comment-post/comment-page-2/', array( 'options' => array( 'default_comments_page' => 'oldest' ) ) ),
+
+			// Archives.
+			'home, page 2'                              => array( '/page/2/', array() ),
+			'posts page, page 2'                        => array( '/blog/page/2/', $static ),
+			'category, page 2'                          => array( '/category/canonical-cat/page/2/', array() ),
+			'category, last page'                       => array( '/category/canonical-cat/page/3/', array() ),
+			'post type archive, page 2'                 => array( '/vbs-archives/page/2/', array() ),
+			'date archive, page 2'                      => array( '/2025/06/page/2/', array() ),
+		);
 	}
 }
