@@ -275,6 +275,12 @@ class Test_Out_Of_Range_Redirects extends WP_UnitTestCase {
 			'paged page, page 4'                 => array( '/rp-paged-page/4/', '/rp-paged-page/' ),
 			'single post, page 2'                => array( '/2025/06/15/rp-single-post/2/', '/2025/06/15/rp-single-post/' ),
 			'static front page via slug, page 4' => array( '/rp-static-front/4/', '/rp-static-front/' ),
+
+			// Query strings are retained.
+			'paged post, page 4, query string'   => array( '/2025/06/15/rp-paged-post/4/?param=value', '/2025/06/15/rp-paged-post/?param=value' ),
+			'paged post, page 4, query strings'  => array( '/2025/06/15/rp-paged-post/4/?param=value&other=value2', '/2025/06/15/rp-paged-post/?param=value&other=value2' ),
+			'paged post, page 4, no trailing /, query string' => array( '/2025/06/15/rp-paged-post/4?param=value', '/2025/06/15/rp-paged-post/?param=value' ),
+			'paged page, page 4, query string'   => array( '/rp-paged-page/4/?param=value', '/rp-paged-page/?param=value' ),
 		);
 	}
 
@@ -301,12 +307,15 @@ class Test_Out_Of_Range_Redirects extends WP_UnitTestCase {
 	public function data_out_of_range_redirect_static_front_page() {
 		return array(
 			// Not redirected by WordPress Core, redirected by the plugin.
-			'front page, page 4'          => array( '/page/4/', '/', 'Very Basic SEO' ),
-			'front page, page 99'         => array( '/page/99/', '/', 'Very Basic SEO' ),
+			'front page, page 4'                        => array( '/page/4/', '/', 'Very Basic SEO' ),
+			'front page, page 99'                       => array( '/page/99/', '/', 'Very Basic SEO' ),
+			'front page, page 4, query string'          => array( '/page/4/?param=value', '/?param=value', 'Very Basic SEO' ),
+			'front page, page 4, query strings'         => array( '/page/4/?param=value&other=value2', '/?param=value&other=value2', 'Very Basic SEO' ),
 
 			// Redirected by WordPress Core.
-			'front page via slug, page 4' => array( '/rp-static-front/4/', '/', 'WordPress' ),
-			'paged page, page 4'          => array( '/rp-paged-page/4/', '/rp-paged-page/', 'WordPress' ),
+			'front page via slug, page 4'               => array( '/rp-static-front/4/', '/', 'WordPress' ),
+			'paged page, page 4'                        => array( '/rp-paged-page/4/', '/rp-paged-page/', 'WordPress' ),
+			'front page via slug, page 4, query string' => array( '/rp-static-front/4/?param=value', '/?param=value', 'WordPress' ),
 		);
 	}
 
@@ -331,8 +340,9 @@ class Test_Out_Of_Range_Redirects extends WP_UnitTestCase {
 	 */
 	public function data_out_of_range_redirect_plain_permalinks() {
 		return array(
-			'paged post, page 4' => array( '/?p={paged_post}&page=4', '/?p={paged_post}' ),
-			'paged page, page 4' => array( '/?page_id={paged_page}&page=4', '/?page_id={paged_page}' ),
+			'paged post, page 4'               => array( '/?p={paged_post}&page=4', '/?p={paged_post}' ),
+			'paged page, page 4'               => array( '/?page_id={paged_page}&page=4', '/?page_id={paged_page}' ),
+			'paged post, page 4, query string' => array( '/?p={paged_post}&page=4&param=value', '/?p={paged_post}&param=value' ),
 		);
 	}
 
@@ -358,8 +368,9 @@ class Test_Out_Of_Range_Redirects extends WP_UnitTestCase {
 	 */
 	public function data_out_of_range_redirect_static_front_page_plain_permalinks() {
 		return array(
-			'front page, page 4'        => array( '/?page=4', '/' ),
-			'front page via ID, page 4' => array( '/?page_id={static_front}&page=4', '/' ),
+			'front page, page 4'               => array( '/?page=4', '/' ),
+			'front page via ID, page 4'        => array( '/?page_id={static_front}&page=4', '/' ),
+			'front page, page 4, query string' => array( '/?page=4&param=value', '/?param=value' ),
 		);
 	}
 
@@ -381,15 +392,17 @@ class Test_Out_Of_Range_Redirects extends WP_UnitTestCase {
 	 */
 	public function data_no_redirect() {
 		return array(
-			'paged post'                 => array( '/2025/06/15/rp-paged-post/' ),
-			'paged post, page 2'         => array( '/2025/06/15/rp-paged-post/2/' ),
-			'paged post, last page'      => array( '/2025/06/15/rp-paged-post/3/' ),
-			'paged page, last page'      => array( '/rp-paged-page/3/' ),
-			'single post'                => array( '/2025/06/15/rp-single-post/' ),
-			'comment page, last page'    => array( '/2025/06/15/rp-single-post/comment-page-2/' ),
-			'comment page, past last'    => array( '/2025/06/15/rp-single-post/comment-page-99/' ),
-			'home, page 2'               => array( '/page/2/' ),
-			'home, past last page (404)' => array( '/page/999/' ),
+			'paged post'                       => array( '/2025/06/15/rp-paged-post/' ),
+			'paged post, page 2'               => array( '/2025/06/15/rp-paged-post/2/' ),
+			'paged post, last page'            => array( '/2025/06/15/rp-paged-post/3/' ),
+			'paged page, last page'            => array( '/rp-paged-page/3/' ),
+			'single post'                      => array( '/2025/06/15/rp-single-post/' ),
+			'comment page, last page'          => array( '/2025/06/15/rp-single-post/comment-page-2/' ),
+			'comment page, past last'          => array( '/2025/06/15/rp-single-post/comment-page-99/' ),
+			'home, page 2'                     => array( '/page/2/' ),
+			'home, past last page (404)'       => array( '/page/999/' ),
+			'paged post, page 2, query string' => array( '/2025/06/15/rp-paged-post/2/?param=value' ),
+			'single post, query string'        => array( '/2025/06/15/rp-single-post/?param=value' ),
 		);
 	}
 
@@ -413,11 +426,12 @@ class Test_Out_Of_Range_Redirects extends WP_UnitTestCase {
 	 */
 	public function data_no_redirect_static_front_page() {
 		return array(
-			'front page'            => array( '/' ),
-			'front page, page 2'    => array( '/page/2/' ),
-			'front page, last page' => array( '/page/3/' ),
-			'posts page'            => array( '/rp-blog/' ),
-			'posts page, page 2'    => array( '/rp-blog/page/2/' ),
+			'front page'                       => array( '/' ),
+			'front page, page 2'               => array( '/page/2/' ),
+			'front page, last page'            => array( '/page/3/' ),
+			'posts page'                       => array( '/rp-blog/' ),
+			'posts page, page 2'               => array( '/rp-blog/page/2/' ),
+			'front page, page 2, query string' => array( '/page/2/?param=value' ),
 		);
 	}
 
@@ -440,9 +454,10 @@ class Test_Out_Of_Range_Redirects extends WP_UnitTestCase {
 	 */
 	public function data_canonical_redirect_status_unchanged() {
 		return array(
-			'missing trailing slash'           => array( '/2025/06/15/rp-single-post', '/2025/06/15/rp-single-post/' ),
-			'in range page, no trailing slash' => array( '/2025/06/15/rp-paged-post/2', '/2025/06/15/rp-paged-post/2/' ),
-			'post ID query string'             => array( '/?p={single_post}', '/2025/06/15/rp-single-post/' ),
+			'missing trailing slash'               => array( '/2025/06/15/rp-single-post', '/2025/06/15/rp-single-post/' ),
+			'in range page, no trailing slash'     => array( '/2025/06/15/rp-paged-post/2', '/2025/06/15/rp-paged-post/2/' ),
+			'post ID query string'                 => array( '/?p={single_post}', '/2025/06/15/rp-single-post/' ),
+			'missing trailing slash, query string' => array( '/2025/06/15/rp-single-post?param=value', '/2025/06/15/rp-single-post/?param=value' ),
 		);
 	}
 
@@ -467,8 +482,9 @@ class Test_Out_Of_Range_Redirects extends WP_UnitTestCase {
 	 */
 	public function data_canonical_redirect_status_unchanged_static_front_page() {
 		return array(
-			'front page via slug'         => array( '/rp-static-front/', '/' ),
-			'front page via slug, page 2' => array( '/rp-static-front/2/', '/page/2/' ),
+			'front page via slug'                       => array( '/rp-static-front/', '/' ),
+			'front page via slug, page 2'               => array( '/rp-static-front/2/', '/page/2/' ),
+			'front page via slug, page 2, query string' => array( '/rp-static-front/2/?param=value', '/page/2/?param=value' ),
 		);
 	}
 
