@@ -9,15 +9,16 @@
  * - Guesses matching the requested slug exactly, eg after a post type or
  *   permalink structure change, retain Core's 301 status.
  * - Guesses matching the requested slug as a prefix only are speculative so
- *   redirect with a 302 status and the `X-Robots-Tag: noindex, follow`
- *   header, via the handling in redirects-out-of-range.php.
+ *   are temporary redirects: a 302 status and the
+ *   `X-Robots-Tag: noindex, follow` header.
  *
  * @package VeryBasicSEO
  */
 
-namespace PWCC\VeryBasicSEO\GuessRedirects;
+namespace PWCC\VeryBasicSEO\Redirects\FileNotFoundGuesses;
 
 use PWCC\VeryBasicSEO\Redirects;
+use PWCC\VeryBasicSEO\Redirects\OutOfRange;
 use WP_Post;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -38,9 +39,8 @@ function bootstrap() {
  * Core's `redirect_guess_404_permalink()` matches posts whose slug starts with
  * the requested slug. Guesses matching the requested slug exactly, eg after a
  * post type or permalink structure change, are reliable and retain Core's 301
- * status. Prefix only guesses are speculative so are recorded to redirect
- * with a 302 status and the additional headers, see
- * `Redirects\filter_out_of_range_redirect_status()`.
+ * status. Prefix only guesses are speculative so are marked as temporary
+ * redirects, see `Redirects\filter_temporary_redirect_status()`.
  *
  * @param string|false $redirect_url The redirect URL.
  * @return string|false The unmodified redirect URL.
@@ -57,7 +57,7 @@ function record_prefix_guess_redirect( $redirect_url ) {
 	}
 
 	// Out of range requests are redirected to the post, not guessed.
-	if ( Redirects\get_out_of_range_post() ) {
+	if ( OutOfRange\get_out_of_range_post() ) {
 		return $redirect_url;
 	}
 
@@ -68,7 +68,7 @@ function record_prefix_guess_redirect( $redirect_url ) {
 	}
 
 	if ( $post->post_name !== $requested_slug ) {
-		Redirects\pending_out_of_range_redirect_url( $redirect_url );
+		Redirects\pending_temporary_redirect_url( $redirect_url );
 	}
 
 	return $redirect_url;
