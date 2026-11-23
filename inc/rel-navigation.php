@@ -100,16 +100,13 @@ function get_rel_navigation() {
  * @return array The navigation URLs.
  */
 function get_singular_rel_navigation( $links ) {
-	global $wp_query;
-
 	$post = get_queried_object();
 
 	if ( ! $post instanceof WP_Post ) {
 		return $links;
 	}
 
-	$post_data   = $wp_query->generate_postdata( $post );
-	$num_pages   = $post_data ? (int) $post_data['numpages'] : 1;
+	$num_pages   = Canonical\get_singular_page_count( $post );
 	$page_number = max( 1, (int) get_query_var( 'page', 1 ) );
 
 	if ( $num_pages < 2 || $page_number > $num_pages ) {
