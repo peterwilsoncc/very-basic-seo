@@ -28,6 +28,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 require_once __DIR__ . '/inc/namespace.php';
 require_once __DIR__ . '/inc/canonical.php';
 require_once __DIR__ . '/inc/rel-navigation.php';
+require_once __DIR__ . '/inc/meta-description.php';
 require_once __DIR__ . '/inc/redirects/namespace.php';
 require_once __DIR__ . '/inc/redirects/out-of-range.php';
 require_once __DIR__ . '/inc/redirects/file-not-found-guesses.php';

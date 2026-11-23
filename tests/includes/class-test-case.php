@@ -203,6 +203,36 @@ abstract class Test_Case extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Get the meta tags rendered in the head of the current request.
+	 *
+	 * Fires the `wp_head` action and parses the output with the HTML API.
+	 * Meta tags are keyed by their `name` attribute, or `property` attribute
+	 * if there is no name, eg `description` or `og:title`.
+	 *
+	 * @return array[] The meta tag contents, decoded, keyed by lowercase name or property.
+	 */
+	public function get_rendered_meta_tags() {
+		$processor = new \WP_HTML_Tag_Processor( get_echo( 'wp_head' ) );
+		$meta      = array();
+
+		while ( $processor->next_tag( 'META' ) ) {
+			$name = $processor->get_attribute( 'name' );
+			if ( ! is_string( $name ) ) {
+				$name = $processor->get_attribute( 'property' );
+			}
+			if ( ! is_string( $name ) ) {
+				continue;
+			}
+
+			$content = $processor->get_attribute( 'content' );
+
+			$meta[ strtolower( trim( $name ) ) ][] = is_string( $content ) ? $content : '';
+		}
+
+		return $meta;
+	}
+
+	/**
 	 * Capture the response headers of a request via the `wp_headers` filter.
 	 *
 	 * Headers sent by `header()` can not be observed in the test suite as output
