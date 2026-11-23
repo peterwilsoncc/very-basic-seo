@@ -12,6 +12,10 @@
  *
  * A 302 status is used as the page may exist in the future.
  *
+ * Also provides the handling shared with other temporary redirects, eg 404
+ * redirect guesses: modifying the status of redirects by `redirect_canonical()`
+ * to 302 and sending the `X-Robots-Tag: noindex, follow` header.
+ *
  * @package VeryBasicSEO
  */
 
@@ -148,7 +152,8 @@ function record_out_of_range_canonical_redirect( $redirect_url ) {
  * Modify the status of out of range redirects to 302 and send additional headers.
  *
  * Applies to out of range redirects by `redirect_canonical()`, which uses a
- * 301 status, and those by the plugin.
+ * 301 status, and those by the plugin. Prefix only 404 redirect guesses are
+ * treated as out of range redirects.
  *
  * @param int    $status   The HTTP status code.
  * @param string $location The redirect location.
