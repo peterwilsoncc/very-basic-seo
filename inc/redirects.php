@@ -37,12 +37,16 @@ function bootstrap() {
 }
 
 /**
- * Get or set the out of range redirect URL recorded from `redirect_canonical()`.
+ * Get or set the URL of a pending out of range redirect.
+ *
+ * Recorded before `wp_redirect()` is called for out of range redirects,
+ * whether by Core's `redirect_canonical()` or by the plugin, so the redirect
+ * can be identified in `filter_out_of_range_redirect_status()`.
  *
  * @param string|false|null $url Optional. URL to record, false to clear. Default null to get the URL.
  * @return string|false The recorded URL, false if none is recorded.
  */
-function out_of_range_canonical_redirect_url( $url = null ) {
+function pending_out_of_range_redirect_url( $url = null ) {
 	static $recorded_url = false;
 
 	if ( null !== $url ) {
@@ -50,6 +54,65 @@ function out_of_range_canonical_redirect_url( $url = null ) {
 	}
 
 	return $recorded_url;
+}
+
+/**
+ * Get or set the location of the current out of range redirect.
+ *
+ * Set by `filter_out_of_range_redirect_status()` for each redirect, the
+ * sanitized location of an out of range redirect or false for other
+ * redirects.
+ *
+ * @param string|false|null $location Optional. Location to record, false to clear. Default null to get the location.
+ * @return string|false The recorded location, false if none is recorded.
+ */
+function current_out_of_range_redirect_location( $location = null ) {
+	static $recorded_location = false;
+
+	if ( null !== $location ) {
+		$recorded_location = $location;
+	}
+
+	return $recorded_location;
+}
+
+/**
+ * Get the additional headers sent with a redirect.
+ *
+ * Out of range redirects are sent with an `X-Robots-Tag: noindex, follow`
+ * header. Other redirects are sent without additional headers.
+ *
+ * @param int    $status   The HTTP status code.
+ * @param string $location The sanitized redirect location.
+ * @return string[] Header values keyed by header name.
+ */
+function get_redirect_headers( $status, $location ) {
+	$out_of_range_location = current_out_of_range_redirect_location();
+
+	if ( 302 !== (int) $status || ! $out_of_range_location || $out_of_range_location !== $location ) {
+		return array();
+	}
+
+	return array(
+		'X-Robots-Tag' => 'noindex, follow',
+	);
+}
+
+/**
+ * Send additional redirect headers.
+ *
+ * Headers are not sent if output has started.
+ *
+ * @param string[] $headers Header values keyed by header name.
+ */
+function send_redirect_headers( $headers ) {
+	if ( headers_sent() ) {
+		return;
+	}
+
+	foreach ( $headers as $name => $value ) {
+		header( "{$name}: {$value}" );
+	}
 }
 
 /**
@@ -75,28 +138,39 @@ function record_out_of_range_canonical_redirect( $redirect_url ) {
 	// Only record redirects to page 1 of the post, ignoring query strings and fragments.
 	$page_one_url = Canonical\get_singular_page_url( $post, 1 );
 	if ( strip_query_and_fragment( $redirect_url ) === strip_query_and_fragment( $page_one_url ) ) {
-		out_of_range_canonical_redirect_url( $redirect_url );
+		pending_out_of_range_redirect_url( $redirect_url );
 	}
 
 	return $redirect_url;
 }
 
 /**
- * Modify the status of out of range redirects by `redirect_canonical()` to 302.
+ * Modify the status of out of range redirects to 302 and send additional headers.
+ *
+ * Applies to out of range redirects by `redirect_canonical()`, which uses a
+ * 301 status, and those by the plugin.
  *
  * @param int    $status   The HTTP status code.
  * @param string $location The redirect location.
  * @return int The modified HTTP status code.
  */
 function filter_out_of_range_redirect_status( $status, $location ) {
-	$recorded_url = out_of_range_canonical_redirect_url();
+	// Reset for each redirect.
+	current_out_of_range_redirect_location( false );
+
+	$recorded_url = pending_out_of_range_redirect_url();
 
 	if ( ! $recorded_url || $recorded_url !== $location ) {
 		return $status;
 	}
 
 	// Each recorded redirect only applies once.
-	out_of_range_canonical_redirect_url( false );
+	pending_out_of_range_redirect_url( false );
+
+	// `wp_redirect()` sanitizes the location after applying this filter.
+	$location = wp_sanitize_redirect( $location );
+	current_out_of_range_redirect_location( $location );
+	send_redirect_headers( get_redirect_headers( 302, $location ) );
 
 	return 302;
 }
@@ -139,6 +213,15 @@ function redirect_out_of_range_request() {
 	if ( $query ) {
 		$location .= ( false === strpos( $location, '?' ) ? '?' : '&' ) . $query;
 		$location  = remove_query_arg( array( 'page', 'paged', 'cpage' ), $location );
+	}
+
+	if ( 302 === $status ) {
+		/*
+		 * Out of range redirect: identify it in filter_out_of_range_redirect_status()
+		 * to send the additional headers. `wp_safe_redirect()` sanitizes the
+		 * location before calling `wp_redirect()`.
+		 */
+		pending_out_of_range_redirect_url( wp_sanitize_redirect( $location ) );
 	}
 
 	if ( wp_safe_redirect( $location, $status, 'Very Basic SEO' ) ) {
