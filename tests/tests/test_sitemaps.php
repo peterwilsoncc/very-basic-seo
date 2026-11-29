@@ -74,7 +74,8 @@ class Test_Sitemaps extends Test_Case {
 	 * Reset the sitemaps server after each test.
 	 */
 	public function tear_down() {
-		$GLOBALS['wp_sitemaps'] = null; // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- Resetting Core's sitemaps server.
+		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- Resetting Core's sitemaps server.
+		$GLOBALS['wp_sitemaps'] = null;
 		parent::tear_down();
 	}
 
@@ -87,7 +88,8 @@ class Test_Sitemaps extends Test_Case {
 	 * @return \WP_Sitemaps The sitemaps server.
 	 */
 	public function get_sitemaps_server() {
-		$GLOBALS['wp_sitemaps'] = null; // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- Resetting Core's sitemaps server.
+		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- Resetting Core's sitemaps server.
+		$GLOBALS['wp_sitemaps'] = null;
 		return wp_sitemaps_get_server();
 	}
 
@@ -406,7 +408,8 @@ class Test_Sitemaps extends Test_Case {
 		add_filter(
 			'wp_sitemaps_posts_query_args',
 			static function ( $args ) {
-				$args['meta_query'] = array( // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- Test query.
+				// phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- Test query.
+				$args['meta_query'] = array(
 					array(
 						'key'     => 'vbs_sitemaps_extra',
 						'compare' => 'EXISTS',

@@ -58,8 +58,10 @@ class Test_Settings extends Test_Case {
 			$this->admin_globals_backup[ $name ] = isset( $GLOBALS[ $name ] ) ? $GLOBALS[ $name ] : null;
 		}
 
-		$GLOBALS['menu']    = array(); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Simulating the admin.
-		$GLOBALS['submenu'] = array(); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Simulating the admin.
+		// phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Simulating the admin.
+		$GLOBALS['menu'] = array();
+		// phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Simulating the admin.
+		$GLOBALS['submenu'] = array();
 	}
 
 	/**
@@ -69,7 +71,8 @@ class Test_Settings extends Test_Case {
 	 */
 	public function tear_down() {
 		foreach ( $this->admin_globals_backup as $name => $value ) {
-			$GLOBALS[ $name ] = $value; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited, WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- Restoring the test environment.
+			// phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited, WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- Restoring the test environment.
+			$GLOBALS[ $name ] = $value;
 		}
 
 		parent::tear_down();
@@ -114,8 +117,10 @@ class Test_Settings extends Test_Case {
 		Settings\register_settings_page();
 
 		// Simulate a request for the settings page.
-		$GLOBALS['pagenow']     = 'options-general.php'; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Simulating the settings page request.
-		$GLOBALS['plugin_page'] = 'very-basic-seo'; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Simulating the settings page request.
+		// phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Simulating the settings page request.
+		$GLOBALS['pagenow'] = 'options-general.php';
+		// phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Simulating the settings page request.
+		$GLOBALS['plugin_page'] = 'very-basic-seo';
 
 		$processor = new \WP_HTML_Tag_Processor( get_echo( 'PWCC\VeryBasicSEO\Settings\render_settings_page' ) );
 
@@ -143,8 +148,10 @@ class Test_Settings extends Test_Case {
 		Settings\register_settings_page();
 		Settings\register_settings_fields();
 
-		$GLOBALS['pagenow']     = 'options-general.php'; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Simulating the settings page request.
-		$GLOBALS['plugin_page'] = 'very-basic-seo'; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Simulating the settings page request.
+		// phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Simulating the settings page request.
+		$GLOBALS['pagenow'] = 'options-general.php';
+		// phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Simulating the settings page request.
+		$GLOBALS['plugin_page'] = 'very-basic-seo';
 	}
 
 	/**

@@ -76,9 +76,11 @@ function filter_posts_query_args( $args, $post_type ) {
 	);
 
 	if ( empty( $args['meta_query'] ) ) {
-		$args['meta_query'] = $inclusion; // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- Narrowed by the indexed meta_key column to posts with the setting.
+		// phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- Narrowed by the indexed meta_key column to posts with the setting.
+		$args['meta_query'] = $inclusion;
 	} else {
-		$args['meta_query'] = array( // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- Narrowed by the indexed meta_key column to posts with the setting.
+		// phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- Narrowed by the indexed meta_key column to posts with the setting.
+		$args['meta_query'] = array(
 			'relation' => 'AND',
 			$args['meta_query'],
 			$inclusion,

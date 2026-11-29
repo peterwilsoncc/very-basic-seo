@@ -151,7 +151,8 @@ function get_post_description( $post ) {
 	}
 
 	/** This filter is documented in wp-includes/formatting.php */
-	$excerpt_length = (int) apply_filters( 'excerpt_length', 55 ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core hook.
+	// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core hook.
+	$excerpt_length = (int) apply_filters( 'excerpt_length', 55 );
 
 	return wp_trim_words( $content, $excerpt_length, '' );
 }

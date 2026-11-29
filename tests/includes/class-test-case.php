@@ -291,7 +291,8 @@ abstract class Test_Case extends WP_UnitTestCase {
 			'headers'       => function_exists( $headers_function ) ? call_user_func( $headers_function, $status, $location ) : null,
 		);
 
-		throw new Exception( self::REDIRECT_INTERCEPTED ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Test suite, never output.
+		// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Test suite, never output.
+		throw new Exception( self::REDIRECT_INTERCEPTED );
 	}
 
 	/**
@@ -339,7 +340,8 @@ abstract class Test_Case extends WP_UnitTestCase {
 
 		return $this->get_redirect(
 			static function () {
-				do_action( 'template_redirect' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Simulating the WordPress Core hook.
+				// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Simulating the WordPress Core hook.
+				do_action( 'template_redirect' );
 			}
 		);
 	}

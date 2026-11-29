@@ -19,7 +19,8 @@ if ( false !== $_pwcc_tests_phpunit_polyfills_directory ) {
 }
 
 if ( ! file_exists( "{$_pwcc_tests_directory}/includes/functions.php" ) ) {
-	echo "Could not find {$_pwcc_tests_directory}/includes/functions.php, have you run bin/install-wp-tests.sh ?" . PHP_EOL; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+	// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+	echo "Could not find {$_pwcc_tests_directory}/includes/functions.php, have you run bin/install-wp-tests.sh ?" . PHP_EOL;
 	exit( 1 );
 }
 

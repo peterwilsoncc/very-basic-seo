@@ -585,7 +585,8 @@ class Test_Out_Of_Range_Redirects extends Test_Case {
 
 		$redirect = $this->get_redirect(
 			static function () use ( $status ) {
-				wp_redirect( home_url( '/elsewhere/' ), $status ); // phpcs:ignore WordPress.Security.SafeRedirect.wp_redirect_wp_redirect -- Testing the redirect.
+				// phpcs:ignore WordPress.Security.SafeRedirect.wp_redirect_wp_redirect -- Testing the redirect.
+				wp_redirect( home_url( '/elsewhere/' ), $status );
 			}
 		);
 
