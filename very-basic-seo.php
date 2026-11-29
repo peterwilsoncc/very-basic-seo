@@ -11,7 +11,7 @@
  * Plugin Name: Very Basic SEO
  * Description: Very Basic SEO
  * Version: 0.1.0
- * Requires at least: 6.9
+ * Requires at least: 6.8
  * Requires PHP: 8.0
  * Author: Peter Wilson
  * Author URI: https://peterwilson.cc

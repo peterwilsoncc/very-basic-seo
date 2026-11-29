@@ -13,7 +13,8 @@ use PWCC\VeryBasicSEO\Sitemaps;
 /**
  * Test the sitemaps.
  *
- * - Posts with a noindex setting are excluded from the post type sitemaps.
+ * - Posts with a noindex setting are excluded from the post type sitemaps,
+ *   including their page counts.
  * - The users sitemap is removed if author archives are hidden.
  * - The post format sitemap is removed if post format archives are hidden.
  */
@@ -103,50 +104,51 @@ class Test_Sitemaps extends Test_Case {
 	}
 
 	/**
-	 * Test noindexed posts are excluded from the post type sitemaps.
+	 * Test the post type sitemaps list exactly the indexed posts.
 	 *
-	 * @dataProvider data_noindexed_posts_excluded
+	 * @dataProvider data_post_type_sitemap_urls
 	 *
-	 * @param string $post_type Post type.
+	 * @param string   $post_type Post type.
+	 * @param bool     $hidden    Whether the post type is hidden by default.
+	 * @param string[] $expected  Fixture names of the expected posts.
 	 */
-	public function test_noindexed_posts_excluded( $post_type ) {
-		$urls = $this->get_post_type_sitemap_urls( $post_type );
+	public function test_post_type_sitemap_urls( $post_type, $hidden, $expected ) {
+		if ( $hidden ) {
+			$this->set_option( 'very_basic_seo', array( 'noindex_post_types' => array( $post_type ) ) );
+		}
 
-		$this->assertContains( get_permalink( self::$ids[ "{$post_type}_default" ] ), $urls, 'Posts with the default setting should be included.' );
-		$this->assertContains( get_permalink( self::$ids[ "{$post_type}_index" ] ), $urls, 'Posts with the index setting should be included.' );
-		$this->assertNotContains( get_permalink( self::$ids[ "{$post_type}_noindex" ] ), $urls, 'Posts with the noindex setting should be excluded.' );
+		$expected_urls = array_map(
+			static function ( $name ) use ( $post_type ) {
+				return get_permalink( self::$ids[ "{$post_type}_{$name}" ] );
+			},
+			$expected
+		);
+
+		// Core lists the home page in the page sitemap if it shows the latest posts.
+		if ( 'page' === $post_type && 'posts' === get_option( 'show_on_front' ) ) {
+			array_unshift( $expected_urls, home_url( '/' ) );
+		}
+
+		$this->assertSameSets( $expected_urls, $this->get_post_type_sitemap_urls( $post_type ) );
 	}
 
 	/**
-	 * Data provider for:
-	 * - test_noindexed_posts_excluded
-	 * - test_hidden_post_type_includes_indexed_posts_only
+	 * Data provider for test_post_type_sitemap_urls.
+	 *
+	 * Shown post types list posts with the default and index settings. Hidden
+	 * post types list posts with the index setting only.
 	 *
 	 * @return array[] Test data.
 	 */
-	public function data_noindexed_posts_excluded() {
+	public function data_post_type_sitemap_urls() {
 		return array(
-			'post'             => array( 'post' ),
-			'page'             => array( 'page' ),
-			'custom post type' => array( 'vbs_sitemaps' ),
+			'post, shown'              => array( 'post', false, array( 'default', 'index' ) ),
+			'page, shown'              => array( 'page', false, array( 'default', 'index' ) ),
+			'custom post type, shown'  => array( 'vbs_sitemaps', false, array( 'default', 'index' ) ),
+			'post, hidden'             => array( 'post', true, array( 'index' ) ),
+			'page, hidden'             => array( 'page', true, array( 'index' ) ),
+			'custom post type, hidden' => array( 'vbs_sitemaps', true, array( 'index' ) ),
 		);
-	}
-
-	/**
-	 * Test only posts with the index setting are included for hidden post types.
-	 *
-	 * @dataProvider data_noindexed_posts_excluded
-	 *
-	 * @param string $post_type Post type.
-	 */
-	public function test_hidden_post_type_includes_indexed_posts_only( $post_type ) {
-		$this->set_option( 'very_basic_seo', array( 'noindex_post_types' => array( $post_type ) ) );
-
-		$urls = $this->get_post_type_sitemap_urls( $post_type );
-
-		$this->assertContains( get_permalink( self::$ids[ "{$post_type}_index" ] ), $urls, 'Posts with the index setting should be included.' );
-		$this->assertNotContains( get_permalink( self::$ids[ "{$post_type}_default" ] ), $urls, 'Posts with the default setting should be excluded.' );
-		$this->assertNotContains( get_permalink( self::$ids[ "{$post_type}_noindex" ] ), $urls, 'Posts with the noindex setting should be excluded.' );
 	}
 
 	/**
@@ -175,13 +177,15 @@ class Test_Sitemaps extends Test_Case {
 	}
 
 	/**
-	 * Test the sitemap query for a shown post type has no meta condition.
+	 * Test a shown post type's sitemap excludes noindexed posts in the query.
 	 *
-	 * Noindexed posts are removed from the entries rather than the query, so
-	 * the query doesn't join the post meta table.
+	 * The query uses a `NOT EXISTS` condition rather than joining the post
+	 * meta table, and the posts' meta isn't queried separately.
 	 */
-	public function test_shown_post_type_query_has_no_meta_condition() {
+	public function test_shown_post_type_query_excludes_noindexed() {
 		global $wpdb;
+
+		wp_cache_flush();
 
 		$requests = array();
 		add_filter(
@@ -191,24 +195,6 @@ class Test_Sitemaps extends Test_Case {
 				return $request;
 			}
 		);
-
-		$this->get_post_type_sitemap_urls( 'post' );
-
-		$this->assertCount( 1, $requests, 'There should be one posts query.' );
-		$this->assertStringNotContainsString( $wpdb->postmeta, $requests[0], 'The query should not reference the post meta table.' );
-		$this->assertStringNotContainsString( 'GROUP BY', $requests[0], 'The query should not be grouped.' );
-	}
-
-	/**
-	 * Test the robots settings of a shown post type's sitemap are loaded in one query.
-	 *
-	 * Only the robots setting is queried, the post meta cache is not primed,
-	 * and the loaded settings are cleared once the URL list is generated.
-	 */
-	public function test_shown_post_type_robots_loaded_in_one_query() {
-		global $wpdb;
-
-		wp_cache_flush();
 
 		$meta_queries = array();
 		add_filter(
@@ -221,104 +207,121 @@ class Test_Sitemaps extends Test_Case {
 			}
 		);
 
-		$urls = $this->get_post_type_sitemap_urls( 'post' );
+		$this->get_post_type_sitemap_urls( 'post' );
 
-		$this->assertNotContains( get_permalink( self::$ids['post_noindex'] ), $urls, 'The noindexed post should be excluded.' );
-		$this->assertCount( 1, $meta_queries, 'The post meta table should be queried once.' );
-		$this->assertStringContainsString( "meta_key = '" . Robots\META_KEY . "'", $meta_queries[0], 'Only the robots setting should be queried.' );
-		$this->assertStringNotContainsString( 'meta_key, meta_value', $meta_queries[0], 'The post meta cache should not be primed.' );
-		$this->assertFalse( wp_cache_get( self::$ids['post_noindex'], 'post_meta' ), 'The post meta cache should not contain the post.' );
-		$this->assertSame( array(), Sitemaps\robots_settings(), 'The loaded settings should be cleared.' );
+		$this->assertCount( 1, $requests, 'There should be one posts query.' );
+		$this->assertStringContainsString( "NOT EXISTS ( SELECT 1 FROM {$wpdb->postmeta}", $requests[0], 'The query should exclude noindexed posts with a NOT EXISTS condition.' );
+		$this->assertStringNotContainsString( "JOIN {$wpdb->postmeta}", $requests[0], 'The query should not join the post meta table.' );
+		$this->assertStringNotContainsString( 'GROUP BY', $requests[0], 'The query should not be grouped.' );
+		$this->assertCount( 1, $meta_queries, 'Only the sitemap query should reference the post meta table.' );
 	}
 
 	/**
-	 * Test robots settings are only loaded for flagged queries.
+	 * Test the noindex condition only applies to flagged queries.
 	 */
-	public function test_robots_settings_only_loaded_for_flagged_queries() {
-		get_posts( array( 'post_type' => 'post' ) );
-
-		$this->assertSame( array(), Sitemaps\robots_settings(), 'Unflagged queries should not load settings.' );
-
-		get_posts(
-			array(
-				'post_type'                    => 'post',
-				'suppress_filters'             => false,
-				Sitemaps\LOAD_ROBOTS_QUERY_VAR => true,
-			)
+	public function test_noindex_condition_only_applies_to_flagged_queries() {
+		$args = array(
+			'post_type'        => 'post',
+			'fields'           => 'ids',
+			'suppress_filters' => false,
 		);
 
-		$this->assertSame( 'noindex', Sitemaps\robots_settings()[ self::$ids['post_noindex'] ] ?? null, 'The noindex setting should be loaded.' );
-		$this->assertSame( 'index', Sitemaps\robots_settings()[ self::$ids['post_index'] ] ?? null, 'The index setting should be loaded.' );
-		$this->assertSame( '', Sitemaps\robots_settings()[ self::$ids['post_default'] ] ?? null, 'The default setting should be loaded as an empty string.' );
+		$this->assertContains( self::$ids['post_noindex'], get_posts( $args ), 'Unflagged queries should include noindexed posts.' );
 
-		Sitemaps\robots_settings( array() );
+		$args[ Sitemaps\EXCLUDE_NOINDEXED_QUERY_VAR ] = true;
+
+		$flagged = get_posts( $args );
+
+		$this->assertNotContains( self::$ids['post_noindex'], $flagged, 'Flagged queries should exclude noindexed posts.' );
+		$this->assertContains( self::$ids['post_default'], $flagged, 'Flagged queries should include posts with the default setting.' );
+		$this->assertContains( self::$ids['post_index'], $flagged, 'Flagged queries should include posts with the index setting.' );
 	}
 
 	/**
-	 * Load the robots settings of posts via a flagged query, counting the meta queries.
+	 * Test changing a post's robots setting updates the sitemap.
 	 *
-	 * @param int[] $post_ids Post IDs, in the order the query returns them.
-	 * @return int Number of queries of the post meta table.
+	 * The sitemap is generated before and after the change, so cached query
+	 * results must be invalidated.
+	 *
+	 * @dataProvider data_changed_setting_updates_sitemap
+	 *
+	 * @param string[] $noindex_post_types Post types hidden by default.
+	 * @param string   $fixture            Fixture name of the post to change.
+	 * @param string   $setting            New robots setting, empty for the default.
+	 * @param bool     $expected           Whether the post should be listed after the change.
 	 */
-	public function load_robots_settings_counting_queries( $post_ids ) {
-		global $wpdb;
+	public function test_changed_setting_updates_sitemap( $noindex_post_types, $fixture, $setting, $expected ) {
+		$this->set_option( 'very_basic_seo', array( 'noindex_post_types' => $noindex_post_types ) );
+		$post_id = self::$ids[ "post_{$fixture}" ];
 
-		$count  = 0;
-		$filter = static function ( $query ) use ( &$count, $wpdb ) {
-			if ( str_contains( $query, $wpdb->postmeta ) ) {
-				++$count;
-			}
-			return $query;
-		};
+		$this->assertSame( ! $expected, in_array( get_permalink( $post_id ), $this->get_post_type_sitemap_urls( 'post' ), true ), 'The post should start in the opposite state.' );
 
-		$query = new \WP_Query();
-		$query->set( Sitemaps\LOAD_ROBOTS_QUERY_VAR, true );
+		if ( '' === $setting ) {
+			delete_post_meta( $post_id, Robots\META_KEY );
+		} else {
+			update_post_meta( $post_id, Robots\META_KEY, $setting );
+		}
 
-		add_filter( 'query', $filter );
-		Sitemaps\load_robots_settings( array_map( 'get_post', $post_ids ), $query );
-		remove_filter( 'query', $filter );
-
-		return $count;
+		$this->assertSame( $expected, in_array( get_permalink( $post_id ), $this->get_post_type_sitemap_urls( 'post' ), true ), 'The sitemap should reflect the changed setting.' );
 	}
 
 	/**
-	 * Test the loaded robots settings are cached, regardless of post order and duplicates.
+	 * Data provider for test_changed_setting_updates_sitemap.
+	 *
+	 * @return array[] Test data.
 	 */
-	public function test_robots_settings_cached() {
-		wp_cache_flush();
-		$post_ids = array( self::$ids['post_default'], self::$ids['post_index'], self::$ids['post_noindex'] );
-
-		$this->assertSame( 1, $this->load_robots_settings_counting_queries( $post_ids ), 'The settings should be queried when not cached.' );
-		$expected = Sitemaps\robots_settings();
-
-		$reordered = array( self::$ids['post_noindex'], self::$ids['post_default'], self::$ids['post_index'], self::$ids['post_noindex'] );
-		$this->assertSame( 0, $this->load_robots_settings_counting_queries( $reordered ), 'The cached settings should be used, regardless of order and duplicates.' );
-		$this->assertEqualsCanonicalizing( $expected, Sitemaps\robots_settings(), 'The cached settings should match the queried settings.' );
-
-		sort( $post_ids );
-		$cached = wp_cache_get( 'vbs_post_robots_settings:' . md5( implode( ',', $post_ids ) ), 'post-queries' );
-		$this->assertIsArray( $cached, 'The settings should be cached in the post queries group, keyed by a hash of the sorted post IDs.' );
-		$this->assertSame( wp_cache_get_last_changed( 'posts' ), $cached['salt'], 'The cache should be salted with the posts last changed value.' );
-
-		Sitemaps\robots_settings( array() );
+	public function data_changed_setting_updates_sitemap() {
+		return array(
+			'shown, default to noindex' => array( array(), 'default', 'noindex', false ),
+			'shown, noindex to default' => array( array(), 'noindex', '', true ),
+			'shown, noindex to index'   => array( array(), 'noindex', 'index', true ),
+			'hidden, default to index'  => array( array( 'post' ), 'default', 'index', true ),
+			'hidden, index to default'  => array( array( 'post' ), 'index', '', false ),
+			'hidden, index to noindex'  => array( array( 'post' ), 'index', 'noindex', false ),
+		);
 	}
 
 	/**
-	 * Test changing a robots setting invalidates the cached settings.
+	 * Test posts with several meta rows are listed once.
+	 *
+	 * Guards against joins on the post meta table duplicating posts, including
+	 * posts with duplicate robots settings.
+	 *
+	 * @dataProvider data_posts_listed_once
+	 *
+	 * @param string[] $noindex_post_types Post types hidden by default.
+	 * @param string[] $expected           Fixture names of the expected posts.
 	 */
-	public function test_robots_settings_cache_invalidated() {
-		wp_cache_flush();
-		$post_ids = array( self::$ids['post_default'], self::$ids['post_index'], self::$ids['post_noindex'] );
+	public function test_posts_listed_once( $noindex_post_types, $expected ) {
+		$this->set_option( 'very_basic_seo', array( 'noindex_post_types' => $noindex_post_types ) );
 
-		$this->load_robots_settings_counting_queries( $post_ids );
-		$this->assertSame( '', Sitemaps\robots_settings()[ self::$ids['post_default'] ], 'The post should use the default setting.' );
+		foreach ( array( 'default', 'index', 'noindex' ) as $name ) {
+			add_post_meta( self::$ids[ "post_{$name}" ], 'vbs_sitemaps_extra', 'one' );
+			add_post_meta( self::$ids[ "post_{$name}" ], 'vbs_sitemaps_extra', 'two' );
+		}
+		add_post_meta( self::$ids['post_index'], Robots\META_KEY, 'index' );
+		add_post_meta( self::$ids['post_noindex'], Robots\META_KEY, 'noindex' );
 
-		update_post_meta( self::$ids['post_default'], Robots\META_KEY, 'noindex' );
+		$expected_urls = array_map(
+			static function ( $name ) {
+				return get_permalink( self::$ids[ "post_{$name}" ] );
+			},
+			$expected
+		);
 
-		$this->assertSame( 1, $this->load_robots_settings_counting_queries( $post_ids ), 'The settings should be queried again after a change.' );
-		$this->assertSame( 'noindex', Sitemaps\robots_settings()[ self::$ids['post_default'] ], 'The changed setting should be loaded.' );
+		$this->assertSameSets( $expected_urls, $this->get_post_type_sitemap_urls( 'post' ) );
+	}
 
-		Sitemaps\robots_settings( array() );
+	/**
+	 * Data provider for test_posts_listed_once.
+	 *
+	 * @return array[] Test data.
+	 */
+	public function data_posts_listed_once() {
+		return array(
+			'post type shown'  => array( array(), array( 'default', 'index' ) ),
+			'post type hidden' => array( array( 'post' ), array( 'index' ) ),
+		);
 	}
 
 	/**
@@ -350,12 +353,11 @@ class Test_Sitemaps extends Test_Case {
 	}
 
 	/**
-	 * Test noindexed posts leave no empty entries in a shown post type's sitemap.
+	 * Test noindexed posts are excluded from a shown post type's pages and page count.
 	 *
-	 * Noindexed posts are included in the page count, so a page containing
-	 * only noindexed posts is empty.
+	 * Each page is full and no page is left empty by noindexed posts.
 	 */
-	public function test_shown_post_type_empty_entries_removed() {
+	public function test_shown_post_type_pages() {
 		add_filter(
 			'wp_sitemaps_max_urls',
 			static function () {
@@ -366,9 +368,10 @@ class Test_Sitemaps extends Test_Case {
 		// One post per page, ordered by ID: default, index, noindex.
 		$provider = $this->get_sitemaps_server()->registry->get_provider( 'posts' );
 
-		$this->assertSame( 3, $provider->get_max_num_pages( 'post' ), 'Noindexed posts should be included in the page count.' );
-		$this->assertSame( array( get_permalink( self::$ids['post_index'] ) ), wp_list_pluck( $provider->get_url_list( 2, 'post' ), 'loc' ), 'The page of the indexed post should list it.' );
-		$this->assertSame( array(), $provider->get_url_list( 3, 'post' ), 'The page of the noindexed post should be empty, without an empty entry.' );
+		$this->assertSame( 2, $provider->get_max_num_pages( 'post' ), 'Noindexed posts should not be counted.' );
+		$this->assertSameSets( array( get_permalink( self::$ids['post_default'] ) ), wp_list_pluck( $provider->get_url_list( 1, 'post' ), 'loc' ), 'The first page should list the post with the default setting.' );
+		$this->assertSameSets( array( get_permalink( self::$ids['post_index'] ) ), wp_list_pluck( $provider->get_url_list( 2, 'post' ), 'loc' ), 'The second page should list the indexed post.' );
+		$this->assertSameSets( array(), $provider->get_url_list( 3, 'post' ), 'There should be no third page.' );
 	}
 
 	/**
@@ -416,7 +419,7 @@ class Test_Sitemaps extends Test_Case {
 
 		$urls = $this->get_post_type_sitemap_urls( 'post' );
 
-		$this->assertSame( array( get_permalink( self::$ids['post_index'] ) ), $urls, 'Only the indexed post matching the existing meta query should be included.' );
+		$this->assertSameSets( array( get_permalink( self::$ids['post_index'] ) ), $urls, 'Only the indexed post matching the existing meta query should be included.' );
 	}
 
 	/**
