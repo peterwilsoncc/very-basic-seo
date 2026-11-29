@@ -21,6 +21,7 @@ function bootstrap() {
 	RelNavigation\bootstrap();
 	MetaDescription\bootstrap();
 	Robots\bootstrap();
+	Sitemaps\bootstrap();
 	Settings\bootstrap();
 	Editor\bootstrap();
 	Redirects\bootstrap();

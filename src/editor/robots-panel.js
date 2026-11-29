@@ -3,7 +3,8 @@
  *
  * Edits the post's robots setting, stored in the `_very_basic_seo_robots`
  * post meta. The meta is saved with the post via the REST API. The default is
- * an empty string, which is not stored.
+ * an empty string, which is not stored. Posts using the default follow their
+ * post type's setting, passed from PHP in the `veryBasicSeoEditor` global.
  */
 
 /**
@@ -24,6 +25,18 @@ import { __ } from '@wordpress/i18n';
  * @type {string}
  */
 export const META_KEY = '_very_basic_seo_robots';
+
+/**
+ * Get a post type's default robots setting.
+ *
+ * @param {string} postType Post type name.
+ * @return {string} index or noindex.
+ */
+export function getPostTypeRobots( postType ) {
+	const postTypeRobots = window.veryBasicSeoEditor?.postTypeRobots || {};
+
+	return postTypeRobots[ postType ] === 'noindex' ? 'noindex' : 'index';
+}
 
 /**
  * Search engines panel.
@@ -53,7 +66,16 @@ export default function RobotsPanel() {
 				selected={ meta[ META_KEY ] || '' }
 				options={ [
 					{
-						label: __( 'Default', 'very-basic-seo' ),
+						label:
+							getPostTypeRobots( postType ) === 'noindex'
+								? __(
+										'Default (hidden from search results)',
+										'very-basic-seo'
+									)
+								: __(
+										'Default (shown in search results)',
+										'very-basic-seo'
+									),
 						value: '',
 					},
 					{

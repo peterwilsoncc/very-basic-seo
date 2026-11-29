@@ -62,6 +62,24 @@ class Test_Editor extends Test_Case {
 		$this->assertStringEndsWith( '/build/editor.js', $script->src, 'The built script should be enqueued.' );
 		$this->assertSame( $asset['dependencies'], $script->deps, 'The dependencies should be read from the asset file.' );
 		$this->assertSame( $asset['version'], $script->ver, 'The version should be read from the asset file.' );
+
+		$before = (string) wp_scripts()->get_inline_script_data( Editor\SCRIPT_HANDLE, 'before' );
+		$this->assertStringContainsString( 'var veryBasicSeoEditor = ' . wp_json_encode( Editor\get_editor_data() ) . ';', $before, 'The editor data should be output before the script.' );
+	}
+
+	/**
+	 * Test the editor data includes each supported post type's default robots setting.
+	 */
+	public function test_editor_data() {
+		register_post_type( 'vbs_editor', array( 'public' => true ) );
+		$this->set_option( 'very_basic_seo', array( 'noindex_post_types' => array( 'page', 'vbs_editor' ) ) );
+
+		$data = Editor\get_editor_data();
+
+		$this->assertSame( 'index', $data['postTypeRobots']['post'], 'Posts should be indexed by default.' );
+		$this->assertSame( 'noindex', $data['postTypeRobots']['page'], 'Pages should be hidden by default.' );
+		$this->assertSame( 'noindex', $data['postTypeRobots']['vbs_editor'], 'The custom post type should be hidden by default.' );
+		$this->assertArrayNotHasKey( 'attachment', $data['postTypeRobots'], 'Attachments should not be included.' );
 	}
 
 	/**

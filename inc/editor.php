@@ -10,6 +10,8 @@
 
 namespace PWCC\VeryBasicSEO\Editor;
 
+use PWCC\VeryBasicSEO\Robots;
+
 if ( ! defined( 'ABSPATH' ) ) {
 	exit; // Exit if accessed directly.
 }
@@ -38,10 +40,33 @@ function get_build_dir() {
 }
 
 /**
+ * Get the data passed to the block editor script.
+ *
+ * @return array {
+ *     Editor data.
+ *
+ *     @type string[] $postTypeRobots Default robots setting, index or noindex, keyed by post type.
+ * }
+ */
+function get_editor_data() {
+	$post_type_robots = array();
+
+	foreach ( Robots\get_supported_post_types() as $post_type ) {
+		$post_type_robots[ $post_type ] = Robots\get_post_type_robots( $post_type );
+	}
+
+	return array(
+		'postTypeRobots' => $post_type_robots,
+	);
+}
+
+/**
  * Enqueue the block editor script.
  *
  * The script is not enqueued if it has not been built, eg when running from
  * a repository checkout without running `npm run build`.
+ *
+ * The editor data is available to the script as `veryBasicSeoEditor`.
  */
 function enqueue_editor_assets() {
 	$asset_file = get_build_dir() . 'editor.asset.php';
@@ -58,6 +83,12 @@ function enqueue_editor_assets() {
 		$asset['dependencies'],
 		$asset['version'],
 		true
+	);
+
+	wp_add_inline_script(
+		SCRIPT_HANDLE,
+		'var veryBasicSeoEditor = ' . wp_json_encode( get_editor_data() ) . ';',
+		'before'
 	);
 
 	wp_set_script_translations( SCRIPT_HANDLE, 'very-basic-seo' );

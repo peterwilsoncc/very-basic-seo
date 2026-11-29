@@ -161,6 +161,7 @@ class Test_Settings extends Test_Case {
 				'noindex_date_archives'        => false,
 				'noindex_author_archives'      => false,
 				'noindex_post_format_archives' => false,
+				'noindex_post_types'           => array(),
 			),
 			$registered['very_basic_seo']['default'],
 			'The setting should have defaults.'
@@ -171,6 +172,14 @@ class Test_Settings extends Test_Case {
 		$this->assertSame( array( 'type' => 'boolean' ), $properties['noindex_date_archives'], 'The date archive setting should be available to the REST API.' );
 		$this->assertSame( array( 'type' => 'boolean' ), $properties['noindex_author_archives'], 'The author archive setting should be available to the REST API.' );
 		$this->assertSame( array( 'type' => 'boolean' ), $properties['noindex_post_format_archives'], 'The post format archive setting should be available to the REST API.' );
+		$this->assertSame(
+			array(
+				'type'  => 'array',
+				'items' => array( 'type' => 'string' ),
+			),
+			$properties['noindex_post_types'],
+			'The post types setting should be available to the REST API.'
+		);
 	}
 
 	/**
@@ -231,19 +240,19 @@ class Test_Settings extends Test_Case {
 	 */
 	public function data_settings_sanitized() {
 		return array(
-			'plain text'       => array( array( 'home_description' => 'A description.' ), array( 'home_description' => 'A description.' ) ),
-			'HTML removed'     => array( array( 'home_description' => '<p>A <strong>bold</strong> description.</p>' ), array( 'home_description' => 'A bold description.' ) ),
-			'line breaks kept' => array( array( 'home_description' => "  Line one.\nLine two.  " ), array( 'home_description' => "Line one.\nLine two." ) ),
-			'unknown removed'  => array(
+			'plain text'                      => array( array( 'home_description' => 'A description.' ), array( 'home_description' => 'A description.' ) ),
+			'HTML removed'                    => array( array( 'home_description' => '<p>A <strong>bold</strong> description.</p>' ), array( 'home_description' => 'A bold description.' ) ),
+			'line breaks kept'                => array( array( 'home_description' => "  Line one.\nLine two.  " ), array( 'home_description' => "Line one.\nLine two." ) ),
+			'unknown removed'                 => array(
 				array(
 					'home_description' => 'A description.',
 					'unknown'          => 'value',
 				),
 				array( 'home_description' => 'A description.' ),
 			),
-			'non-string'       => array( array( 'home_description' => array( 'value' ) ), array( 'home_description' => '' ) ),
-			'not an array'     => array( 'a string', array( 'home_description' => '' ) ),
-			'checkboxes on'    => array(
+			'non-string'                      => array( array( 'home_description' => array( 'value' ) ), array( 'home_description' => '' ) ),
+			'not an array'                    => array( 'a string', array( 'home_description' => '' ) ),
+			'checkboxes on'                   => array(
 				array(
 					'noindex_date_archives'        => '1',
 					'noindex_author_archives'      => 'on',
@@ -255,7 +264,7 @@ class Test_Settings extends Test_Case {
 					'noindex_post_format_archives' => true,
 				),
 			),
-			'checkboxes off'   => array(
+			'checkboxes off'                  => array(
 				array(
 					'noindex_date_archives'        => '0',
 					'noindex_author_archives'      => false,
@@ -263,8 +272,47 @@ class Test_Settings extends Test_Case {
 				),
 				array(),
 			),
-			'checkboxes unset' => array( array( 'home_description' => 'A description.' ), array( 'home_description' => 'A description.' ) ),
+			'checkboxes unset'                => array( array( 'home_description' => 'A description.' ), array( 'home_description' => 'A description.' ) ),
+			'post types'                      => array(
+				array( 'noindex_post_types' => array( 'page', 'post' ) ),
+				array( 'noindex_post_types' => array( 'post', 'page' ) ),
+			),
+			'post types, unsupported removed' => array(
+				array( 'noindex_post_types' => array( 'post', 'attachment', 'revision', 'unregistered', array( 'page' ), 1 ) ),
+				array( 'noindex_post_types' => array( 'post' ) ),
+			),
+			'post types, not an array'        => array( array( 'noindex_post_types' => 'post' ), array() ),
 		);
+	}
+
+	/**
+	 * Test the settings page renders a checkbox for each supported post type.
+	 */
+	public function test_post_types_field() {
+		register_post_type( 'vbs_settings', array( 'public' => true ) );
+		register_post_type( 'vbs_settings_private', array( 'public' => false ) );
+		update_option( 'very_basic_seo', array( 'noindex_post_types' => array( 'page' ) ) );
+		$this->go_to_settings_page();
+
+		$processor = new \WP_HTML_Tag_Processor( get_echo( 'PWCC\VeryBasicSEO\Settings\render_settings_page' ) );
+
+		$checkboxes = array();
+		while ( $processor->next_tag( 'INPUT' ) ) {
+			if ( 'very_basic_seo[noindex_post_types][]' !== $processor->get_attribute( 'name' ) ) {
+				continue;
+			}
+
+			$value = $processor->get_attribute( 'value' );
+			$this->assertSame( 'checkbox', $processor->get_attribute( 'type' ), "The {$value} field should be a checkbox." );
+			$this->assertSame( "very_basic_seo_noindex_post_types_{$value}", $processor->get_attribute( 'id' ), "The {$value} checkbox should have the ID its label targets." );
+			$checkboxes[ $value ] = null !== $processor->get_attribute( 'checked' );
+		}
+
+		$this->assertSame( false, $checkboxes['post'] ?? null, 'Posts should have an unchecked checkbox.' );
+		$this->assertSame( true, $checkboxes['page'] ?? null, 'Pages should have a checked checkbox.' );
+		$this->assertSame( false, $checkboxes['vbs_settings'] ?? null, 'The public custom post type should have an unchecked checkbox.' );
+		$this->assertArrayNotHasKey( 'vbs_settings_private', $checkboxes, 'Non-public post types should not have a checkbox.' );
+		$this->assertArrayNotHasKey( 'attachment', $checkboxes, 'Attachments should not have a checkbox.' );
 	}
 
 	/**

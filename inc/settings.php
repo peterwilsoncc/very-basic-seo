@@ -10,6 +10,8 @@
 
 namespace PWCC\VeryBasicSEO\Settings;
 
+use PWCC\VeryBasicSEO\Robots;
+
 if ( ! defined( 'ABSPATH' ) ) {
 	exit; // Exit if accessed directly.
 }
@@ -63,6 +65,7 @@ function get_default_settings() {
 		'noindex_date_archives'        => false,
 		'noindex_author_archives'      => false,
 		'noindex_post_format_archives' => false,
+		'noindex_post_types'           => array(),
 	);
 }
 
@@ -144,6 +147,12 @@ function register_settings() {
 						'noindex_post_format_archives' => array(
 							'type' => 'boolean',
 						),
+						'noindex_post_types'           => array(
+							'type'  => 'array',
+							'items' => array(
+								'type' => 'string',
+							),
+						),
 					),
 					'additionalProperties' => false,
 				),
@@ -176,6 +185,13 @@ function sanitize_settings( $settings ) {
 		$sanitized[ $name ] = isset( $settings[ $name ] ) && rest_sanitize_boolean( $settings[ $name ] );
 	}
 
+	// Supported post types only, in the order they are registered.
+	if ( isset( $settings['noindex_post_types'] ) && is_array( $settings['noindex_post_types'] ) ) {
+		$sanitized['noindex_post_types'] = array_values(
+			array_intersect( Robots\get_supported_post_types(), array_filter( $settings['noindex_post_types'], 'is_string' ) )
+		);
+	}
+
 	return $sanitized;
 }
 
@@ -201,6 +217,8 @@ function register_settings_fields() {
 		)
 	);
 
+	register_post_types_fields();
+
 	add_settings_section(
 		'very_basic_seo_archives',
 		__( 'Archives', 'very-basic-seo' ),
@@ -222,6 +240,69 @@ function register_settings_fields() {
 			)
 		);
 	}
+}
+
+/**
+ * Register the post types section and its field.
+ */
+function register_post_types_fields() {
+	add_settings_section(
+		'very_basic_seo_post_types',
+		__( 'Post types', 'very-basic-seo' ),
+		__NAMESPACE__ . '\\render_post_types_section',
+		PAGE_SLUG
+	);
+
+	add_settings_field(
+		'very_basic_seo_noindex_post_types',
+		__( 'Hidden by default', 'very-basic-seo' ),
+		__NAMESPACE__ . '\\render_post_types_field',
+		PAGE_SLUG,
+		'very_basic_seo_post_types'
+	);
+}
+
+/**
+ * Render the description of the post types section.
+ */
+function render_post_types_section() {
+	?>
+	<p><?php esc_html_e( 'Posts of hidden post types are output with a noindex robots meta tag and left out of the sitemaps. Individual posts can override their post type\'s setting in the block editor.', 'very-basic-seo' ); ?></p>
+	<?php
+}
+
+/**
+ * Render the post types field, a checkbox for each supported post type.
+ */
+function render_post_types_field() {
+	$noindexed = get_setting( 'noindex_post_types' );
+	$noindexed = is_array( $noindexed ) ? $noindexed : array();
+	?>
+	<fieldset>
+		<legend class="screen-reader-text"><?php esc_html_e( 'Post types hidden from search engines by default', 'very-basic-seo' ); ?></legend>
+		<?php
+		foreach ( Robots\get_supported_post_types() as $post_type ) {
+			$post_type_object = get_post_type_object( $post_type );
+			$id               = "very_basic_seo_noindex_post_types_{$post_type}";
+			?>
+			<label for="<?php echo esc_attr( $id ); ?>">
+				<input
+					type="checkbox"
+					id="<?php echo esc_attr( $id ); ?>"
+					name="<?php echo esc_attr( OPTION_NAME . '[noindex_post_types][]' ); ?>"
+					value="<?php echo esc_attr( $post_type ); ?>"
+					<?php checked( in_array( $post_type, $noindexed, true ) ); ?>
+				/>
+				<?php
+				/* translators: %s: Post type name, plural. */
+				echo esc_html( sprintf( __( 'Hide %s from search engines', 'very-basic-seo' ), $post_type_object->labels->name ) );
+				?>
+			</label><br />
+			<?php
+		}
+		?>
+	</fieldset>
+	<?php
 }
 
 /**

@@ -6,7 +6,10 @@
  * `wp_robots` API:
  *
  * - Posts: a per-post setting of default, index or noindex, stored in post
- *   meta. The default is not stored.
+ *   meta. The default is not stored, posts using it follow their post type's
+ *   setting.
+ * - Post types: site-wide settings of whether posts are indexed by default,
+ *   indexed unless set otherwise.
  * - Date, author and post format archives: site-wide settings, off by default.
  *
  * Directives are only added, never removed, so Core's directives such as the
@@ -54,14 +57,60 @@ function bootstrap() {
 /**
  * Get the post types supporting the robots setting.
  *
- * Public post types, excluding attachments.
+ * Public, viewable post types, excluding attachments.
  *
  * @return string[] Post type names.
  */
 function get_supported_post_types() {
-	$post_types = array_values( get_post_types( array( 'public' => true ) ) );
+	$post_types = array_filter(
+		get_post_types( array( 'public' => true ) ),
+		'is_post_type_viewable'
+	);
 
 	return array_values( array_diff( $post_types, array( 'attachment' ) ) );
+}
+
+/**
+ * Get a post type's default robots setting.
+ *
+ * Applies to posts using the default setting.
+ *
+ * @param string $post_type Post type name.
+ * @return string index or noindex.
+ */
+function get_post_type_robots( $post_type ) {
+	$noindexed = Settings\get_setting( 'noindex_post_types' );
+
+	if ( is_array( $noindexed ) && in_array( $post_type, $noindexed, true ) ) {
+		return 'noindex';
+	}
+
+	return 'index';
+}
+
+/**
+ * Whether a post should not be indexed by search engines.
+ *
+ * The post's own setting takes priority, posts using the default follow
+ * their post type's setting.
+ *
+ * @param WP_Post|int $post The post.
+ * @return bool Whether the post should not be indexed.
+ */
+function is_post_noindexed( $post ) {
+	$post = get_post( $post );
+
+	if ( ! $post instanceof WP_Post ) {
+		return false;
+	}
+
+	$robots = get_post_robots( $post );
+
+	if ( '' === $robots ) {
+		$robots = get_post_type_robots( $post->post_type );
+	}
+
+	return 'noindex' === $robots;
 }
 
 /**
@@ -174,7 +223,7 @@ function is_noindexed() {
 
 	// Posts, pages and the posts page.
 	if ( ( is_singular() || is_home() ) && $object instanceof WP_Post ) {
-		return 'noindex' === get_post_robots( $object );
+		return is_post_noindexed( $object );
 	}
 
 	if ( is_date() ) {

@@ -88,6 +88,13 @@ class Test_Robots extends Test_Case {
 				'public' => false,
 			)
 		);
+		register_post_type(
+			'vbs_robots_noview',
+			array(
+				'public'             => true,
+				'publicly_queryable' => false,
+			)
+		);
 
 		// The robots meta is registered on init, before the test post types.
 		Robots\register_robots_meta();
@@ -173,8 +180,9 @@ class Test_Robots extends Test_Case {
 	 */
 	public function data_robots_meta_not_registered() {
 		return array(
-			'attachment'           => array( 'attachment' ),
-			'non-public post type' => array( 'vbs_robots_private' ),
+			'attachment'               => array( 'attachment' ),
+			'non-public post type'     => array( 'vbs_robots_private' ),
+			'non-viewable public type' => array( 'vbs_robots_noview' ),
 		);
 	}
 
@@ -407,6 +415,95 @@ class Test_Robots extends Test_Case {
 			'page, noindex'                   => array( '/robots-page-noindex/', true, array() ),
 			'static front page, noindex'      => array( '/', true, $static ),
 			'posts page, index'               => array( '/robots-page-index/', false, $static ),
+		);
+	}
+
+	/**
+	 * Test posts using the default setting follow their post type's setting.
+	 *
+	 * @dataProvider data_post_type_default_robots
+	 *
+	 * @param string   $path             Path to request.
+	 * @param string[] $post_types       Post types hidden by default.
+	 * @param bool     $expected_noindex Whether the request should be noindexed.
+	 */
+	public function test_post_type_default_robots( $path, $post_types, $expected_noindex ) {
+		$this->set_option( 'very_basic_seo', array( 'noindex_post_types' => $post_types ) );
+		$this->go_to( home_url( $path ) );
+
+		$directives = $this->get_rendered_robots_directives();
+
+		if ( $expected_noindex ) {
+			$this->assertContains( 'noindex', $directives, 'The request should be noindexed.' );
+			$this->assertContains( 'follow', $directives, 'Links should be followed.' );
+		} else {
+			$this->assertNotContains( 'noindex', $directives, 'The request should be indexed.' );
+		}
+	}
+
+	/**
+	 * Data provider for test_post_type_default_robots.
+	 *
+	 * @return array[] Test data.
+	 */
+	public function data_post_type_default_robots() {
+		return array(
+			// The default follows the post type.
+			'post, default, posts hidden'  => array( '/2025/06/15/robots-post-default/', array( 'post' ), true ),
+			'page, default, pages hidden'  => array( '/robots-page-default/', array( 'page' ), true ),
+			'post, default, pages hidden'  => array( '/2025/06/15/robots-post-default/', array( 'page' ), false ),
+			'page, default, posts hidden'  => array( '/robots-page-default/', array( 'post' ), false ),
+
+			// The post's own setting takes priority.
+			'post, index, posts hidden'    => array( '/2025/06/15/robots-post-index/', array( 'post' ), false ),
+			'post, noindex, none hidden'   => array( '/2025/06/15/robots-post-noindex/', array(), true ),
+
+			// Archives are not affected.
+			'author archive, posts hidden' => array( '/author/robots-author/', array( 'post' ), false ),
+			'home, posts hidden'           => array( '/', array( 'post' ), false ),
+		);
+	}
+
+	/**
+	 * Test the posts page follows the page post type's setting.
+	 */
+	public function test_posts_page_follows_post_type_default() {
+		$this->set_option( 'very_basic_seo', array( 'noindex_post_types' => array( 'page' ) ) );
+		$this->set_option( 'show_on_front', 'page' );
+		$this->set_option( 'page_on_front', self::$ids['page_index'] );
+		$this->set_option( 'page_for_posts', self::$ids['page_default'] );
+		$this->go_to( get_permalink( self::$ids['page_default'] ) );
+
+		$this->assertTrue( is_home(), 'The request should be the posts page.' );
+		$this->assertContains( 'noindex', $this->get_rendered_robots_directives() );
+	}
+
+	/**
+	 * Test the post type's default robots setting.
+	 *
+	 * @dataProvider data_get_post_type_robots
+	 *
+	 * @param mixed  $setting   The stored post types setting.
+	 * @param string $post_type Post type.
+	 * @param string $expected  Expected robots setting.
+	 */
+	public function test_get_post_type_robots( $setting, $post_type, $expected ) {
+		$this->set_option( 'very_basic_seo', array( 'noindex_post_types' => $setting ) );
+
+		$this->assertSame( $expected, Robots\get_post_type_robots( $post_type ) );
+	}
+
+	/**
+	 * Data provider for test_get_post_type_robots.
+	 *
+	 * @return array[] Test data.
+	 */
+	public function data_get_post_type_robots() {
+		return array(
+			'hidden'         => array( array( 'post', 'page' ), 'page', 'noindex' ),
+			'not hidden'     => array( array( 'post' ), 'page', 'index' ),
+			'none hidden'    => array( array(), 'post', 'index' ),
+			'invalid stored' => array( 'post', 'post', 'index' ),
 		);
 	}
 
