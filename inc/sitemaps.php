@@ -107,7 +107,7 @@ function exclude_noindexed_posts( $where, $query ) {
 	}
 
 	$where .= $wpdb->prepare(
-		" AND NOT EXISTS ( SELECT 1 FROM {$wpdb->postmeta} AS very_basic_seo_robots WHERE very_basic_seo_robots.post_id = {$wpdb->posts}.ID AND very_basic_seo_robots.meta_key = %s AND very_basic_seo_robots.meta_value = %s )", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table names.
+		" AND NOT EXISTS ( SELECT 1 FROM {$wpdb->postmeta} AS very_basic_seo_robots WHERE very_basic_seo_robots.post_id = {$wpdb->posts}.ID AND very_basic_seo_robots.meta_key = %s AND very_basic_seo_robots.meta_value = %s )",
 		Robots\META_KEY,
 		'noindex'
 	);
