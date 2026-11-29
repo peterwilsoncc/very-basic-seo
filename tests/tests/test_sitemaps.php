@@ -8,6 +8,7 @@
 namespace PWCC\VeryBasicSEO\Tests;
 
 use PWCC\VeryBasicSEO\Robots;
+use PWCC\VeryBasicSEO\Sitemaps;
 
 /**
  * Test the sitemaps.
@@ -199,12 +200,12 @@ class Test_Sitemaps extends Test_Case {
 	}
 
 	/**
-	 * Test the post meta of a shown post type's sitemap is queried once.
+	 * Test the robots settings of a shown post type's sitemap are loaded in one query.
 	 *
-	 * The meta cache is primed by the sitemap query, so checking each post's
-	 * robots setting doesn't query the database.
+	 * Only the robots setting is queried, the post meta cache is not primed,
+	 * and the loaded settings are cleared once the URL list is generated.
 	 */
-	public function test_shown_post_type_meta_queried_once() {
+	public function test_shown_post_type_robots_loaded_in_one_query() {
 		global $wpdb;
 
 		wp_cache_flush();
@@ -220,9 +221,104 @@ class Test_Sitemaps extends Test_Case {
 			}
 		);
 
-		$this->get_post_type_sitemap_urls( 'post' );
+		$urls = $this->get_post_type_sitemap_urls( 'post' );
 
-		$this->assertCount( 1, $meta_queries, 'The post meta should be queried once, to prime the cache.' );
+		$this->assertNotContains( get_permalink( self::$ids['post_noindex'] ), $urls, 'The noindexed post should be excluded.' );
+		$this->assertCount( 1, $meta_queries, 'The post meta table should be queried once.' );
+		$this->assertStringContainsString( "meta_key = '" . Robots\META_KEY . "'", $meta_queries[0], 'Only the robots setting should be queried.' );
+		$this->assertStringNotContainsString( 'meta_key, meta_value', $meta_queries[0], 'The post meta cache should not be primed.' );
+		$this->assertFalse( wp_cache_get( self::$ids['post_noindex'], 'post_meta' ), 'The post meta cache should not contain the post.' );
+		$this->assertSame( array(), Sitemaps\robots_settings(), 'The loaded settings should be cleared.' );
+	}
+
+	/**
+	 * Test robots settings are only loaded for flagged queries.
+	 */
+	public function test_robots_settings_only_loaded_for_flagged_queries() {
+		get_posts( array( 'post_type' => 'post' ) );
+
+		$this->assertSame( array(), Sitemaps\robots_settings(), 'Unflagged queries should not load settings.' );
+
+		get_posts(
+			array(
+				'post_type'                    => 'post',
+				'suppress_filters'             => false,
+				Sitemaps\LOAD_ROBOTS_QUERY_VAR => true,
+			)
+		);
+
+		$this->assertSame( 'noindex', Sitemaps\robots_settings()[ self::$ids['post_noindex'] ] ?? null, 'The noindex setting should be loaded.' );
+		$this->assertSame( 'index', Sitemaps\robots_settings()[ self::$ids['post_index'] ] ?? null, 'The index setting should be loaded.' );
+		$this->assertSame( '', Sitemaps\robots_settings()[ self::$ids['post_default'] ] ?? null, 'The default setting should be loaded as an empty string.' );
+
+		Sitemaps\robots_settings( array() );
+	}
+
+	/**
+	 * Load the robots settings of posts via a flagged query, counting the meta queries.
+	 *
+	 * @param int[] $post_ids Post IDs, in the order the query returns them.
+	 * @return int Number of queries of the post meta table.
+	 */
+	public function load_robots_settings_counting_queries( $post_ids ) {
+		global $wpdb;
+
+		$count  = 0;
+		$filter = static function ( $query ) use ( &$count, $wpdb ) {
+			if ( str_contains( $query, $wpdb->postmeta ) ) {
+				++$count;
+			}
+			return $query;
+		};
+
+		$query = new \WP_Query();
+		$query->set( Sitemaps\LOAD_ROBOTS_QUERY_VAR, true );
+
+		add_filter( 'query', $filter );
+		Sitemaps\load_robots_settings( array_map( 'get_post', $post_ids ), $query );
+		remove_filter( 'query', $filter );
+
+		return $count;
+	}
+
+	/**
+	 * Test the loaded robots settings are cached, regardless of post order and duplicates.
+	 */
+	public function test_robots_settings_cached() {
+		wp_cache_flush();
+		$post_ids = array( self::$ids['post_default'], self::$ids['post_index'], self::$ids['post_noindex'] );
+
+		$this->assertSame( 1, $this->load_robots_settings_counting_queries( $post_ids ), 'The settings should be queried when not cached.' );
+		$expected = Sitemaps\robots_settings();
+
+		$reordered = array( self::$ids['post_noindex'], self::$ids['post_default'], self::$ids['post_index'], self::$ids['post_noindex'] );
+		$this->assertSame( 0, $this->load_robots_settings_counting_queries( $reordered ), 'The cached settings should be used, regardless of order and duplicates.' );
+		$this->assertEqualsCanonicalizing( $expected, Sitemaps\robots_settings(), 'The cached settings should match the queried settings.' );
+
+		sort( $post_ids );
+		$cached = wp_cache_get( 'vbs_post_robots_settings:' . md5( implode( ',', $post_ids ) ), 'post-queries' );
+		$this->assertIsArray( $cached, 'The settings should be cached in the post queries group, keyed by a hash of the sorted post IDs.' );
+		$this->assertSame( wp_cache_get_last_changed( 'posts' ), $cached['salt'], 'The cache should be salted with the posts last changed value.' );
+
+		Sitemaps\robots_settings( array() );
+	}
+
+	/**
+	 * Test changing a robots setting invalidates the cached settings.
+	 */
+	public function test_robots_settings_cache_invalidated() {
+		wp_cache_flush();
+		$post_ids = array( self::$ids['post_default'], self::$ids['post_index'], self::$ids['post_noindex'] );
+
+		$this->load_robots_settings_counting_queries( $post_ids );
+		$this->assertSame( '', Sitemaps\robots_settings()[ self::$ids['post_default'] ], 'The post should use the default setting.' );
+
+		update_post_meta( self::$ids['post_default'], Robots\META_KEY, 'noindex' );
+
+		$this->assertSame( 1, $this->load_robots_settings_counting_queries( $post_ids ), 'The settings should be queried again after a change.' );
+		$this->assertSame( 'noindex', Sitemaps\robots_settings()[ self::$ids['post_default'] ], 'The changed setting should be loaded.' );
+
+		Sitemaps\robots_settings( array() );
 	}
 
 	/**

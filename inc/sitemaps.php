@@ -27,10 +27,18 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
+ * Query variable flagging a sitemap query to load its posts' robots settings.
+ *
+ * @var string
+ */
+const LOAD_ROBOTS_QUERY_VAR = 'very_basic_seo_load_robots';
+
+/**
  * Bootstrap the sitemaps functionality.
  */
 function bootstrap() {
 	add_filter( 'wp_sitemaps_posts_query_args', __NAMESPACE__ . '\\filter_posts_query_args', 10, 2 );
+	add_filter( 'posts_results', __NAMESPACE__ . '\\load_robots_settings', 10, 2 );
 	add_filter( 'wp_sitemaps_posts_pre_url_list', __NAMESPACE__ . '\\filter_posts_pre_url_list', 10, 3 );
 	add_filter( 'wp_sitemaps_add_provider', __NAMESPACE__ . '\\remove_users_provider', 10, 2 );
 	add_filter( 'wp_sitemaps_taxonomies', __NAMESPACE__ . '\\remove_noindexed_taxonomies' );
@@ -46,8 +54,9 @@ function bootstrap() {
  * Post types indexed by default are not filtered in the query: excluding
  * posts with the noindex setting needs either a meta query joining every
  * meta row of each post, or a subquery that can't be limited to the post
- * type without a join. Instead the post meta cache is primed so
- * `filter_posts_entry()` can check each post without further queries; see
+ * type without a join. Instead the query is flagged so
+ * `load_robots_settings()` loads its posts' robots settings in one query, and
+ * `filter_posts_entry()` checks each post without further queries; see
  * `filter_posts_pre_url_list()`.
  *
  * As noindexed posts of post types indexed by default are included in the
@@ -60,7 +69,7 @@ function bootstrap() {
  */
 function filter_posts_query_args( $args, $post_type ) {
 	if ( 'noindex' !== Robots\get_post_type_robots( $post_type ) ) {
-		$args['update_post_meta_cache'] = true;
+		$args[ LOAD_ROBOTS_QUERY_VAR ] = true;
 		return $args;
 	}
 
@@ -117,6 +126,7 @@ function filter_posts_pre_url_list( $url_list, $post_type, $page_num ) {
 	try {
 		$url_list = $provider->get_url_list( $page_num, $post_type );
 	} finally {
+		robots_settings( array() );
 		remove_filter( 'wp_sitemaps_posts_entry', __NAMESPACE__ . '\\filter_posts_entry', 10 );
 		add_filter( 'wp_sitemaps_posts_pre_url_list', __NAMESPACE__ . '\\filter_posts_pre_url_list', 10, 3 );
 	}
@@ -125,18 +135,111 @@ function filter_posts_pre_url_list( $url_list, $post_type, $page_num ) {
 }
 
 /**
+ * Get or replace the robots settings loaded for the current sitemap page.
+ *
+ * The post meta cache isn't used: it stores all of a post's meta as one
+ * entry, so caching only the robots setting would hide the post's other meta.
+ *
+ * @param array|null $settings Optional. Settings to store, keyed by post ID. Default null to get the settings.
+ * @return string[] Robots settings keyed by post ID: index, noindex or an empty string for the default.
+ */
+function robots_settings( $settings = null ) {
+	static $stored = array();
+
+	if ( is_array( $settings ) ) {
+		$stored = $settings;
+	}
+
+	return $stored;
+}
+
+/**
+ * Load the robots settings of the posts in a flagged sitemap query.
+ *
+ * Queries only the robots setting, by the indexed meta_key and post_id
+ * columns, rather than priming the post meta cache with all meta of every
+ * post.
+ *
+ * The result is cached in WP_Query's cache group, salted with the posts last
+ * changed value. Core updates the value when post meta is added, updated or
+ * deleted, so changing a post's robots setting invalidates the cache.
+ *
+ * @param \WP_Post[] $posts The posts.
+ * @param \WP_Query  $query The query.
+ * @return \WP_Post[] The unmodified posts.
+ */
+function load_robots_settings( $posts, $query ) {
+	if ( ! $query->get( LOAD_ROBOTS_QUERY_VAR ) || empty( $posts ) ) {
+		return $posts;
+	}
+
+	$post_ids = array_unique( array_map( 'intval', wp_list_pluck( $posts, 'ID' ) ) );
+	sort( $post_ids );
+
+	$cache_key = 'vbs_post_robots_settings:' . md5( implode( ',', $post_ids ) );
+	$salt      = wp_cache_get_last_changed( 'posts' );
+	$found     = wp_cache_get_salted( $cache_key, 'post-queries', $salt );
+
+	if ( ! is_array( $found ) ) {
+		$found = query_robots_settings( $post_ids );
+		wp_cache_set_salted( $cache_key, $found, 'post-queries', $salt );
+	}
+
+	// Posts without a stored setting use the default.
+	robots_settings( array_replace( array_fill_keys( $post_ids, '' ), $found ) );
+
+	return $posts;
+}
+
+/**
+ * Query the stored robots settings of posts.
+ *
+ * @param int[] $post_ids Post IDs.
+ * @return string[] Robots settings, index or noindex, keyed by post ID. Posts without a stored setting are omitted.
+ */
+function query_robots_settings( $post_ids ) {
+	global $wpdb;
+
+	$placeholders = implode( ',', array_fill( 0, count( $post_ids ), '%d' ) );
+
+	// Lowest meta ID first, matching get_post_meta() if a post has duplicate rows.
+	$rows = $wpdb->get_results( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Cached by load_robots_settings().
+		$wpdb->prepare(
+			"SELECT post_id, meta_value FROM {$wpdb->postmeta} WHERE meta_key = %s AND post_id IN ({$placeholders}) ORDER BY meta_id ASC", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- Table name and placeholders.
+			array_merge( array( Robots\META_KEY ), $post_ids )
+		)
+	);
+
+	$found = array();
+
+	foreach ( $rows as $row ) {
+		$post_id = (int) $row->post_id;
+
+		if ( ! isset( $found[ $post_id ] ) ) {
+			$found[ $post_id ] = Robots\sanitize_robots_meta( $row->meta_value );
+		}
+	}
+
+	return $found;
+}
+
+/**
  * Empty the sitemap entries of posts with the noindex setting.
  *
  * Only added while `filter_posts_pre_url_list()` generates the URL list of a
  * post type indexed by default, so only the post's own setting needs
- * checking. The post meta cache is primed by `filter_posts_query_args()`.
+ * checking. The settings are loaded by `load_robots_settings()`, posts
+ * without a loaded setting fall back to their post meta.
  *
  * @param array    $entry Sitemap entry for the post.
  * @param \WP_Post $post  Post object.
  * @return array The entry, an empty array if the post has the noindex setting.
  */
 function filter_posts_entry( $entry, $post ) {
-	if ( 'noindex' === Robots\get_post_robots( $post ) ) {
+	$settings = robots_settings();
+	$robots   = array_key_exists( $post->ID, $settings ) ? $settings[ $post->ID ] : Robots\get_post_robots( $post );
+
+	if ( 'noindex' === $robots ) {
 		return array();
 	}
 
