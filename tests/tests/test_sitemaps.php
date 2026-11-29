@@ -174,9 +174,112 @@ class Test_Sitemaps extends Test_Case {
 	}
 
 	/**
-	 * Test noindexed posts are excluded from the sitemap's page count.
+	 * Test the sitemap query for a shown post type has no meta condition.
+	 *
+	 * Noindexed posts are removed from the entries rather than the query, so
+	 * the query doesn't join the post meta table.
 	 */
-	public function test_noindexed_posts_excluded_from_page_count() {
+	public function test_shown_post_type_query_has_no_meta_condition() {
+		global $wpdb;
+
+		$requests = array();
+		add_filter(
+			'posts_request',
+			static function ( $request ) use ( &$requests ) {
+				$requests[] = $request;
+				return $request;
+			}
+		);
+
+		$this->get_post_type_sitemap_urls( 'post' );
+
+		$this->assertCount( 1, $requests, 'There should be one posts query.' );
+		$this->assertStringNotContainsString( $wpdb->postmeta, $requests[0], 'The query should not reference the post meta table.' );
+		$this->assertStringNotContainsString( 'GROUP BY', $requests[0], 'The query should not be grouped.' );
+	}
+
+	/**
+	 * Test the post meta of a shown post type's sitemap is queried once.
+	 *
+	 * The meta cache is primed by the sitemap query, so checking each post's
+	 * robots setting doesn't query the database.
+	 */
+	public function test_shown_post_type_meta_queried_once() {
+		global $wpdb;
+
+		wp_cache_flush();
+
+		$meta_queries = array();
+		add_filter(
+			'query',
+			static function ( $query ) use ( &$meta_queries, $wpdb ) {
+				if ( str_contains( $query, $wpdb->postmeta ) ) {
+					$meta_queries[] = $query;
+				}
+				return $query;
+			}
+		);
+
+		$this->get_post_type_sitemap_urls( 'post' );
+
+		$this->assertCount( 1, $meta_queries, 'The post meta should be queried once, to prime the cache.' );
+	}
+
+	/**
+	 * Test a hidden post type's sitemap doesn't query each post's meta.
+	 *
+	 * The query only includes posts with the index setting, so the posts'
+	 * robots settings aren't checked.
+	 */
+	public function test_hidden_post_type_meta_not_queried_per_post() {
+		global $wpdb;
+
+		$this->set_option( 'very_basic_seo', array( 'noindex_post_types' => array( 'post' ) ) );
+		wp_cache_flush();
+
+		$meta_queries = array();
+		add_filter(
+			'query',
+			static function ( $query ) use ( &$meta_queries, $wpdb ) {
+				if ( str_contains( $query, $wpdb->postmeta ) ) {
+					$meta_queries[] = $query;
+				}
+				return $query;
+			}
+		);
+
+		$this->get_post_type_sitemap_urls( 'post' );
+
+		$this->assertCount( 1, $meta_queries, 'Only the sitemap query should reference the post meta table.' );
+	}
+
+	/**
+	 * Test noindexed posts leave no empty entries in a shown post type's sitemap.
+	 *
+	 * Noindexed posts are included in the page count, so a page containing
+	 * only noindexed posts is empty.
+	 */
+	public function test_shown_post_type_empty_entries_removed() {
+		add_filter(
+			'wp_sitemaps_max_urls',
+			static function () {
+				return 1;
+			}
+		);
+
+		// One post per page, ordered by ID: default, index, noindex.
+		$provider = $this->get_sitemaps_server()->registry->get_provider( 'posts' );
+
+		$this->assertSame( 3, $provider->get_max_num_pages( 'post' ), 'Noindexed posts should be included in the page count.' );
+		$this->assertSame( array( get_permalink( self::$ids['post_index'] ) ), wp_list_pluck( $provider->get_url_list( 2, 'post' ), 'loc' ), 'The page of the indexed post should list it.' );
+		$this->assertSame( array(), $provider->get_url_list( 3, 'post' ), 'The page of the noindexed post should be empty, without an empty entry.' );
+	}
+
+	/**
+	 * Test noindexed posts are excluded from a hidden post type's page count.
+	 */
+	public function test_hidden_post_type_page_count() {
+		$this->set_option( 'very_basic_seo', array( 'noindex_post_types' => array( 'post' ) ) );
 		add_filter(
 			'wp_sitemaps_max_urls',
 			static function () {
@@ -186,13 +289,18 @@ class Test_Sitemaps extends Test_Case {
 
 		$provider = $this->get_sitemaps_server()->registry->get_provider( 'posts' );
 
-		$this->assertSame( 2, $provider->get_max_num_pages( 'post' ), 'Only the default and index posts should be counted.' );
+		$this->assertSame( 1, $provider->get_max_num_pages( 'post' ), 'Only the index post should be counted.' );
 	}
 
 	/**
 	 * Test an existing meta query in the sitemap query is retained.
+	 *
+	 * @dataProvider data_existing_meta_query_retained
+	 *
+	 * @param string[] $noindex_post_types Post types hidden by default.
 	 */
-	public function test_existing_meta_query_retained() {
+	public function test_existing_meta_query_retained( $noindex_post_types ) {
+		$this->set_option( 'very_basic_seo', array( 'noindex_post_types' => $noindex_post_types ) );
 		update_post_meta( self::$ids['post_index'], 'vbs_sitemaps_extra', '1' );
 		update_post_meta( self::$ids['post_noindex'], 'vbs_sitemaps_extra', '1' );
 
@@ -213,6 +321,36 @@ class Test_Sitemaps extends Test_Case {
 		$urls = $this->get_post_type_sitemap_urls( 'post' );
 
 		$this->assertSame( array( get_permalink( self::$ids['post_index'] ) ), $urls, 'Only the indexed post matching the existing meta query should be included.' );
+	}
+
+	/**
+	 * Data provider for test_existing_meta_query_retained.
+	 *
+	 * @return array[] Test data.
+	 */
+	public function data_existing_meta_query_retained() {
+		return array(
+			'post type shown'  => array( array() ),
+			'post type hidden' => array( array( 'post' ) ),
+		);
+	}
+
+	/**
+	 * Test a sitemap short-circuited by another plugin is not modified.
+	 */
+	public function test_short_circuited_url_list_not_modified() {
+		$short_circuit = array( array( 'loc' => 'https://example.org/' ), array() );
+		add_filter(
+			'wp_sitemaps_posts_pre_url_list',
+			static function () use ( $short_circuit ) {
+				return $short_circuit;
+			},
+			5
+		);
+
+		$provider = $this->get_sitemaps_server()->registry->get_provider( 'posts' );
+
+		$this->assertSame( $short_circuit, $provider->get_url_list( 1, 'post' ) );
 	}
 
 	/**
