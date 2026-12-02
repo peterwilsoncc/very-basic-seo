@@ -182,7 +182,9 @@ class Test_Sitemaps extends Test_Case {
 	 * Test a shown post type's sitemap excludes noindexed posts in the query.
 	 *
 	 * The query uses a `NOT EXISTS` condition rather than joining the post
-	 * meta table, and the posts' meta isn't queried separately.
+	 * meta table, and the posts' meta isn't queried separately. The condition
+	 * quotes the posts table's ID column so WP_Query's cache key for `ids`
+	 * queries isn't changed by it.
 	 */
 	public function test_shown_post_type_query_excludes_noindexed() {
 		global $wpdb;
@@ -213,6 +215,7 @@ class Test_Sitemaps extends Test_Case {
 
 		$this->assertCount( 1, $requests, 'There should be one posts query.' );
 		$this->assertStringContainsString( "NOT EXISTS ( SELECT 1 FROM {$wpdb->postmeta}", $requests[0], 'The query should exclude noindexed posts with a NOT EXISTS condition.' );
+		$this->assertStringContainsString( "very_basic_seo_robots.post_id = {$wpdb->posts}.`ID` AND", $requests[0], 'The condition should quote the ID column.' );
 		$this->assertStringNotContainsString( "JOIN {$wpdb->postmeta}", $requests[0], 'The query should not join the post meta table.' );
 		$this->assertStringNotContainsString( 'GROUP BY', $requests[0], 'The query should not be grouped.' );
 		$this->assertCount( 1, $meta_queries, 'Only the sitemap query should reference the post meta table.' );

@@ -97,6 +97,10 @@ function filter_posts_query_args( $args, $post_type ) {
  * as an anti-join, reading only the robots settings by the indexed meta_key
  * column once, so the cost doesn't grow with the amount of other post meta.
  *
+ * The posts table's ID column is quoted. WP_Query generates the cache key of
+ * an `ids` query by replacing every `wp_posts.ID` in its SQL with `wp_posts.*`,
+ * so an unquoted reference would change the key.
+ *
  * @param string    $where The WHERE clause of the query.
  * @param \WP_Query $query The query.
  * @return string The modified WHERE clause.
@@ -109,7 +113,7 @@ function exclude_noindexed_posts( $where, $query ) {
 	}
 
 	$where .= $wpdb->prepare(
-		" AND NOT EXISTS ( SELECT 1 FROM {$wpdb->postmeta} AS very_basic_seo_robots WHERE very_basic_seo_robots.post_id = {$wpdb->posts}.ID AND very_basic_seo_robots.meta_key = %s AND very_basic_seo_robots.meta_value = %s )",
+		" AND NOT EXISTS ( SELECT 1 FROM {$wpdb->postmeta} AS very_basic_seo_robots WHERE very_basic_seo_robots.post_id = {$wpdb->posts}.`ID` AND very_basic_seo_robots.meta_key = %s AND very_basic_seo_robots.meta_value = %s )",
 		Robots\META_KEY,
 		'noindex'
 	);
