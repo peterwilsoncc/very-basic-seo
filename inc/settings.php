@@ -78,7 +78,6 @@ function get_default_settings() {
 	return array(
 		'title_separator'                    => '-',
 		'home_description'                   => '',
-		'page_excerpts'                      => false,
 		'organization_name'                  => '',
 		'organization_logo'                  => 0,
 		'redirect_attachments'               => false,
@@ -112,7 +111,6 @@ function get_default_settings() {
  */
 function get_boolean_settings() {
 	return array(
-		'page_excerpts',
 		'redirect_attachments',
 		'noindex_date_archives',
 		'noindex_author_archives',
@@ -313,7 +311,6 @@ function get_rest_schema_properties() {
 			'enum' => get_title_separators(),
 		),
 		'home_description'                   => $string,
-		'page_excerpts'                      => $boolean,
 		'organization_name'                  => $string,
 		'organization_logo'                  => $integer,
 		'redirect_attachments'               => $boolean,
@@ -685,22 +682,6 @@ function register_general_fields() {
 			'setting'      => 'home_description',
 			'placeholders' => 'home',
 			'description'  => __( 'The meta description of the front page. When empty, the site tagline is used if the front page displays the latest posts, or the page excerpt if it displays a static page.', 'very-basic-seo' ),
-		)
-	);
-
-	add_settings_field(
-		'very_basic_seo_page_excerpts',
-		__( 'Page excerpts', 'very-basic-seo' ),
-		__NAMESPACE__ . '\\render_checkbox_field',
-		$page,
-		'very_basic_seo_meta_descriptions',
-		unimplemented(
-			array(
-				'label_for'   => 'very_basic_seo_page_excerpts',
-				'setting'     => 'page_excerpts',
-				'label'       => __( 'Add excerpt support to pages', 'very-basic-seo' ),
-				'description' => __( 'Pages do not support excerpts by default, so their description is generated from their content.', 'very-basic-seo' ),
-			)
 		)
 	);
 

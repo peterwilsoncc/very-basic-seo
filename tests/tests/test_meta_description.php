@@ -7,6 +7,8 @@
 
 namespace PWCC\VeryBasicSEO\Tests;
 
+use PWCC\VeryBasicSEO\MetaDescription;
+
 /**
  * Test meta descriptions.
  *
@@ -837,5 +839,47 @@ class Test_Meta_Description extends Test_Case {
 		get_echo( 'wp_head' );
 
 		$this->assertSame( array( 'date' ), $types );
+	}
+
+	/**
+	 * Test excerpt support is added to pages on init.
+	 */
+	public function test_page_excerpt_support_added_on_init() {
+		$this->assertSame( 10, has_action( 'init', 'PWCC\VeryBasicSEO\MetaDescription\add_page_excerpt_support' ) );
+	}
+
+	/**
+	 * Test pages support excerpts.
+	 */
+	public function test_pages_support_excerpts() {
+		$this->assertTrue( post_type_supports( 'page', 'excerpt' ), 'Pages should support excerpts.' );
+	}
+
+	/**
+	 * Test the support is added to pages alone.
+	 */
+	public function test_page_excerpt_support_added_to_pages_alone() {
+		register_post_type( 'vbs_no_excerpt', array( 'public' => true ) );
+
+		MetaDescription\add_page_excerpt_support();
+
+		$this->assertFalse( post_type_supports( 'vbs_no_excerpt', 'excerpt' ), 'Other post types should be left alone.' );
+	}
+
+	/**
+	 * Test a page's excerpt is its description.
+	 */
+	public function test_page_excerpt_is_the_description() {
+		$post_id = self::factory()->post->create(
+			array(
+				'post_type'    => 'page',
+				'post_excerpt' => 'The page\'s own excerpt.',
+				'post_content' => 'Content that would otherwise be the description.',
+			)
+		);
+
+		$this->go_to( get_permalink( $post_id ) );
+
+		$this->assertSame( 'The page\'s own excerpt.', $this->get_current_meta_description() );
 	}
 }

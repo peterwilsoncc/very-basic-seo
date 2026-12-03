@@ -7,7 +7,8 @@
  *
  * - Posts and pages: the excerpt, falling back to the post type's description
  *   setting, then to an excerpt generated from the content. Password
- *   protected posts have no description.
+ *   protected posts have no description. Pages are given excerpt support, as
+ *   WordPress does not support them by default.
  * - Posts page: the page's excerpt.
  * - Terms: the term description, falling back to the taxonomy's setting.
  * - Authors: the author's biographical info, falling back to the author
@@ -45,6 +46,19 @@ if ( ! defined( 'ABSPATH' ) ) {
 function bootstrap() {
 	// Render alongside the title tag, which Core renders at priority 1.
 	add_action( 'wp_head', __NAMESPACE__ . '\\render_meta_description', 1 );
+	add_action( 'init', __NAMESPACE__ . '\\add_page_excerpt_support' );
+}
+
+/**
+ * Add excerpt support to pages.
+ *
+ * Pages do not support excerpts in WordPress, so a page's description is
+ * generated from its content with no way to write one. The excerpt is the
+ * description the plugin uses, so pages are given the support the other post
+ * types have.
+ */
+function add_page_excerpt_support() {
+	add_post_type_support( 'page', 'excerpt' );
 }
 
 /**
