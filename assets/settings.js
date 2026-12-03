@@ -184,6 +184,362 @@
 } )();
 
 /**
+ * Very Basic SEO: settings page title tokenizer.
+ *
+ * Shows the variables in a title or a description as pills, so a template
+ * reads as the parts it is built from rather than as
+ * `%%title%% %%sep%% %%sitename%%`. The field the form submits keeps the
+ * text and is hidden, so without the script the text is edited directly.
+ */
+( function () {
+	/**
+	 * A zero width space, put either side of a pill so the cursor can be
+	 * placed next to it.
+	 *
+	 * @type {string}
+	 */
+	const BOUNDARY = '​';
+
+	/**
+	 * Matches a variable, and keeps it when a title is split on it.
+	 *
+	 * @type {RegExp}
+	 */
+	const VARIABLE = /(%%[a-z0-9_]+%%)/i;
+
+	/**
+	 * Get the label of each variable a field offers, keyed by the variable.
+	 *
+	 * @param {HTMLElement} picker The field's variable picker.
+	 * @return {Object} The labels.
+	 */
+	function getLabels( picker ) {
+		const labels = {};
+
+		picker
+			.querySelectorAll( '.very-basic-seo-variable' )
+			.forEach( function ( item ) {
+				const variable = item.getAttribute(
+					'data-very-basic-seo-variable'
+				);
+
+				const label = item.querySelector(
+					'.very-basic-seo-variable-label'
+				);
+
+				if ( variable && label ) {
+					labels[ variable.toLowerCase() ] = label.textContent.trim();
+				}
+			} );
+
+		return labels;
+	}
+
+	/**
+	 * Build the pill a variable is shown as.
+	 *
+	 * @param {string} variable The variable, eg `%%title%%`.
+	 * @param {string} label    The variable's label, eg `Title`.
+	 * @return {HTMLElement} The pill.
+	 */
+	function createPill( variable, label ) {
+		const pill = document.createElement( 'span' );
+
+		pill.className = 'very-basic-seo-token';
+		pill.setAttribute( 'contenteditable', 'false' );
+		pill.setAttribute( 'data-very-basic-seo-variable', variable );
+		pill.title = variable;
+		pill.textContent = label;
+
+		return pill;
+	}
+
+	/**
+	 * Show a title in the editor, with its variables as pills.
+	 *
+	 * @param {HTMLElement} editor The editor.
+	 * @param {string}      value  The title.
+	 * @param {Object}      labels The label of each variable.
+	 */
+	function render( editor, value, labels ) {
+		editor.textContent = '';
+
+		String( value )
+			.split( VARIABLE )
+			.forEach( function ( part ) {
+				if ( ! part ) {
+					return;
+				}
+
+				const label = labels[ part.toLowerCase() ];
+
+				if ( ! label ) {
+					editor.appendChild( document.createTextNode( part ) );
+
+					return;
+				}
+
+				editor.appendChild( document.createTextNode( BOUNDARY ) );
+				editor.appendChild( createPill( part, label ) );
+				editor.appendChild( document.createTextNode( BOUNDARY ) );
+			} );
+	}
+
+	/**
+	 * Read the title out of the editor, with its pills as variables.
+	 *
+	 * @param {HTMLElement} editor The editor.
+	 * @return {string} The title.
+	 */
+	function serialize( editor ) {
+		let value = '';
+		let afterPill = false;
+
+		editor.childNodes.forEach( function ( node ) {
+			const isPill = node.nodeType === node.ELEMENT_NODE;
+			let part;
+
+			if ( node.nodeType === node.TEXT_NODE ) {
+				part = node.textContent;
+			} else if ( isPill ) {
+				part =
+					node.getAttribute( 'data-very-basic-seo-variable' ) ||
+					node.textContent;
+			} else {
+				return;
+			}
+
+			part = part.split( BOUNDARY ).join( '' );
+
+			if ( ! part ) {
+				return;
+			}
+
+			/*
+			 * A variable is its own word: keep it apart from what is beside
+			 * it, which the pills show as a gap but the text would not.
+			 */
+			if (
+				value &&
+				( isPill || afterPill ) &&
+				! /\s$/.test( value ) &&
+				! /^\s/.test( part )
+			) {
+				value += ' ';
+			}
+
+			value += part;
+			afterPill = isPill;
+		} );
+
+		return value;
+	}
+
+	/**
+	 * Get the range the next thing typed would go in.
+	 *
+	 * @param {HTMLElement} editor The editor.
+	 * @return {Range} The range.
+	 */
+	function getRange( editor ) {
+		const selection = editor.ownerDocument.defaultView.getSelection();
+
+		if (
+			selection &&
+			selection.rangeCount &&
+			editor.contains( selection.anchorNode )
+		) {
+			return selection.getRangeAt( 0 );
+		}
+
+		const range = document.createRange();
+
+		range.selectNodeContents( editor );
+		range.collapse( false );
+
+		return range;
+	}
+
+	/**
+	 * Put the cursor after a node.
+	 *
+	 * @param {Node} node The node.
+	 */
+	function setCursorAfter( node ) {
+		const selection = node.ownerDocument.defaultView.getSelection();
+		const range = node.ownerDocument.createRange();
+
+		range.setStartAfter( node );
+		range.collapse( true );
+
+		if ( selection ) {
+			selection.removeAllRanges();
+			selection.addRange( range );
+		}
+	}
+
+	/**
+	 * Show a field's variables as pills.
+	 *
+	 * @param {HTMLInputElement|HTMLTextAreaElement} field  The field.
+	 * @param {HTMLElement}                          picker The field's picker.
+	 */
+	function setUpTokenizer( field, picker ) {
+		const labels = getLabels( picker );
+		const editor = document.createElement( 'div' );
+		const isMultiline = field.tagName === 'TEXTAREA';
+		const label = document.querySelector( 'label[for="' + field.id + '"]' );
+
+		editor.className =
+			'very-basic-seo-tokenizer' + ( isMultiline ? ' is-multiline' : '' );
+		editor.setAttribute( 'contenteditable', 'true' );
+		editor.setAttribute( 'role', 'textbox' );
+		editor.setAttribute( 'spellcheck', 'false' );
+
+		if ( label ) {
+			editor.setAttribute( 'aria-label', label.textContent.trim() );
+			label.addEventListener( 'click', function () {
+				editor.focus();
+			} );
+		}
+
+		/*
+		 * Take the field's own look, rather than a copy of it: core's greys
+		 * and radii are not custom properties, so a copy goes stale when
+		 * core changes them. Read before the field is hidden.
+		 */
+		const styles = window.getComputedStyle( field );
+
+		editor.style.borderColor = styles.borderColor;
+		editor.style.borderRadius = styles.borderRadius;
+		editor.style.backgroundColor = styles.backgroundColor;
+		editor.style.color = styles.color;
+		editor.style.fontFamily = styles.fontFamily;
+		editor.style.fontSize = styles.fontSize;
+
+		render( editor, field.value, labels );
+		field.hidden = true;
+		field.parentNode.insertBefore( editor, field );
+
+		/**
+		 * Copy the title out of the editor and into the field.
+		 */
+		function sync() {
+			field.value = serialize( editor );
+			field.dispatchEvent( new Event( 'input', { bubbles: true } ) );
+		}
+
+		editor.addEventListener( 'input', sync );
+
+		/*
+		 * A title is one line, so a new line is not one of its characters.
+		 * A description may have them, and they are added as text: left to
+		 * itself the browser would wrap the lines in elements of its own.
+		 */
+		editor.addEventListener( 'keydown', function ( event ) {
+			if ( event.key !== 'Enter' ) {
+				return;
+			}
+
+			event.preventDefault();
+
+			if ( ! isMultiline ) {
+				return;
+			}
+
+			const range = getRange( editor );
+			const fragment = document.createDocumentFragment();
+
+			/*
+			 * The cursor can not be put after a new line that ends the
+			 * text, because it has nothing to sit on: the empty space
+			 * after it gives it one.
+			 */
+			const space = document.createTextNode( BOUNDARY );
+
+			fragment.appendChild( document.createTextNode( '\n' ) );
+			fragment.appendChild( space );
+
+			range.deleteContents();
+			range.insertNode( fragment );
+			setCursorAfter( space );
+			sync();
+		} );
+
+		// Paste the text, never the markup it was copied with.
+		editor.addEventListener( 'paste', function ( event ) {
+			event.preventDefault();
+
+			const text = (
+				event.clipboardData || window.clipboardData
+			).getData( 'text' );
+			const range = getRange( editor );
+			const node = document.createTextNode(
+				isMultiline
+					? text.replace( /\r\n?/g, '\n' )
+					: text.replace( /\s+/g, ' ' )
+			);
+
+			range.deleteContents();
+			range.insertNode( node );
+			setCursorAfter( node );
+			sync();
+		} );
+
+		field.veryBasicSeoTokenizer = {
+			/**
+			 * Add a variable where the cursor is.
+			 *
+			 * @param {string} variable The variable.
+			 */
+			insert( variable ) {
+				const range = getRange( editor );
+				const fragment = document.createDocumentFragment();
+				const after = document.createTextNode( BOUNDARY );
+
+				fragment.appendChild( document.createTextNode( BOUNDARY ) );
+				fragment.appendChild(
+					createPill(
+						variable,
+						labels[ variable.toLowerCase() ] || variable
+					)
+				);
+				fragment.appendChild( after );
+
+				range.deleteContents();
+				range.insertNode( fragment );
+				setCursorAfter( after );
+				editor.focus();
+				sync();
+			},
+		};
+	}
+
+	document
+		.querySelectorAll( '.very-basic-seo-variables' )
+		.forEach( function ( picker ) {
+			const toggle = picker.querySelector(
+				'.very-basic-seo-variables-toggle'
+			);
+
+			if ( ! toggle ) {
+				return;
+			}
+
+			const field = document.getElementById(
+				toggle.getAttribute( 'data-very-basic-seo-field' ) || ''
+			);
+
+			if (
+				field &&
+				( field.tagName === 'INPUT' || field.tagName === 'TEXTAREA' )
+			) {
+				setUpTokenizer( field, picker );
+			}
+		} );
+} )();
+
+/**
  * Very Basic SEO: settings page variable pickers.
  *
  * Collapses each field's list of variables behind its Insert variable button
@@ -198,6 +554,13 @@
 	 * @param {string}                               text  The text to insert.
 	 */
 	function insertAtCursor( field, text ) {
+		// A title's variables are shown as pills, and added as pills.
+		if ( field.veryBasicSeoTokenizer ) {
+			field.veryBasicSeoTokenizer.insert( text );
+
+			return;
+		}
+
 		const start = field.selectionStart;
 		const end = field.selectionEnd;
 		const value = field.value;
