@@ -1080,6 +1080,147 @@ class Test_Settings extends Test_Case {
 	}
 
 	/**
+	 * Test the default taxonomy title is built from the expected variables.
+	 */
+	public function test_default_taxonomy_title() {
+		$this->assertSame(
+			'%%term_title%% %%sep%% %%sitename%%',
+			Settings\get_default_taxonomy_title()
+		);
+	}
+
+	/**
+	 * Test the default taxonomy description is the term's description.
+	 */
+	public function test_default_taxonomy_description() {
+		$this->assertSame( '%%term_description%%', Settings\get_default_taxonomy_description() );
+	}
+
+	/**
+	 * Test a taxonomy without templates of its own has the defaults.
+	 *
+	 * @dataProvider data_post_type_title_default
+	 *
+	 * @param mixed $templates The saved taxonomy templates.
+	 */
+	public function test_taxonomy_templates_default( $templates ) {
+		if ( null !== $templates ) {
+			$this->set_option(
+				'very_basic_seo',
+				array(
+					'taxonomy_titles'       => $templates,
+					'taxonomy_descriptions' => $templates,
+				)
+			);
+		}
+
+		$this->assertSame(
+			Settings\get_default_taxonomy_title(),
+			Settings\get_taxonomy_title( 'category' ),
+			'The title should be the default.'
+		);
+		$this->assertSame(
+			Settings\get_default_taxonomy_description(),
+			Settings\get_taxonomy_description( 'category' ),
+			'The description should be the default.'
+		);
+	}
+
+	/**
+	 * Test a taxonomy with templates of its own has those templates.
+	 */
+	public function test_taxonomy_templates_saved() {
+		$this->set_option(
+			'very_basic_seo',
+			array(
+				'taxonomy_titles'       => array( 'category' => '%%term_title%% %%sep%% %%sitename%% %%page%%' ),
+				'taxonomy_descriptions' => array( 'category' => 'Posts about %%term_title%%.' ),
+			)
+		);
+
+		$this->assertSame(
+			'%%term_title%% %%sep%% %%sitename%% %%page%%',
+			Settings\get_taxonomy_title( 'category' ),
+			'The saved title should be used.'
+		);
+		$this->assertSame(
+			'Posts about %%term_title%%.',
+			Settings\get_taxonomy_description( 'category' ),
+			'The saved description should be used.'
+		);
+		$this->assertSame(
+			Settings\get_default_taxonomy_title(),
+			Settings\get_taxonomy_title( 'post_tag' ),
+			'A taxonomy without a title of its own should have the default.'
+		);
+	}
+
+	/**
+	 * Test a taxonomy's fields show the templates the taxonomy has.
+	 */
+	public function test_taxonomy_field_values() {
+		$this->set_option(
+			'very_basic_seo',
+			array( 'taxonomy_titles' => array( 'category' => 'A category title' ) )
+		);
+
+		$args = array(
+			'setting' => 'taxonomy_titles',
+			'key'     => 'category',
+		);
+
+		$this->assertSame( 'A category title', Settings\get_field_value( $args ), 'A saved title should be shown.' );
+
+		$args['key'] = 'post_tag';
+
+		$this->assertSame(
+			Settings\get_default_taxonomy_title(),
+			Settings\get_field_value( $args ),
+			'The default should be shown for a taxonomy without a title of its own.'
+		);
+
+		$this->assertSame(
+			Settings\get_default_taxonomy_description(),
+			Settings\get_field_value(
+				array(
+					'setting' => 'taxonomy_descriptions',
+					'key'     => 'category',
+				)
+			),
+			'The default description should be shown.'
+		);
+	}
+
+	/**
+	 * Test the default taxonomy templates are not saved.
+	 */
+	public function test_default_taxonomy_templates_not_saved() {
+		$sanitized = Settings\sanitize_settings(
+			array(
+				'taxonomy_titles'       => array(
+					'category' => '  ' . Settings\get_default_taxonomy_title() . '  ',
+					'post_tag' => '%%term_title%%',
+				),
+				'taxonomy_descriptions' => array(
+					'category' => Settings\get_default_taxonomy_description(),
+					'post_tag' => 'Posts tagged %%term_title%%.',
+				),
+			)
+		);
+
+		$this->assertSameSetsWithIndex(
+			array( 'post_tag' => '%%term_title%%' ),
+			$sanitized['taxonomy_titles'],
+			'Only the title that differs from the default should be saved.'
+		);
+		$this->assertSameSetsWithIndex(
+			array( 'post_tag' => 'Posts tagged %%term_title%%.' ),
+			$sanitized['taxonomy_descriptions'],
+			'Only the description that differs from the default should be saved.'
+		);
+	}
+
+	/**
 	 * Test the settings of features that are not implemented are saved.
 	 */
 	public function test_unimplemented_settings_saved() {

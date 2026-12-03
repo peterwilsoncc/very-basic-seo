@@ -299,38 +299,76 @@ function get_default_post_type_description() {
 }
 
 /**
- * Get the default template of a content type setting.
+ * Get the title a taxonomy's terms have when it has none of its own.
+ *
+ * The term's own title and the site's, kept apart by the title separator.
+ *
+ * @return string The default title template.
+ */
+function get_default_taxonomy_title() {
+	return implode(
+		' ',
+		array(
+			Placeholders\get_token( 'term_title' ),
+			Placeholders\get_token( 'sep' ),
+			Placeholders\get_token( 'sitename' ),
+		)
+	);
+}
+
+/**
+ * Get the description a taxonomy's terms have when it has none of its own.
+ *
+ * @return string The default description template.
+ */
+function get_default_taxonomy_description() {
+	return Placeholders\get_token( 'term_description' );
+}
+
+/**
+ * Get the settings that have a default template.
+ *
+ * @return array Callbacks returning the default, keyed by setting name.
+ */
+function get_template_settings() {
+	return array(
+		'post_type_titles'       => __NAMESPACE__ . '\\get_default_post_type_title',
+		'post_type_descriptions' => __NAMESPACE__ . '\\get_default_post_type_description',
+		'taxonomy_titles'        => __NAMESPACE__ . '\\get_default_taxonomy_title',
+		'taxonomy_descriptions'  => __NAMESPACE__ . '\\get_default_taxonomy_description',
+	);
+}
+
+/**
+ * Get the default template of a setting.
  *
  * @param string $setting Setting name.
  * @return string The default template, an empty string for a setting that
  *                has none.
  */
-function get_default_content_type_template( $setting ) {
-	$defaults = array(
-		'post_type_titles'       => __NAMESPACE__ . '\\get_default_post_type_title',
-		'post_type_descriptions' => __NAMESPACE__ . '\\get_default_post_type_description',
-	);
+function get_default_template( $setting ) {
+	$defaults = get_template_settings();
 
 	return isset( $defaults[ $setting ] ) ? call_user_func( $defaults[ $setting ] ) : '';
 }
 
 /**
- * Get a post type's template for a content type setting.
+ * Get a post type's or taxonomy's template.
  *
- * A post type with no template of its own, or one that is only whitespace,
- * has the default.
+ * One with no template of its own, or one that is only whitespace, has the
+ * setting's default.
  *
- * @param string $setting   Setting name.
- * @param string $post_type Post type name.
+ * @param string $setting Setting name.
+ * @param string $key     Post type or taxonomy name.
  * @return string The template.
  */
-function get_content_type_template( $setting, $post_type ) {
+function get_template( $setting, $key ) {
 	$templates = get_setting( $setting );
-	$template  = is_array( $templates ) && isset( $templates[ $post_type ] ) && is_string( $templates[ $post_type ] )
-		? trim( $templates[ $post_type ] )
+	$template  = is_array( $templates ) && isset( $templates[ $key ] ) && is_string( $templates[ $key ] )
+		? trim( $templates[ $key ] )
 		: '';
 
-	return '' === $template ? get_default_content_type_template( $setting ) : $template;
+	return '' === $template ? get_default_template( $setting ) : $template;
 }
 
 /**
@@ -340,7 +378,7 @@ function get_content_type_template( $setting, $post_type ) {
  * @return string The title template.
  */
 function get_post_type_title( $post_type ) {
-	return get_content_type_template( 'post_type_titles', $post_type );
+	return get_template( 'post_type_titles', $post_type );
 }
 
 /**
@@ -350,21 +388,41 @@ function get_post_type_title( $post_type ) {
  * @return string The description template.
  */
 function get_post_type_description( $post_type ) {
-	return get_content_type_template( 'post_type_descriptions', $post_type );
+	return get_template( 'post_type_descriptions', $post_type );
 }
 
 /**
- * Remove the templates of a content type setting that are the default.
+ * Get a taxonomy's title template.
  *
- * The default is what a post type without a template of its own already has,
- * so saving it would store a setting that changes nothing.
+ * @param string $taxonomy Taxonomy name.
+ * @return string The title template.
+ */
+function get_taxonomy_title( $taxonomy ) {
+	return get_template( 'taxonomy_titles', $taxonomy );
+}
+
+/**
+ * Get a taxonomy's description template.
+ *
+ * @param string $taxonomy Taxonomy name.
+ * @return string The description template.
+ */
+function get_taxonomy_description( $taxonomy ) {
+	return get_template( 'taxonomy_descriptions', $taxonomy );
+}
+
+/**
+ * Remove the templates of a setting that are the default.
+ *
+ * The default is what a post type or taxonomy without a template of its own
+ * already has, so saving it would store a setting that changes nothing.
  *
  * @param string $setting   Setting name.
- * @param array  $templates Templates, keyed by post type.
+ * @param array  $templates Templates, keyed by post type or taxonomy.
  * @return array The templates that differ from the default.
  */
-function remove_default_content_type_templates( $setting, $templates ) {
-	$default = get_default_content_type_template( $setting );
+function remove_default_templates( $setting, $templates ) {
+	$default = get_default_template( $setting );
 
 	return array_filter(
 		$templates,
@@ -519,8 +577,8 @@ function sanitize_settings( $settings ) {
 		$sanitized[ $name ] = sanitize_text_map( $settings[ $name ] ?? null, $keys, $callback );
 	}
 
-	foreach ( array( 'post_type_titles', 'post_type_descriptions' ) as $name ) {
-		$sanitized[ $name ] = remove_default_content_type_templates( $name, $sanitized[ $name ] );
+	foreach ( array_keys( get_template_settings() ) as $name ) {
+		$sanitized[ $name ] = remove_default_templates( $name, $sanitized[ $name ] );
 	}
 
 	return $sanitized;
@@ -1027,7 +1085,7 @@ function register_taxonomies_fields() {
 				'setting'      => 'taxonomy_descriptions',
 				'key'          => $taxonomy,
 				'placeholders' => 'taxonomy',
-				'description'  => __( 'The description of terms of this taxonomy that have no description of their own.', 'very-basic-seo' ),
+				'description'  => __( 'The description of terms of this taxonomy. The term description is the term\'s own.', 'very-basic-seo' ),
 			)
 		);
 	}
@@ -1265,10 +1323,8 @@ function get_field_name( $args ) {
  * @return mixed The field's value, an empty string when it has none.
  */
 function get_field_value( $args ) {
-	$content_type_settings = array( 'post_type_titles', 'post_type_descriptions' );
-
-	if ( isset( $args['key'] ) && in_array( $args['setting'], $content_type_settings, true ) ) {
-		return get_content_type_template( $args['setting'], $args['key'] );
+	if ( isset( $args['key'] ) && isset( get_template_settings()[ $args['setting'] ] ) ) {
+		return get_template( $args['setting'], $args['key'] );
 	}
 
 	$value = get_setting( $args['setting'] );
