@@ -7,6 +7,8 @@
 
 namespace PWCC\VeryBasicSEO\Tests;
 
+use PWCC\VeryBasicSEO\Placeholders;
+use PWCC\VeryBasicSEO\Robots;
 use PWCC\VeryBasicSEO\Settings;
 
 /**
@@ -162,31 +164,57 @@ class Test_Settings extends Test_Case {
 
 		$this->assertArrayHasKey( 'very_basic_seo', $registered, 'The setting should be registered.' );
 		$this->assertSame( 'very_basic_seo', $registered['very_basic_seo']['group'], 'The setting should be in the plugin group.' );
-		$this->assertSame(
-			array(
-				'home_description'             => '',
-				'noindex_date_archives'        => false,
-				'noindex_author_archives'      => false,
-				'noindex_post_format_archives' => false,
-				'noindex_post_types'           => array(),
-			),
-			$registered['very_basic_seo']['default'],
-			'The setting should have defaults.'
-		);
+		$this->assertSame( Settings\get_default_settings(), $registered['very_basic_seo']['default'], 'The setting should have defaults.' );
 
 		$properties = $registered['very_basic_seo']['show_in_rest']['schema']['properties'];
-		$this->assertSame( array( 'type' => 'string' ), $properties['home_description'], 'The home page description should be available to the REST API.' );
-		$this->assertSame( array( 'type' => 'boolean' ), $properties['noindex_date_archives'], 'The date archive setting should be available to the REST API.' );
-		$this->assertSame( array( 'type' => 'boolean' ), $properties['noindex_author_archives'], 'The author archive setting should be available to the REST API.' );
-		$this->assertSame( array( 'type' => 'boolean' ), $properties['noindex_post_format_archives'], 'The post format archive setting should be available to the REST API.' );
-		$this->assertSame(
-			array(
-				'type'  => 'array',
-				'items' => array( 'type' => 'string' ),
-			),
-			$properties['noindex_post_types'],
-			'The post types setting should be available to the REST API.'
+
+		$this->assertSameSets( array_keys( Settings\get_default_settings() ), array_keys( $properties ), 'Each setting should be available to the REST API.' );
+		$this->assertFalse( $registered['very_basic_seo']['show_in_rest']['schema']['additionalProperties'], 'Unknown settings should be rejected by the REST API.' );
+	}
+
+	/**
+	 * Test each setting's REST API schema matches its default.
+	 *
+	 * @dataProvider data_setting_schema_types
+	 *
+	 * @param string $setting Setting name.
+	 * @param string $type    Expected schema type.
+	 */
+	public function test_setting_schema_types( $setting, $type ) {
+		$properties = Settings\get_rest_schema_properties();
+
+		$this->assertArrayHasKey( $setting, $properties, 'The setting should have a schema.' );
+		$this->assertSame( $type, $properties[ $setting ]['type'], 'The schema should have the setting\'s type.' );
+	}
+
+	/**
+	 * Data provider for test_setting_schema_types.
+	 *
+	 * @return array[] Test data.
+	 */
+	public function data_setting_schema_types() {
+		$types = array(
+			'string'  => 'string',
+			'boolean' => 'boolean',
+			'integer' => 'integer',
+			'array'   => 'array',
+			'object'  => 'object',
 		);
+
+		$data = array();
+
+		foreach ( Settings\get_default_settings() as $setting => $default ) {
+			$type = gettype( $default );
+
+			if ( 'array' === $type ) {
+				// Lists of names are arrays, text keyed by name is an object.
+				$type = in_array( $setting, array( 'noindex_post_types', 'noindex_taxonomies' ), true ) ? 'array' : 'object';
+			}
+
+			$data[ $setting ] = array( $setting, $types[ $type ] );
+		}
+
+		return $data;
 	}
 
 	/**
@@ -289,6 +317,61 @@ class Test_Settings extends Test_Case {
 				array( 'noindex_post_types' => array( 'post' ) ),
 			),
 			'post types, not an array'        => array( array( 'noindex_post_types' => 'post' ), array() ),
+			'title separator'                 => array( array( 'title_separator' => '—' ), array( 'title_separator' => '—' ) ),
+			'title separator, unknown'        => array( array( 'title_separator' => '%' ), array() ),
+			'guessed URLs, unknown'           => array( array( 'guess_404_redirects' => 'always' ), array() ),
+			'card type'                       => array( array( 'twitter_card_type' => 'summary_large_image' ), array( 'twitter_card_type' => 'summary_large_image' ) ),
+			'card type, unknown'              => array( array( 'twitter_card_type' => 'player' ), array() ),
+			'attachment ID'                   => array( array( 'organization_logo' => '42' ), array( 'organization_logo' => 42 ) ),
+			'attachment ID, not a number'     => array( array( 'organization_logo' => 'twelve' ), array( 'organization_logo' => 0 ) ),
+			'text map'                        => array(
+				array( 'post_type_titles' => array( 'post' => '  A <strong>title</strong>  ' ) ),
+				array( 'post_type_titles' => array( 'post' => 'A title' ) ),
+			),
+			'text map, empty removed'         => array(
+				array(
+					'post_type_titles' => array(
+						'post' => '   ',
+						'page' => 'A title',
+					),
+				),
+				array( 'post_type_titles' => array( 'page' => 'A title' ) ),
+			),
+			'text map, unknown key removed'   => array(
+				array(
+					'post_type_titles' => array(
+						'unregistered' => 'A title',
+						'post'         => 'A post title',
+					),
+				),
+				array( 'post_type_titles' => array( 'post' => 'A post title' ) ),
+			),
+			'text map, not an array'          => array( array( 'post_type_titles' => 'A title' ), array() ),
+			'template tokens kept'            => array(
+				array( 'post_type_descriptions' => array( 'post' => 'Read %%title%% on %%sitename%%, %%date%%.' ) ),
+				array( 'post_type_descriptions' => array( 'post' => 'Read %%title%% on %%sitename%%, %%date%%.' ) ),
+			),
+			'home template tokens kept'       => array(
+				array( 'home_description' => 'Welcome to %%sitename%% on %%date%%.' ),
+				array( 'home_description' => 'Welcome to %%sitename%% on %%date%%.' ),
+			),
+			'title template is one line'      => array(
+				array( 'post_type_titles' => array( 'post' => "%%title%%\n%%sep%%  %%sitename%%" ) ),
+				array( 'post_type_titles' => array( 'post' => '%%title%% %%sep%% %%sitename%%' ) ),
+			),
+			'description keeps line breaks'   => array(
+				array( 'post_type_descriptions' => array( 'post' => "Line one.\nLine two." ) ),
+				array( 'post_type_descriptions' => array( 'post' => "Line one.\nLine two." ) ),
+			),
+			'social profiles'                 => array(
+				array(
+					'social_profiles' => array(
+						'mastodon' => 'https://example.com/@example',
+						'unknown'  => 'https://example.com/',
+					),
+				),
+				array( 'social_profiles' => array( 'mastodon' => 'https://example.com/@example' ) ),
+			),
 		);
 	}
 
@@ -358,7 +441,17 @@ class Test_Settings extends Test_Case {
 		update_option( 'very_basic_seo', array( 'home_description' => 'A "quoted" & stored description.' ) );
 		$this->go_to_settings_page();
 
-		$processor = new \WP_HTML_Tag_Processor( get_echo( 'PWCC\VeryBasicSEO\Settings\render_home_description_field' ) );
+		$processor = new \WP_HTML_Tag_Processor(
+			get_echo(
+				'PWCC\VeryBasicSEO\Settings\render_textarea_field',
+				array(
+					array(
+						'label_for' => 'very_basic_seo_home_description',
+						'setting'   => 'home_description',
+					),
+				)
+			)
+		);
 
 		$this->assertTrue( $processor->next_tag( 'TEXTAREA' ), 'The field should be a textarea.' );
 		$this->assertSame( 'very_basic_seo_home_description', $processor->get_attribute( 'id' ), 'The textarea should have the ID its label targets.' );
@@ -422,6 +515,8 @@ class Test_Settings extends Test_Case {
 			)
 		);
 
+		$this->assertTrue( $processor->next_tag( 'LABEL' ), 'The checkbox should be labelled.' );
+		$this->assertSame( "very_basic_seo_{$setting}", $processor->get_attribute( 'for' ), 'The label should target the checkbox.' );
 		$this->assertTrue( $processor->next_tag( 'INPUT' ), 'The field should be an input.' );
 		$this->assertNotNull( $processor->get_attribute( 'checked' ), 'The checkbox should be checked.' );
 	}
@@ -439,5 +534,363 @@ class Test_Settings extends Test_Case {
 			'author archives'      => array( 'noindex_author_archives' ),
 			'post format archives' => array( 'noindex_post_format_archives' ),
 		);
+	}
+
+	/**
+	 * Test the settings page's assets are enqueued on the admin assets hook.
+	 */
+	public function test_settings_assets_registered_on_admin_enqueue_scripts() {
+		$this->assertSame( 10, has_action( 'admin_enqueue_scripts', 'PWCC\VeryBasicSEO\Settings\enqueue_settings_assets' ) );
+	}
+
+	/**
+	 * Test the settings page's hook suffix matches the registered page's.
+	 */
+	public function test_settings_page_hook_suffix() {
+		wp_set_current_user( self::$ids['administrator'] );
+
+		$this->assertSame( Settings\register_settings_page(), Settings\get_settings_page_hook_suffix() );
+	}
+
+	/**
+	 * Test the script and styles are enqueued on the settings page.
+	 */
+	public function test_settings_assets_enqueued_on_settings_page() {
+		Settings\enqueue_settings_assets( Settings\get_settings_page_hook_suffix() );
+
+		$this->assertTrue( wp_script_is( Settings\ASSET_HANDLE, 'enqueued' ), 'The script should be enqueued.' );
+		$this->assertTrue( wp_style_is( Settings\ASSET_HANDLE, 'enqueued' ), 'The styles should be enqueued.' );
+	}
+
+	/**
+	 * Test the script and styles are not enqueued on other admin pages.
+	 */
+	public function test_settings_assets_not_enqueued_on_other_pages() {
+		// Styles and scripts enqueued by an earlier test are not reset.
+		wp_dequeue_script( Settings\ASSET_HANDLE );
+		wp_dequeue_style( Settings\ASSET_HANDLE );
+
+		Settings\enqueue_settings_assets( 'options-general.php' );
+
+		$this->assertFalse( wp_script_is( Settings\ASSET_HANDLE, 'enqueued' ), 'The script should not be enqueued.' );
+		$this->assertFalse( wp_style_is( Settings\ASSET_HANDLE, 'enqueued' ), 'The styles should not be enqueued.' );
+	}
+
+	/**
+	 * Test each tab registers its sections on its own settings page.
+	 */
+	public function test_tab_sections_registered() {
+		global $wp_settings_sections;
+
+		$this->go_to_settings_page();
+
+		foreach ( array_keys( Settings\get_tabs() ) as $tab ) {
+			$page = Settings\get_tab_page_slug( $tab );
+
+			$this->assertArrayHasKey( $page, $wp_settings_sections, "The {$tab} tab should have sections." );
+			$this->assertNotEmpty( $wp_settings_sections[ $page ], "The {$tab} tab should have sections." );
+		}
+	}
+
+	/**
+	 * Test the settings page renders a tab for each of its tabs.
+	 *
+	 * The first tab is the active one, each tab controls its own panel, and
+	 * the tabs are links to their panel for when the script has not run.
+	 */
+	public function test_settings_page_renders_tabs() {
+		$this->go_to_settings_page();
+
+		$processor = new \WP_HTML_Tag_Processor( get_echo( 'PWCC\VeryBasicSEO\Settings\render_settings_page' ) );
+
+		$rendered = array();
+		while ( $processor->next_tag( array( 'class_name' => 'nav-tab' ) ) ) {
+			$rendered[ (string) $processor->get_attribute( 'data-very-basic-seo-tab' ) ] = array(
+				'id'       => $processor->get_attribute( 'id' ),
+				'href'     => $processor->get_attribute( 'href' ),
+				'role'     => $processor->get_attribute( 'role' ),
+				'controls' => $processor->get_attribute( 'aria-controls' ),
+				'selected' => $processor->get_attribute( 'aria-selected' ),
+				'active'   => $processor->has_class( 'nav-tab-active' ),
+			);
+		}
+
+		$tabs = Settings\get_tabs();
+
+		$this->assertSameSets( array_keys( $tabs ), array_keys( $rendered ), 'Each tab should be rendered.' );
+
+		$first = array_key_first( $tabs );
+
+		foreach ( array_keys( $tabs ) as $tab ) {
+			$panel_id = Settings\get_tab_panel_id( $tab );
+
+			$this->assertSame( Settings\get_tab_link_id( $tab ), $rendered[ $tab ]['id'], "The {$tab} tab should have the ID its panel is labelled by." );
+			$this->assertSame( 'tab', $rendered[ $tab ]['role'], "The {$tab} tab should be a tab." );
+			$this->assertSame( $panel_id, $rendered[ $tab ]['controls'], "The {$tab} tab should control its panel." );
+			$this->assertSame( "#{$panel_id}", $rendered[ $tab ]['href'], "The {$tab} tab should link to its panel." );
+			$this->assertSame( $tab === $first, $rendered[ $tab ]['active'], 'Only the first tab should be active.' );
+			$this->assertSame( $tab === $first ? 'true' : 'false', $rendered[ $tab ]['selected'], 'Only the first tab should be selected.' );
+		}
+	}
+
+	/**
+	 * Test the settings page renders a panel for each of its tabs.
+	 */
+	public function test_settings_page_renders_tab_panels() {
+		$this->go_to_settings_page();
+
+		$processor = new \WP_HTML_Tag_Processor( get_echo( 'PWCC\VeryBasicSEO\Settings\render_settings_page' ) );
+
+		$rendered = array();
+		while ( $processor->next_tag( array( 'class_name' => 'very-basic-seo-tab-panel' ) ) ) {
+			$rendered[ (string) $processor->get_attribute( 'id' ) ] = array(
+				'role'       => $processor->get_attribute( 'role' ),
+				'labelledby' => $processor->get_attribute( 'aria-labelledby' ),
+			);
+		}
+
+		$tabs = Settings\get_tabs();
+
+		$this->assertSameSets(
+			array_map( 'PWCC\VeryBasicSEO\Settings\get_tab_panel_id', array_keys( $tabs ) ),
+			array_keys( $rendered ),
+			'Each tab should have a panel.'
+		);
+
+		foreach ( array_keys( $tabs ) as $tab ) {
+			$panel = $rendered[ Settings\get_tab_panel_id( $tab ) ];
+
+			$this->assertSame( 'tabpanel', $panel['role'], "The {$tab} panel should be a tab panel." );
+			$this->assertSame( Settings\get_tab_link_id( $tab ), $panel['labelledby'], "The {$tab} panel should be labelled by its tab." );
+		}
+	}
+
+	/**
+	 * Test the settings page notes the features that are not implemented.
+	 *
+	 * @dataProvider data_unimplemented_sections
+	 *
+	 * @param string $section_id ID of the section.
+	 */
+	public function test_settings_page_notes_unimplemented_sections( $section_id ) {
+		$this->go_to_settings_page();
+
+		$section = Settings\get_unimplemented_sections()[ $section_id ];
+		$html    = get_echo( 'PWCC\VeryBasicSEO\Settings\render_settings_page' );
+
+		$this->assertStringContainsString( esc_html( $section['title'] ), $html, 'The section should be rendered.' );
+		$this->assertStringContainsString( esc_html( $section['note'] ), $html, 'The section should note what is not implemented.' );
+	}
+
+	/**
+	 * Data provider for test_settings_page_notes_unimplemented_sections.
+	 *
+	 * @return array[] Test data.
+	 */
+	public function data_unimplemented_sections() {
+		$data = array();
+
+		foreach ( array_keys( Settings\get_unimplemented_sections() ) as $section_id ) {
+			$data[ $section_id ] = array( $section_id );
+		}
+
+		return $data;
+	}
+
+	/**
+	 * Test the settings page explains the settings shown in red.
+	 */
+	public function test_unimplemented_legend_rendered() {
+		$this->go_to_settings_page();
+
+		$processor = new \WP_HTML_Tag_Processor( get_echo( 'PWCC\VeryBasicSEO\Settings\render_settings_page' ) );
+
+		$notes = 0;
+		while ( $processor->next_tag( array( 'class_name' => 'very-basic-seo-not-implemented' ) ) ) {
+			++$notes;
+		}
+
+		// The legend, and a note for each section that has no settings yet.
+		$this->assertSame( 1 + count( Settings\get_unimplemented_sections() ), $notes, 'The page should explain the settings shown in red.' );
+	}
+
+	/**
+	 * Test the rows of the fields that are not implemented are marked up.
+	 */
+	public function test_unimplemented_rows_marked_up() {
+		$this->go_to_settings_page();
+
+		$processor = new \WP_HTML_Tag_Processor( get_echo( 'PWCC\VeryBasicSEO\Settings\render_settings_page' ) );
+
+		$rows = 0;
+		while ( $processor->next_tag( array( 'class_name' => 'very-basic-seo-not-implemented-row' ) ) ) {
+			$this->assertSame( 'TR', $processor->get_tag(), 'The class should be on the field row.' );
+			++$rows;
+		}
+
+		$this->assertSame( $this->count_unimplemented_fields(), $rows, 'Each unimplemented field should have a marked up row.' );
+	}
+
+	/**
+	 * Count the registered fields of features that are not implemented.
+	 *
+	 * @return int Number of fields.
+	 */
+	public function count_unimplemented_fields() {
+		global $wp_settings_fields;
+
+		$count = 0;
+
+		foreach ( array_keys( Settings\get_tabs() ) as $tab ) {
+			$page = Settings\get_tab_page_slug( $tab );
+
+			foreach ( $wp_settings_fields[ $page ] ?? array() as $section ) {
+				foreach ( $section as $field ) {
+					if ( ! empty( $field['args']['unimplemented'] ) ) {
+						++$count;
+					}
+				}
+			}
+		}
+
+		return $count;
+	}
+
+	/**
+	 * Test the settings page has a field for each setting.
+	 *
+	 * The page is a checklist of the plugin's features: a setting of a feature
+	 * that is not implemented is still saved.
+	 *
+	 * @dataProvider data_settings_have_fields
+	 *
+	 * @param string $setting Setting name.
+	 */
+	public function test_settings_have_fields( $setting ) {
+		register_taxonomy( 'vbs_settings_tax', 'post', array( 'public' => true ) );
+		$this->go_to_settings_page();
+
+		$processor = new \WP_HTML_Tag_Processor( get_echo( 'PWCC\VeryBasicSEO\Settings\render_settings_page' ) );
+
+		$found = false;
+		while ( $processor->next_tag() ) {
+			$name = $processor->get_attribute( 'name' );
+
+			if ( is_string( $name ) && str_starts_with( $name, "very_basic_seo[{$setting}]" ) ) {
+				$found = true;
+				break;
+			}
+		}
+
+		$this->assertTrue( $found, "The settings page should have a field for the {$setting} setting." );
+	}
+
+	/**
+	 * Data provider for test_settings_have_fields.
+	 *
+	 * @return array[] Test data.
+	 */
+	public function data_settings_have_fields() {
+		$data = array();
+
+		foreach ( array_keys( Settings\get_default_settings() ) as $setting ) {
+			$data[ $setting ] = array( $setting );
+		}
+
+		return $data;
+	}
+
+	/**
+	 * Test the fields that take placeholders render a variable picker.
+	 *
+	 * @dataProvider data_placeholder_pickers
+	 *
+	 * @param string $field   ID of the field's control.
+	 * @param string $context Placeholder context of the field.
+	 */
+	public function test_placeholder_pickers( $field, $context ) {
+		$this->go_to_settings_page();
+
+		$processor = new \WP_HTML_Tag_Processor( get_echo( 'PWCC\VeryBasicSEO\Settings\render_settings_page' ) );
+
+		$toggle = null;
+		while ( $processor->next_tag( array( 'class_name' => 'very-basic-seo-variables-toggle' ) ) ) {
+			if ( $field === $processor->get_attribute( 'data-very-basic-seo-field' ) ) {
+				$toggle = array(
+					'controls' => $processor->get_attribute( 'aria-controls' ),
+					'hidden'   => null !== $processor->get_attribute( 'hidden' ),
+				);
+				break;
+			}
+		}
+
+		$this->assertIsArray( $toggle, "The {$field} field should have a variable picker." );
+		$this->assertSame( "{$field}_variables", $toggle['controls'], 'The button should control the list.' );
+		$this->assertTrue( $toggle['hidden'], 'The button should be hidden until the script shows it.' );
+
+		$variables = array();
+		while ( $processor->next_tag( array( 'class_name' => 'very-basic-seo-variable' ) ) ) {
+			$variables[] = $processor->get_attribute( 'data-very-basic-seo-variable' );
+		}
+
+		$expected = array_map(
+			'PWCC\VeryBasicSEO\Placeholders\get_token',
+			array_keys( Placeholders\get_context_placeholders( $context ) )
+		);
+
+		$this->assertSame( $expected, array_slice( $variables, 0, count( $expected ) ), 'The list should hold the context\'s variables.' );
+	}
+
+	/**
+	 * Data provider for test_placeholder_pickers.
+	 *
+	 * @return array[] Test data.
+	 */
+	public function data_placeholder_pickers() {
+		return array(
+			'home page description'   => array( 'very_basic_seo_home_description', 'home' ),
+			'post type title'         => array( 'very_basic_seo_post_type_titles_post', 'post' ),
+			'post type description'   => array( 'very_basic_seo_post_type_descriptions_post', 'post' ),
+			'taxonomy title'          => array( 'very_basic_seo_taxonomy_titles_category', 'taxonomy' ),
+			'date archive title'      => array( 'very_basic_seo_archive_titles_date', 'date' ),
+			'author archive title'    => array( 'very_basic_seo_archive_titles_author', 'author' ),
+			'post format description' => array( 'very_basic_seo_archive_descriptions_post_format', 'taxonomy' ),
+		);
+	}
+
+	/**
+	 * Test the settings of features that are not implemented are saved.
+	 */
+	public function test_unimplemented_settings_saved() {
+		register_taxonomy( 'vbs_settings_tax', 'post', array( 'public' => true ) );
+
+		update_option(
+			'very_basic_seo',
+			array(
+				'title_separator'       => '—',
+				'organization_name'     => 'Example Organisation',
+				'organization_logo'     => '42',
+				'opengraph'             => '1',
+				'twitter_card_type'     => 'summary_large_image',
+				'noindex_taxonomies'    => array( 'vbs_settings_tax' ),
+				'post_type_titles'      => array( 'post' => 'A post title' ),
+				'taxonomy_descriptions' => array( 'vbs_settings_tax' => 'A taxonomy description' ),
+				'archive_titles'        => array( 'author' => 'An author title' ),
+				'social_profiles'       => array( 'mastodon' => 'https://example.com/@example' ),
+			)
+		);
+
+		$settings = Settings\get_all_settings();
+
+		$this->assertSame( '—', $settings['title_separator'], 'The title separator should be saved.' );
+		$this->assertSame( 'Example Organisation', $settings['organization_name'], 'The organisation name should be saved.' );
+		$this->assertSame( 42, $settings['organization_logo'], 'The organisation logo should be saved.' );
+		$this->assertTrue( $settings['opengraph'], 'The Open Graph setting should be saved.' );
+		$this->assertSame( 'summary_large_image', $settings['twitter_card_type'], 'The card type should be saved.' );
+		$this->assertSameSets( array( 'vbs_settings_tax' ), $settings['noindex_taxonomies'], 'The hidden taxonomies should be saved.' );
+		$this->assertSameSetsWithIndex( array( 'post' => 'A post title' ), $settings['post_type_titles'], 'The post type title should be saved.' );
+		$this->assertSameSetsWithIndex( array( 'vbs_settings_tax' => 'A taxonomy description' ), $settings['taxonomy_descriptions'], 'The taxonomy description should be saved.' );
+		$this->assertSameSetsWithIndex( array( 'author' => 'An author title' ), $settings['archive_titles'], 'The archive title should be saved.' );
+		$this->assertSameSetsWithIndex( array( 'mastodon' => 'https://example.com/@example' ), $settings['social_profiles'], 'The social profile should be saved.' );
 	}
 }

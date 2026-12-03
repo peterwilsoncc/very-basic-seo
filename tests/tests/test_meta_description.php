@@ -460,7 +460,7 @@ class Test_Meta_Description extends Test_Case {
 			'author'                   => array( '/author/md-author/', 'The author biography.', 'author', array() ),
 			'search'                   => array( '/?s=excerpt', '', false, array() ),
 			'not found'                => array( '/does-not-exist/', '', false, array() ),
-			'date archive'             => array( '/2025/06/', '', false, array() ),
+			'date archive'             => array( '/2025/06/', '', 'date', array() ),
 		);
 	}
 
@@ -628,5 +628,214 @@ class Test_Meta_Description extends Test_Case {
 			'latest posts'      => array( array(), 'home' ),
 			'static front page' => array( array( 'static' => true ), 'singular' ),
 		);
+	}
+
+	/**
+	 * Test a post type's description setting is used when a post has no excerpt.
+	 */
+	public function test_post_type_description_template() {
+		$post_id = self::factory()->post->create(
+			array(
+				'post_title'   => 'A templated post',
+				'post_excerpt' => '',
+				'post_content' => 'Content that would otherwise be the description.',
+			)
+		);
+		update_option(
+			'very_basic_seo',
+			array( 'post_type_descriptions' => array( 'post' => 'Read %%title%% on %%sitename%%.' ) )
+		);
+
+		$this->go_to( get_permalink( $post_id ) );
+
+		$this->assertSame(
+			'Read A templated post on ' . get_option( 'blogname' ) . '.',
+			$this->get_current_meta_description()
+		);
+	}
+
+	/**
+	 * Test a post's own excerpt wins over its post type's description setting.
+	 */
+	public function test_post_excerpt_wins_over_template() {
+		$post_id = self::factory()->post->create(
+			array(
+				'post_excerpt' => 'The post\'s own excerpt.',
+			)
+		);
+		update_option(
+			'very_basic_seo',
+			array( 'post_type_descriptions' => array( 'post' => 'A templated description.' ) )
+		);
+
+		$this->go_to( get_permalink( $post_id ) );
+
+		$this->assertSame( 'The post\'s own excerpt.', $this->get_current_meta_description() );
+	}
+
+	/**
+	 * Test the generated excerpt is used when a post type has no template.
+	 */
+	public function test_generated_excerpt_without_template() {
+		$post_id = self::factory()->post->create(
+			array(
+				'post_excerpt' => '',
+				'post_content' => 'Content that becomes the description.',
+			)
+		);
+
+		$this->go_to( get_permalink( $post_id ) );
+
+		$this->assertSame( 'Content that becomes the description.', $this->get_current_meta_description() );
+	}
+
+	/**
+	 * Test a taxonomy's description setting is used when a term has none.
+	 */
+	public function test_taxonomy_description_template() {
+		$term_id = self::factory()->term->create(
+			array(
+				'taxonomy'    => 'category',
+				'name'        => 'A category',
+				'description' => '',
+			)
+		);
+		update_option(
+			'very_basic_seo',
+			array( 'taxonomy_descriptions' => array( 'category' => 'Posts in %%term_title%%.' ) )
+		);
+
+		$this->go_to( get_term_link( $term_id, 'category' ) );
+
+		$this->assertSame( 'Posts in A category.', $this->get_current_meta_description() );
+	}
+
+	/**
+	 * Test a term's own description wins over its taxonomy's setting.
+	 */
+	public function test_term_description_wins_over_template() {
+		$term_id = self::factory()->term->create(
+			array(
+				'taxonomy'    => 'category',
+				'description' => 'The term\'s own description.',
+			)
+		);
+		update_option(
+			'very_basic_seo',
+			array( 'taxonomy_descriptions' => array( 'category' => 'A templated description.' ) )
+		);
+
+		$this->go_to( get_term_link( $term_id, 'category' ) );
+
+		$this->assertSame( 'The term\'s own description.', $this->get_current_meta_description() );
+	}
+
+	/**
+	 * Test the author archives setting is used when an author has no biography.
+	 */
+	public function test_author_description_template() {
+		$user_id = self::factory()->user->create(
+			array(
+				'role'         => 'author',
+				'display_name' => 'Ada Lovelace',
+				'description'  => '',
+			)
+		);
+		self::factory()->post->create( array( 'post_author' => $user_id ) );
+		update_option(
+			'very_basic_seo',
+			array( 'archive_descriptions' => array( 'author' => 'Posts by %%author%%.' ) )
+		);
+
+		$this->go_to( get_author_posts_url( $user_id ) );
+
+		$this->assertSame( 'Posts by Ada Lovelace.', $this->get_current_meta_description() );
+	}
+
+	/**
+	 * Test the date archives setting is used on a date archive.
+	 */
+	public function test_date_archive_description_template() {
+		self::factory()->post->create( array( 'post_date' => '2026-03-04 10:00:00' ) );
+		update_option(
+			'very_basic_seo',
+			array( 'archive_descriptions' => array( 'date' => 'Posts from %%date%%.' ) )
+		);
+		$this->set_option( 'date_format', 'j F Y' );
+
+		$this->go_to( '/2026/03/04/' );
+
+		$this->assertSame( 'Posts from 4 March 2026.', $this->get_current_meta_description() );
+	}
+
+	/**
+	 * Test a date archive has no description without the setting.
+	 */
+	public function test_date_archive_without_template() {
+		self::factory()->post->create( array( 'post_date' => '2026-03-04 10:00:00' ) );
+
+		$this->go_to( '/2026/03/04/' );
+
+		$this->assertFalse( $this->get_current_meta_description(), 'There should be no description.' );
+	}
+
+	/**
+	 * Test the post format archives setting is used on a post format archive.
+	 */
+	public function test_post_format_archive_description_template() {
+		$post_id = self::factory()->post->create();
+		set_post_format( $post_id, 'aside' );
+		update_option(
+			'very_basic_seo',
+			array( 'archive_descriptions' => array( 'post_format' => 'Asides on %%sitename%%.' ) )
+		);
+
+		$this->go_to( get_post_format_link( 'aside' ) );
+
+		$this->assertSame(
+			'Asides on ' . get_option( 'blogname' ) . '.',
+			$this->get_current_meta_description()
+		);
+	}
+
+	/**
+	 * Test the home page description setting replaces its placeholders.
+	 */
+	public function test_home_description_placeholders() {
+		update_option(
+			'very_basic_seo',
+			array( 'home_description' => 'Welcome to %%sitename%%.' )
+		);
+
+		$this->go_to( '/' );
+
+		$this->assertSame(
+			'Welcome to ' . get_option( 'blogname' ) . '.',
+			$this->get_current_meta_description()
+		);
+	}
+
+	/**
+	 * Test the date request type is passed to the filter.
+	 */
+	public function test_date_request_type_filtered() {
+		self::factory()->post->create( array( 'post_date' => '2026-03-04 10:00:00' ) );
+		$types = array();
+
+		add_filter(
+			'very_basic_seo_meta_description',
+			function ( $description, $type ) use ( &$types ) {
+				$types[] = $type;
+
+				return $description;
+			},
+			10,
+			2
+		);
+
+		$this->go_to( '/2026/03/04/' );
+		get_echo( 'wp_head' );
+
+		$this->assertSame( array( 'date' ), $types );
 	}
 }

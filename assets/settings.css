@@ -1,0 +1,70 @@
+/**
+ * Very Basic SEO: settings page styles.
+ */
+
+.very-basic-seo-settings .very-basic-seo-not-implemented,
+.very-basic-seo-settings .very-basic-seo-not-implemented-row th {
+	color: #d63638;
+}
+
+.very-basic-seo-settings .very-basic-seo-not-implemented {
+	max-width: 44rem;
+}
+
+/*
+ * Separate the panels from one another when the script has not run and every
+ * panel is shown.
+ */
+.very-basic-seo-settings .very-basic-seo-tab-panel + .very-basic-seo-tab-panel {
+	margin-top: 1.5em;
+}
+
+.very-basic-seo-settings .very-basic-seo-radio {
+	display: inline-block;
+	margin: 0 1.5em 0.5em 0;
+	min-width: 2.5em;
+}
+
+.very-basic-seo-settings .very-basic-seo-media-preview {
+	display: block;
+	height: auto;
+	margin-bottom: 0.5em;
+	max-width: 300px;
+}
+
+.very-basic-seo-settings .very-basic-seo-variables {
+	margin-top: 0.5em;
+	position: relative;
+}
+
+.very-basic-seo-settings .very-basic-seo-variables-list {
+	margin: 0.5em 0 0;
+}
+
+.very-basic-seo-settings .very-basic-seo-variables-list:not([hidden]) {
+	background: #fff;
+	border: 1px solid #c3c4c7;
+	border-radius: 2px;
+	max-height: 18em;
+	overflow-y: auto;
+	padding: 0.5em;
+	position: absolute;
+	width: 22em;
+	z-index: 10;
+}
+
+.very-basic-seo-settings .very-basic-seo-variables-list li {
+	margin: 0;
+}
+
+.very-basic-seo-settings .very-basic-seo-variable {
+	padding: 0.25em 0;
+	text-align: left;
+	text-decoration: none;
+	width: 100%;
+}
+
+.very-basic-seo-settings .very-basic-seo-variable-label {
+	color: #50575e;
+	margin-left: 0.5em;
+}

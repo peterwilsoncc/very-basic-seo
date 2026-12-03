@@ -5,15 +5,21 @@
  * Renders a `<meta name="description">` tag based on data WordPress already
  * stores:
  *
- * - Posts and pages: the excerpt, falling back to an excerpt generated from
- *   the content. Password protected posts have no description.
+ * - Posts and pages: the excerpt, falling back to the post type's description
+ *   setting, then to an excerpt generated from the content. Password
+ *   protected posts have no description.
  * - Posts page: the page's excerpt.
- * - Terms: the term description.
- * - Authors: the author's biographical info.
+ * - Terms: the term description, falling back to the taxonomy's setting.
+ * - Authors: the author's biographical info, falling back to the author
+ *   archives setting.
+ * - Date archives: the date archives setting.
  * - Front page displaying the latest posts: the site tagline.
  *
  * The home page description setting takes priority on the front page,
  * whether it displays the latest posts or a static page.
+ *
+ * The settings are templates: their placeholders are replaced with the data
+ * of the request being rendered.
  *
  * Descriptions have HTML removed and whitespace collapsed. No tag is rendered
  * if the description is empty.
@@ -23,6 +29,7 @@
 
 namespace PWCC\VeryBasicSEO\MetaDescription;
 
+use PWCC\VeryBasicSEO\Placeholders;
 use PWCC\VeryBasicSEO\Settings;
 use WP_Post;
 use WP_Term;
@@ -72,7 +79,7 @@ function get_meta_description() {
 		$type = false;
 	} elseif ( is_singular() ) {
 		$type        = 'singular';
-		$description = get_post_description( $object );
+		$description = get_singular_description( $object );
 	} elseif ( is_home() ) {
 		$type = 'home';
 
@@ -84,14 +91,25 @@ function get_meta_description() {
 	} elseif ( ( is_category() || is_tag() || is_tax() ) && $object instanceof WP_Term ) {
 		$type        = 'term';
 		$description = clean_description( $object->description );
+
+		if ( '' === $description ) {
+			$description = get_term_template_description( $object );
+		}
 	} elseif ( is_author() && $object instanceof WP_User ) {
 		$type        = 'author';
 		$description = clean_description( get_the_author_meta( 'description', $object->ID ) );
+
+		if ( '' === $description ) {
+			$description = get_template_description( 'archive_descriptions', 'author', 'author', $object );
+		}
+	} elseif ( is_date() ) {
+		$type        = 'date';
+		$description = get_template_description( 'archive_descriptions', 'date', 'date' );
 	}
 
 	// The home page description setting takes priority on the front page.
 	if ( is_front_page() ) {
-		$home_description = clean_description( Settings\get_setting( 'home_description' ) );
+		$home_description = clean_description( Placeholders\replace( Settings\get_setting( 'home_description' ), 'home' ) );
 
 		if ( '' !== $home_description ) {
 			$description = $home_description;
@@ -110,13 +128,77 @@ function get_meta_description() {
 	 *
 	 * @param string       $description    The meta description, an empty string if there is none.
 	 * @param string|false $type           The request type: singular, home (the front page displaying
-	 *                                     the latest posts or the posts page), term or author. False
-	 *                                     for other requests, eg search results and 404s.
+	 *                                     the latest posts or the posts page), term, author or date.
+	 *                                     False for other requests, eg search results and 404s.
 	 * @param mixed        $queried_object The queried object.
 	 */
 	$description = apply_filters( 'very_basic_seo_meta_description', $description, $type, $object );
 
 	return clean_description( $description );
+}
+
+/**
+ * Get the meta description of a singular request.
+ *
+ * The post's own excerpt is used first, then the post type's description
+ * setting, then an excerpt generated from the post's content.
+ *
+ * @param WP_Post|mixed $post The post.
+ * @return string The meta description, an empty string if there is none.
+ */
+function get_singular_description( $post ) {
+	if ( ! $post instanceof WP_Post || '' !== $post->post_password ) {
+		return '';
+	}
+
+	$excerpt = clean_description( $post->post_excerpt );
+
+	if ( '' !== $excerpt ) {
+		return $excerpt;
+	}
+
+	$description = get_template_description( 'post_type_descriptions', $post->post_type, 'post', $post );
+
+	if ( '' !== $description ) {
+		return $description;
+	}
+
+	return get_post_description( $post );
+}
+
+/**
+ * Get the meta description of a term from its taxonomy's setting.
+ *
+ * Post formats have their own setting, with the archives.
+ *
+ * @param WP_Term $term The term.
+ * @return string The meta description, an empty string if there is none.
+ */
+function get_term_template_description( $term ) {
+	if ( 'post_format' === $term->taxonomy ) {
+		return get_template_description( 'archive_descriptions', 'post_format', 'taxonomy', $term );
+	}
+
+	return get_template_description( 'taxonomy_descriptions', $term->taxonomy, 'taxonomy', $term );
+}
+
+/**
+ * Get a meta description from a setting storing templates.
+ *
+ * @param string $setting        Name of the setting storing the templates.
+ * @param string $key            Key of the template, eg a post type or taxonomy name.
+ * @param string $context        Placeholder context of the template.
+ * @param mixed  $queried_object Optional. The queried object.
+ * @return string The meta description, an empty string if there is none.
+ */
+function get_template_description( $setting, $key, $context, $queried_object = null ) {
+	$templates = Settings\get_setting( $setting );
+
+	if ( ! is_array( $templates ) || ! isset( $templates[ $key ] ) ) {
+		return '';
+	}
+
+	return clean_description( Placeholders\replace( $templates[ $key ], $context, $queried_object ) );
 }
 
 /**
