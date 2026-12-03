@@ -13,8 +13,9 @@ import { registerPlugin } from '@wordpress/plugins';
 /**
  * Internal dependencies
  */
-import RobotsPanel from './editor/robots-panel';
+import SeoPanel from './editor/seo-panel';
+import './editor.css';
 
 registerPlugin( 'very-basic-seo', {
-	render: RobotsPanel,
+	render: SeoPanel,
 } );

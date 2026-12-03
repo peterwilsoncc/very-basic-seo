@@ -24,6 +24,8 @@ class Test_Editor extends Test_Case {
 	public function tear_down() {
 		wp_dequeue_script( Editor\SCRIPT_HANDLE );
 		wp_deregister_script( Editor\SCRIPT_HANDLE );
+		wp_dequeue_style( Editor\STYLE_HANDLE );
+		wp_deregister_style( Editor\STYLE_HANDLE );
 
 		parent::tear_down();
 	}
@@ -65,6 +67,38 @@ class Test_Editor extends Test_Case {
 
 		$before = (string) wp_scripts()->get_inline_script_data( Editor\SCRIPT_HANDLE, 'before' );
 		$this->assertStringContainsString( 'var veryBasicSeoEditor = ' . wp_json_encode( Editor\get_editor_data() ) . ';', $before, 'The editor data should be output before the script.' );
+	}
+
+	/**
+	 * Test the built editor stylesheet is enqueued with the asset file's version.
+	 */
+	public function test_editor_style_enqueued_when_built() {
+		if ( ! file_exists( $this->get_asset_file() ) ) {
+			$this->markTestSkipped( 'The editor script has not been built.' );
+		}
+
+		$asset = require $this->get_asset_file();
+
+		Editor\enqueue_editor_assets();
+
+		$this->assertTrue( wp_style_is( Editor\STYLE_HANDLE, 'enqueued' ), 'The editor stylesheet should be enqueued.' );
+
+		$style = wp_styles()->registered[ Editor\STYLE_HANDLE ];
+		$this->assertStringEndsWith( '/build/editor.css', $style->src, 'The built stylesheet should be enqueued.' );
+		$this->assertSame( $asset['version'], $style->ver, 'The version should be read from the asset file.' );
+	}
+
+	/**
+	 * Test the editor stylesheet is not enqueued when it has not been built.
+	 */
+	public function test_editor_style_not_enqueued_when_not_built() {
+		if ( file_exists( $this->get_asset_file() ) ) {
+			$this->markTestSkipped( 'The editor script has been built.' );
+		}
+
+		Editor\enqueue_editor_assets();
+
+		$this->assertFalse( wp_style_is( Editor\STYLE_HANDLE, 'registered' ) );
 	}
 
 	/**

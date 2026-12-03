@@ -24,6 +24,13 @@ if ( ! defined( 'ABSPATH' ) ) {
 const SCRIPT_HANDLE = 'very-basic-seo-editor';
 
 /**
+ * Handle of the block editor stylesheet.
+ *
+ * @var string
+ */
+const STYLE_HANDLE = 'very-basic-seo-editor';
+
+/**
  * Bootstrap the block editor functionality.
  */
 function bootstrap() {
@@ -61,10 +68,10 @@ function get_editor_data() {
 }
 
 /**
- * Enqueue the block editor script.
+ * Enqueue the block editor script and stylesheet.
  *
- * The script is not enqueued if it has not been built, eg when running from
- * a repository checkout without running `npm run build`.
+ * Neither is enqueued if it has not been built, eg when running from a
+ * repository checkout without running `npm run build`.
  *
  * The editor data is available to the script as `veryBasicSeoEditor`.
  */
@@ -92,4 +99,17 @@ function enqueue_editor_assets() {
 	);
 
 	wp_set_script_translations( SCRIPT_HANDLE, 'very-basic-seo' );
+
+	$style_file = get_build_dir() . 'editor.css';
+
+	if ( ! file_exists( $style_file ) ) {
+		return;
+	}
+
+	wp_enqueue_style(
+		STYLE_HANDLE,
+		plugins_url( 'build/editor.css', dirname( __DIR__ ) . '/very-basic-seo.php' ),
+		array(),
+		$asset['version']
+	);
 }
