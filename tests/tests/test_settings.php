@@ -989,6 +989,97 @@ class Test_Settings extends Test_Case {
 	}
 
 	/**
+	 * Test the default post type description is the post's excerpt.
+	 */
+	public function test_default_post_type_description() {
+		$this->assertSame( '%%excerpt%%', Settings\get_default_post_type_description() );
+	}
+
+	/**
+	 * Test a post type without a description of its own has the default.
+	 *
+	 * @dataProvider data_post_type_title_default
+	 *
+	 * @param mixed $templates The saved post type descriptions.
+	 */
+	public function test_post_type_description_default( $templates ) {
+		if ( null !== $templates ) {
+			$this->set_option( 'very_basic_seo', array( 'post_type_descriptions' => $templates ) );
+		}
+
+		$this->assertSame(
+			Settings\get_default_post_type_description(),
+			Settings\get_post_type_description( 'post' )
+		);
+	}
+
+	/**
+	 * Test a post type with a description of its own has that description.
+	 */
+	public function test_post_type_description_saved() {
+		$this->set_option(
+			'very_basic_seo',
+			array( 'post_type_descriptions' => array( 'post' => 'Read %%title%%.' ) )
+		);
+
+		$this->assertSame(
+			'Read %%title%%.',
+			Settings\get_post_type_description( 'post' ),
+			'The saved description should be used.'
+		);
+		$this->assertSame(
+			Settings\get_default_post_type_description(),
+			Settings\get_post_type_description( 'page' ),
+			'A post type without a description of its own should have the default.'
+		);
+	}
+
+	/**
+	 * Test a post type description's field shows the description it has.
+	 */
+	public function test_post_type_description_field_value() {
+		$this->set_option(
+			'very_basic_seo',
+			array( 'post_type_descriptions' => array( 'post' => 'A post description' ) )
+		);
+
+		$args = array(
+			'setting' => 'post_type_descriptions',
+			'key'     => 'post',
+		);
+
+		$this->assertSame( 'A post description', Settings\get_field_value( $args ), 'A saved description should be shown.' );
+
+		$args['key'] = 'page';
+
+		$this->assertSame(
+			Settings\get_default_post_type_description(),
+			Settings\get_field_value( $args ),
+			'The default should be shown for a post type without a description of its own.'
+		);
+	}
+
+	/**
+	 * Test the default post type description is not saved.
+	 */
+	public function test_default_post_type_description_not_saved() {
+		$sanitized = Settings\sanitize_settings(
+			array(
+				'post_type_descriptions' => array(
+					'post' => '  ' . Settings\get_default_post_type_description() . '  ',
+					'page' => 'Read %%title%%.',
+				),
+			)
+		);
+
+		$this->assertSameSetsWithIndex(
+			array( 'page' => 'Read %%title%%.' ),
+			$sanitized['post_type_descriptions'],
+			'Only the description that differs from the default should be saved.'
+		);
+	}
+
+	/**
 	 * Test the settings of features that are not implemented are saved.
 	 */
 	public function test_unimplemented_settings_saved() {

@@ -287,39 +287,89 @@ function get_default_post_type_title() {
 }
 
 /**
- * Get a post type's title template.
+ * Get the description a post type's posts have when it has none of its own.
  *
- * A post type with no title of its own, or one that is only whitespace, has
- * the default.
+ * The post's excerpt, which is the post's own excerpt where it has one and a
+ * description made from its content where it does not.
+ *
+ * @return string The default description template.
+ */
+function get_default_post_type_description() {
+	return Placeholders\get_token( 'excerpt' );
+}
+
+/**
+ * Get the default template of a content type setting.
+ *
+ * @param string $setting Setting name.
+ * @return string The default template, an empty string for a setting that
+ *                has none.
+ */
+function get_default_content_type_template( $setting ) {
+	$defaults = array(
+		'post_type_titles'       => __NAMESPACE__ . '\\get_default_post_type_title',
+		'post_type_descriptions' => __NAMESPACE__ . '\\get_default_post_type_description',
+	);
+
+	return isset( $defaults[ $setting ] ) ? call_user_func( $defaults[ $setting ] ) : '';
+}
+
+/**
+ * Get a post type's template for a content type setting.
+ *
+ * A post type with no template of its own, or one that is only whitespace,
+ * has the default.
+ *
+ * @param string $setting   Setting name.
+ * @param string $post_type Post type name.
+ * @return string The template.
+ */
+function get_content_type_template( $setting, $post_type ) {
+	$templates = get_setting( $setting );
+	$template  = is_array( $templates ) && isset( $templates[ $post_type ] ) && is_string( $templates[ $post_type ] )
+		? trim( $templates[ $post_type ] )
+		: '';
+
+	return '' === $template ? get_default_content_type_template( $setting ) : $template;
+}
+
+/**
+ * Get a post type's title template.
  *
  * @param string $post_type Post type name.
  * @return string The title template.
  */
 function get_post_type_title( $post_type ) {
-	$titles = get_setting( 'post_type_titles' );
-	$title  = is_array( $titles ) && isset( $titles[ $post_type ] ) && is_string( $titles[ $post_type ] )
-		? trim( $titles[ $post_type ] )
-		: '';
-
-	return '' === $title ? get_default_post_type_title() : $title;
+	return get_content_type_template( 'post_type_titles', $post_type );
 }
 
 /**
- * Remove the post type titles that are the default.
+ * Get a post type's description template.
  *
- * The default is what a post type without a title of its own already has, so
- * saving it would store a setting that changes nothing.
- *
- * @param array $titles Title templates, keyed by post type.
- * @return array The titles that differ from the default.
+ * @param string $post_type Post type name.
+ * @return string The description template.
  */
-function remove_default_post_type_titles( $titles ) {
-	$default = get_default_post_type_title();
+function get_post_type_description( $post_type ) {
+	return get_content_type_template( 'post_type_descriptions', $post_type );
+}
+
+/**
+ * Remove the templates of a content type setting that are the default.
+ *
+ * The default is what a post type without a template of its own already has,
+ * so saving it would store a setting that changes nothing.
+ *
+ * @param string $setting   Setting name.
+ * @param array  $templates Templates, keyed by post type.
+ * @return array The templates that differ from the default.
+ */
+function remove_default_content_type_templates( $setting, $templates ) {
+	$default = get_default_content_type_template( $setting );
 
 	return array_filter(
-		$titles,
-		static function ( $title ) use ( $default ) {
-			return trim( $title ) !== $default;
+		$templates,
+		static function ( $template ) use ( $default ) {
+			return trim( $template ) !== $default;
 		}
 	);
 }
@@ -469,7 +519,9 @@ function sanitize_settings( $settings ) {
 		$sanitized[ $name ] = sanitize_text_map( $settings[ $name ] ?? null, $keys, $callback );
 	}
 
-	$sanitized['post_type_titles'] = remove_default_post_type_titles( $sanitized['post_type_titles'] );
+	foreach ( array( 'post_type_titles', 'post_type_descriptions' ) as $name ) {
+		$sanitized[ $name ] = remove_default_content_type_templates( $name, $sanitized[ $name ] );
+	}
 
 	return $sanitized;
 }
@@ -899,7 +951,7 @@ function register_post_types_fields() {
 				'setting'      => 'post_type_descriptions',
 				'key'          => $post_type,
 				'placeholders' => 'post',
-				'description'  => __( 'The description of posts of this type that have no excerpt of their own. When empty, a description is generated from the post\'s content.', 'very-basic-seo' ),
+				'description'  => __( 'The description of posts of this type. The excerpt is the post\'s own, or a description made from its content.', 'very-basic-seo' ),
 			)
 		);
 	}
@@ -1213,8 +1265,10 @@ function get_field_name( $args ) {
  * @return mixed The field's value, an empty string when it has none.
  */
 function get_field_value( $args ) {
-	if ( 'post_type_titles' === $args['setting'] && isset( $args['key'] ) ) {
-		return get_post_type_title( $args['key'] );
+	$content_type_settings = array( 'post_type_titles', 'post_type_descriptions' );
+
+	if ( isset( $args['key'] ) && in_array( $args['setting'], $content_type_settings, true ) ) {
+		return get_content_type_template( $args['setting'], $args['key'] );
 	}
 
 	$value = get_setting( $args['setting'] );
