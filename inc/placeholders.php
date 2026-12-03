@@ -60,15 +60,11 @@ function get_placeholders() {
 			'contexts' => $every_context,
 		),
 		'page'             => array(
-			'label'    => __( 'Page number of total', 'very-basic-seo' ),
+			'label'    => __( 'Page X', 'very-basic-seo' ),
 			'contexts' => $every_context,
 		),
-		'pagenumber'       => array(
-			'label'    => __( 'Page number', 'very-basic-seo' ),
-			'contexts' => $every_context,
-		),
-		'pagetotal'        => array(
-			'label'    => __( 'Total pages', 'very-basic-seo' ),
+		'page_x_of_y'      => array(
+			'label'    => __( 'Page X of Y', 'very-basic-seo' ),
 			'contexts' => $every_context,
 		),
 		'title'            => array(
@@ -216,11 +212,8 @@ function get_value( $name, $queried_object = null ) {
 		case 'page':
 			return get_page_value();
 
-		case 'pagenumber':
-			return (string) get_page_number();
-
-		case 'pagetotal':
-			return (string) get_page_total();
+		case 'page_x_of_y':
+			return get_page_x_of_y_value();
 
 		case 'title':
 			return $queried_object instanceof WP_Post ? (string) get_the_title( $queried_object ) : '';
@@ -295,12 +288,37 @@ function get_page_total() {
 }
 
 /**
+ * Get the page number of the request.
+ *
+ * The first page has nothing to say: it is the page a reader expects, and
+ * saying so of every unpaged request would be noise.
+ *
+ * @return string The page number, an empty string on the first page.
+ */
+function get_page_value() {
+	$page = get_page_number();
+
+	if ( $page < 2 ) {
+		return '';
+	}
+
+	return sprintf(
+		/* translators: %s: Current page number. */
+		__( 'Page %s', 'very-basic-seo' ),
+		number_format_i18n( $page )
+	);
+}
+
+/**
  * Get the page number and total of the request.
+ *
+ * Unlike the page number alone, this is shown on the first page too: of a
+ * request with more than one page, the first is worth saying.
  *
  * @return string The page number and total, an empty string when the request
  *                has one page.
  */
-function get_page_value() {
+function get_page_x_of_y_value() {
 	$total = get_page_total();
 
 	if ( $total < 2 ) {
@@ -309,7 +327,7 @@ function get_page_value() {
 
 	return sprintf(
 		/* translators: 1: Current page number, 2: Total number of pages. */
-		__( 'page %1$s of %2$s', 'very-basic-seo' ),
+		__( 'Page %1$s of %2$s', 'very-basic-seo' ),
 		number_format_i18n( get_page_number() ),
 		number_format_i18n( $total )
 	);

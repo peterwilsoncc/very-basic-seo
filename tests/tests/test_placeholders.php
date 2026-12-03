@@ -80,7 +80,7 @@ class Test_Placeholders extends Test_Case {
 	 * @return array[] Test data.
 	 */
 	public function data_context_placeholders() {
-		$every_context = array( 'sitename', 'sep', 'page', 'pagenumber', 'pagetotal' );
+		$every_context = array( 'sitename', 'sep', 'page', 'page_x_of_y' );
 
 		return array(
 			'home'     => array( 'home', $every_context ),
@@ -204,9 +204,11 @@ class Test_Placeholders extends Test_Case {
 	}
 
 	/**
-	 * Test the pagination placeholders are replaced.
+	 * Set up a request with three pages of posts.
+	 *
+	 * @param string $url URL to go to.
 	 */
-	public function test_replace_pagination_placeholders() {
+	protected function go_to_paginated( $url ) {
 		// Start from a known number of posts.
 		foreach ( get_posts(
 			array(
@@ -221,21 +223,40 @@ class Test_Placeholders extends Test_Case {
 		// The test case pins the option with a filter, so set it the same way.
 		$this->set_option( 'posts_per_page', 3 );
 
-		$this->go_to( '/?paged=2' );
-
-		$this->assertSame( '2', Placeholders\replace( '%%pagenumber%%', 'home' ), 'The page number should be replaced.' );
-		$this->assertSame( '3', Placeholders\replace( '%%pagetotal%%', 'home' ), 'The page total should be replaced.' );
-		$this->assertSame( 'page 2 of 3', Placeholders\replace( '%%page%%', 'home' ), 'The page number and total should be replaced.' );
+		$this->go_to( $url );
 	}
 
 	/**
-	 * Test the page placeholder is empty when there is one page.
+	 * Test the pagination placeholders are replaced after the first page.
+	 */
+	public function test_replace_pagination_placeholders() {
+		$this->go_to_paginated( '/?paged=2' );
+
+		$this->assertSame( 'Page 2', Placeholders\replace( '%%page%%', 'home' ), 'The page number should be replaced.' );
+		$this->assertSame( 'Page 2 of 3', Placeholders\replace( '%%page_x_of_y%%', 'home' ), 'The page number and total should be replaced.' );
+	}
+
+	/**
+	 * Test the page number is empty on the first of several pages.
+	 *
+	 * The page number and total is not: a reader is told which of the pages
+	 * they are on, the first included.
+	 */
+	public function test_pagination_placeholders_on_first_page() {
+		$this->go_to_paginated( '/' );
+
+		$this->assertSame( '', Placeholders\replace( '%%page%%', 'home' ), 'The page number should be empty on the first page.' );
+		$this->assertSame( 'Page 1 of 3', Placeholders\replace( '%%page_x_of_y%%', 'home' ), 'The page number and total should be replaced on the first page.' );
+	}
+
+	/**
+	 * Test both pagination placeholders are empty when there is one page.
 	 */
 	public function test_page_placeholder_without_pagination() {
 		$this->go_to( '/' );
 
-		$this->assertSame( '', Placeholders\replace( '%%page%%', 'home' ), 'The page number and total should be empty.' );
-		$this->assertSame( '1', Placeholders\replace( '%%pagenumber%%', 'home' ), 'The page number should be one.' );
+		$this->assertSame( '', Placeholders\replace( '%%page%%', 'home' ), 'The page number should be empty.' );
+		$this->assertSame( '', Placeholders\replace( '%%page_x_of_y%%', 'home' ), 'The page number and total should be empty.' );
 	}
 
 	/**

@@ -265,6 +265,66 @@ function get_setting( $name ) {
 }
 
 /**
+ * Get the title a post type's posts have when it has none of its own.
+ *
+ * The parts are the post's title, the page it is on, and the site's title,
+ * each kept apart by the title separator. The page is only there when the
+ * post has more than one: %%page%% is empty otherwise.
+ *
+ * @return string The default title template.
+ */
+function get_default_post_type_title() {
+	return implode(
+		' ',
+		array(
+			Placeholders\get_token( 'title' ),
+			Placeholders\get_token( 'sep' ),
+			Placeholders\get_token( 'page' ),
+			Placeholders\get_token( 'sep' ),
+			Placeholders\get_token( 'sitename' ),
+		)
+	);
+}
+
+/**
+ * Get a post type's title template.
+ *
+ * A post type with no title of its own, or one that is only whitespace, has
+ * the default.
+ *
+ * @param string $post_type Post type name.
+ * @return string The title template.
+ */
+function get_post_type_title( $post_type ) {
+	$titles = get_setting( 'post_type_titles' );
+	$title  = is_array( $titles ) && isset( $titles[ $post_type ] ) && is_string( $titles[ $post_type ] )
+		? trim( $titles[ $post_type ] )
+		: '';
+
+	return '' === $title ? get_default_post_type_title() : $title;
+}
+
+/**
+ * Remove the post type titles that are the default.
+ *
+ * The default is what a post type without a title of its own already has, so
+ * saving it would store a setting that changes nothing.
+ *
+ * @param array $titles Title templates, keyed by post type.
+ * @return array The titles that differ from the default.
+ */
+function remove_default_post_type_titles( $titles ) {
+	$default = get_default_post_type_title();
+
+	return array_filter(
+		$titles,
+		static function ( $title ) use ( $default ) {
+			return trim( $title ) !== $default;
+		}
+	);
+}
+
+/**
  * Register the setting.
  */
 function register_settings() {
@@ -408,6 +468,8 @@ function sanitize_settings( $settings ) {
 
 		$sanitized[ $name ] = sanitize_text_map( $settings[ $name ] ?? null, $keys, $callback );
 	}
+
+	$sanitized['post_type_titles'] = remove_default_post_type_titles( $sanitized['post_type_titles'] );
 
 	return $sanitized;
 }
@@ -1151,6 +1213,10 @@ function get_field_name( $args ) {
  * @return mixed The field's value, an empty string when it has none.
  */
 function get_field_value( $args ) {
+	if ( 'post_type_titles' === $args['setting'] && isset( $args['key'] ) ) {
+		return get_post_type_title( $args['key'] );
+	}
+
 	$value = get_setting( $args['setting'] );
 
 	if ( isset( $args['key'] ) ) {

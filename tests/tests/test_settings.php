@@ -859,6 +859,136 @@ class Test_Settings extends Test_Case {
 	}
 
 	/**
+	 * Test the default post type title is built from the expected variables.
+	 */
+	public function test_default_post_type_title() {
+		$this->assertSame(
+			'%%title%% %%sep%% %%page%% %%sep%% %%sitename%%',
+			Settings\get_default_post_type_title()
+		);
+	}
+
+	/**
+	 * Test a post type without a title of its own has the default.
+	 *
+	 * @dataProvider data_post_type_title_default
+	 *
+	 * @param mixed $titles The saved post type titles.
+	 */
+	public function test_post_type_title_default( $titles ) {
+		if ( null !== $titles ) {
+			$this->set_option( 'very_basic_seo', array( 'post_type_titles' => $titles ) );
+		}
+
+		$this->assertSame(
+			Settings\get_default_post_type_title(),
+			Settings\get_post_type_title( 'post' )
+		);
+	}
+
+	/**
+	 * Data provider for test_post_type_title_default.
+	 *
+	 * @return array[] Test data.
+	 */
+	public function data_post_type_title_default() {
+		return array(
+			'nothing saved'           => array( null ),
+			'no post types'           => array( array() ),
+			'another post type'       => array( array( 'page' => 'A page title' ) ),
+			'an empty title'          => array( array( 'post' => '' ) ),
+			'a title of spaces'       => array( array( 'post' => '   ' ) ),
+			'a title of a tab'        => array( array( 'post' => "\t" ) ),
+			'titles are not an array' => array( 'A title' ),
+		);
+	}
+
+	/**
+	 * Test a post type with a title of its own has that title.
+	 */
+	public function test_post_type_title_saved() {
+		$this->set_option(
+			'very_basic_seo',
+			array( 'post_type_titles' => array( 'post' => '%%title%% %%sep%% %%sitename%%' ) )
+		);
+
+		$this->assertSame(
+			'%%title%% %%sep%% %%sitename%%',
+			Settings\get_post_type_title( 'post' ),
+			'The saved title should be used.'
+		);
+		$this->assertSame(
+			Settings\get_default_post_type_title(),
+			Settings\get_post_type_title( 'page' ),
+			'A post type without a title of its own should have the default.'
+		);
+	}
+
+	/**
+	 * Test a post type title's field shows the title the post type has.
+	 */
+	public function test_post_type_title_field_value() {
+		$this->set_option(
+			'very_basic_seo',
+			array( 'post_type_titles' => array( 'post' => 'A post title' ) )
+		);
+
+		$args = array(
+			'setting' => 'post_type_titles',
+			'key'     => 'post',
+		);
+
+		$this->assertSame( 'A post title', Settings\get_field_value( $args ), 'A saved title should be shown.' );
+
+		$args['key'] = 'page';
+
+		$this->assertSame(
+			Settings\get_default_post_type_title(),
+			Settings\get_field_value( $args ),
+			'The default should be shown for a post type without a title of its own.'
+		);
+	}
+
+	/**
+	 * Test the default post type title is not saved.
+	 */
+	public function test_default_post_type_title_not_saved() {
+		$sanitized = Settings\sanitize_settings(
+			array(
+				'post_type_titles' => array(
+					'post' => Settings\get_default_post_type_title(),
+					'page' => '%%title%% %%sep%% %%sitename%%',
+				),
+			)
+		);
+
+		$this->assertSameSetsWithIndex(
+			array( 'page' => '%%title%% %%sep%% %%sitename%%' ),
+			$sanitized['post_type_titles'],
+			'Only the title that differs from the default should be saved.'
+		);
+	}
+
+	/**
+	 * Test a post type title that is the default once tidied is not saved.
+	 */
+	public function test_tidied_default_post_type_title_not_saved() {
+		$sanitized = Settings\sanitize_settings(
+			array(
+				'post_type_titles' => array(
+					'post' => "  %%title%%   %%sep%%\n%%page%%  %%sep%%  %%sitename%%  ",
+				),
+			)
+		);
+
+		$this->assertSame(
+			array(),
+			$sanitized['post_type_titles'],
+			'The default should not be saved, however it is spaced.'
+		);
+	}
+
+	/**
 	 * Test the settings of features that are not implemented are saved.
 	 */
 	public function test_unimplemented_settings_saved() {
