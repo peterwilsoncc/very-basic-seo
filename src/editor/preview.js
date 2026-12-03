@@ -165,14 +165,17 @@ export default function GooglePreview( { postType, robots } ) {
 					{ shownDescription.text }
 				</div>
 			</div>
-			{ isNoindex && (
-				<p className="very-basic-seo-preview__noindex">
-					{ __(
-						'Hidden from search results: this is how the result would look if it were shown.',
-						'very-basic-seo'
-					) }
-				</p>
-			) }
+			{ /* Always rendered, so the fields below it do not move. */ }
+			<p
+				className={ `very-basic-seo-preview__noindex${
+					isNoindex ? '' : ' is-hidden'
+				}` }
+			>
+				{ __(
+					'Hidden from search results: this is how the result would look if it were shown.',
+					'very-basic-seo'
+				) }
+			</p>
 		</div>
 	);
 }

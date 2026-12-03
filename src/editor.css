@@ -165,3 +165,11 @@
 	margin: 8px 0 0;
 	color: #d63638;
 }
+
+/*
+ * The note keeps its place when it does not apply, so the fields below it
+ * stay where they are as the setting changes.
+ */
+.very-basic-seo-preview__noindex.is-hidden {
+	visibility: hidden;
+}
