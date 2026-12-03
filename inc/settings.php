@@ -326,6 +326,66 @@ function get_default_taxonomy_description() {
 }
 
 /**
+ * Get the title an archive has when it has none of its own.
+ *
+ * What the archive is of and the site's title, kept apart by the title
+ * separator. The archive's subject is the date of a date archive, the
+ * author's name of an author archive, and the format's name of a post format
+ * archive.
+ *
+ * @param string $key Archive key: date, author or post_format.
+ * @return string The default title template, an empty string for an archive
+ *                that has none.
+ */
+function get_default_archive_title( $key ) {
+	$subjects = array(
+		'date'        => 'date',
+		'author'      => 'author',
+		'post_format' => 'term_title',
+	);
+
+	if ( ! isset( $subjects[ $key ] ) ) {
+		return '';
+	}
+
+	return implode(
+		' ',
+		array(
+			Placeholders\get_token( $subjects[ $key ] ),
+			Placeholders\get_token( 'sep' ),
+			Placeholders\get_token( 'sitename' ),
+		)
+	);
+}
+
+/**
+ * Get the description an archive has when it has none of its own.
+ *
+ * The author's biography and the format's description. A date archive has no
+ * text of its own, so it is described by the date it is of.
+ *
+ * @param string $key Archive key: date, author or post_format.
+ * @return string The default description template, an empty string for an
+ *                archive that has none.
+ */
+function get_default_archive_description( $key ) {
+	if ( 'date' === $key ) {
+		return sprintf(
+			/* translators: %s: The date variable, which is replaced by the date the archive is of. */
+			__( 'Posts from %s', 'very-basic-seo' ),
+			Placeholders\get_token( 'date' )
+		);
+	}
+
+	$subjects = array(
+		'author'      => 'author_bio',
+		'post_format' => 'term_description',
+	);
+
+	return isset( $subjects[ $key ] ) ? Placeholders\get_token( $subjects[ $key ] ) : '';
+}
+
+/**
  * Get the settings that have a default template.
  *
  * @return array Callbacks returning the default, keyed by setting name.
@@ -336,30 +396,37 @@ function get_template_settings() {
 		'post_type_descriptions' => __NAMESPACE__ . '\\get_default_post_type_description',
 		'taxonomy_titles'        => __NAMESPACE__ . '\\get_default_taxonomy_title',
 		'taxonomy_descriptions'  => __NAMESPACE__ . '\\get_default_taxonomy_description',
+		'archive_titles'         => __NAMESPACE__ . '\\get_default_archive_title',
+		'archive_descriptions'   => __NAMESPACE__ . '\\get_default_archive_description',
 	);
 }
 
 /**
  * Get the default template of a setting.
  *
+ * Each archive has a default of its own, so the key is passed to every
+ * setting's callback. The callbacks of the settings whose default is the same
+ * whatever the key take no parameter: PHP ignores the extra argument.
+ *
  * @param string $setting Setting name.
- * @return string The default template, an empty string for a setting that
- *                has none.
+ * @param string $key     Post type, taxonomy or archive name.
+ * @return string The default template, an empty string for a setting or key
+ *                that has none.
  */
-function get_default_template( $setting ) {
+function get_default_template( $setting, $key ) {
 	$defaults = get_template_settings();
 
-	return isset( $defaults[ $setting ] ) ? call_user_func( $defaults[ $setting ] ) : '';
+	return isset( $defaults[ $setting ] ) ? call_user_func( $defaults[ $setting ], $key ) : '';
 }
 
 /**
- * Get a post type's or taxonomy's template.
+ * Get a post type's, taxonomy's or archive's template.
  *
  * One with no template of its own, or one that is only whitespace, has the
  * setting's default.
  *
  * @param string $setting Setting name.
- * @param string $key     Post type or taxonomy name.
+ * @param string $key     Post type, taxonomy or archive name.
  * @return string The template.
  */
 function get_template( $setting, $key ) {
@@ -368,7 +435,7 @@ function get_template( $setting, $key ) {
 		? trim( $templates[ $key ] )
 		: '';
 
-	return '' === $template ? get_default_template( $setting ) : $template;
+	return '' === $template ? get_default_template( $setting, $key ) : $template;
 }
 
 /**
@@ -412,23 +479,44 @@ function get_taxonomy_description( $taxonomy ) {
 }
 
 /**
+ * Get an archive's title template.
+ *
+ * @param string $key Archive key: date, author or post_format.
+ * @return string The title template.
+ */
+function get_archive_title( $key ) {
+	return get_template( 'archive_titles', $key );
+}
+
+/**
+ * Get an archive's description template.
+ *
+ * @param string $key Archive key: date, author or post_format.
+ * @return string The description template.
+ */
+function get_archive_description( $key ) {
+	return get_template( 'archive_descriptions', $key );
+}
+
+/**
  * Remove the templates of a setting that are the default.
  *
- * The default is what a post type or taxonomy without a template of its own
- * already has, so saving it would store a setting that changes nothing.
+ * The default is what a post type, taxonomy or archive without a template of
+ * its own already has, so saving it would store a setting that changes
+ * nothing. Each archive has a default of its own, so the default is looked up
+ * for each key.
  *
  * @param string $setting   Setting name.
- * @param array  $templates Templates, keyed by post type or taxonomy.
+ * @param array  $templates Templates, keyed by post type, taxonomy or archive.
  * @return array The templates that differ from the default.
  */
 function remove_default_templates( $setting, $templates ) {
-	$default = get_default_template( $setting );
-
 	return array_filter(
 		$templates,
-		static function ( $template ) use ( $default ) {
-			return trim( $template ) !== $default;
-		}
+		static function ( $template, $key ) use ( $setting ) {
+			return trim( $template ) !== get_default_template( $setting, $key );
+		},
+		ARRAY_FILTER_USE_BOTH
 	);
 }
 

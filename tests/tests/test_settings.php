@@ -1221,6 +1221,212 @@ class Test_Settings extends Test_Case {
 	}
 
 	/**
+	 * Test each archive's default title is built from the expected variables.
+	 *
+	 * @dataProvider data_default_archive_title
+	 *
+	 * @param string $key      The archive key.
+	 * @param string $expected The expected default title.
+	 */
+	public function test_default_archive_title( $key, $expected ) {
+		$this->assertSame( $expected, Settings\get_default_archive_title( $key ) );
+	}
+
+	/**
+	 * Data provider for test_default_archive_title.
+	 *
+	 * @return array[] Test data.
+	 */
+	public function data_default_archive_title() {
+		return array(
+			'date'           => array( 'date', '%%date%% %%sep%% %%sitename%%' ),
+			'author'         => array( 'author', '%%author%% %%sep%% %%sitename%%' ),
+			'post format'    => array( 'post_format', '%%term_title%% %%sep%% %%sitename%%' ),
+			'not an archive' => array( 'nonsense', '' ),
+		);
+	}
+
+	/**
+	 * Test each archive's default description is the archive's own text.
+	 *
+	 * @dataProvider data_default_archive_description
+	 *
+	 * @param string $key      The archive key.
+	 * @param string $expected The expected default description.
+	 */
+	public function test_default_archive_description( $key, $expected ) {
+		$this->assertSame( $expected, Settings\get_default_archive_description( $key ) );
+	}
+
+	/**
+	 * Data provider for test_default_archive_description.
+	 *
+	 * @return array[] Test data.
+	 */
+	public function data_default_archive_description() {
+		return array(
+			'date'           => array( 'date', 'Posts from %%date%%' ),
+			'author'         => array( 'author', '%%author_bio%%' ),
+			'post format'    => array( 'post_format', '%%term_description%%' ),
+			'not an archive' => array( 'nonsense', '' ),
+		);
+	}
+
+	/**
+	 * Test an archive without templates of its own has the defaults.
+	 *
+	 * @dataProvider data_post_type_title_default
+	 *
+	 * @param mixed $templates The saved archive templates.
+	 */
+	public function test_archive_templates_default( $templates ) {
+		if ( null !== $templates ) {
+			$this->set_option(
+				'very_basic_seo',
+				array(
+					'archive_titles'       => $templates,
+					'archive_descriptions' => $templates,
+				)
+			);
+		}
+
+		$this->assertSame(
+			Settings\get_default_archive_title( 'date' ),
+			Settings\get_archive_title( 'date' ),
+			'The title should be the default.'
+		);
+		$this->assertSame(
+			Settings\get_default_archive_description( 'author' ),
+			Settings\get_archive_description( 'author' ),
+			'The description should be the default.'
+		);
+		$this->assertSame(
+			Settings\get_default_archive_description( 'date' ),
+			Settings\get_archive_description( 'date' ),
+			'A date archive should be described by its date.'
+		);
+	}
+
+	/**
+	 * Test an archive with templates of its own has those templates.
+	 */
+	public function test_archive_templates_saved() {
+		$this->set_option(
+			'very_basic_seo',
+			array(
+				'archive_titles'       => array( 'date' => 'Archive for %%date%%' ),
+				'archive_descriptions' => array( 'date' => 'Posts from %%date%%.' ),
+			)
+		);
+
+		$this->assertSame(
+			'Archive for %%date%%',
+			Settings\get_archive_title( 'date' ),
+			'The saved title should be used.'
+		);
+		$this->assertSame(
+			'Posts from %%date%%.',
+			Settings\get_archive_description( 'date' ),
+			'The saved description should be used.'
+		);
+		$this->assertSame(
+			Settings\get_default_archive_title( 'author' ),
+			Settings\get_archive_title( 'author' ),
+			'An archive without a title of its own should have the default.'
+		);
+	}
+
+	/**
+	 * Test an archive's fields show the templates the archive has.
+	 */
+	public function test_archive_field_values() {
+		$this->set_option(
+			'very_basic_seo',
+			array( 'archive_titles' => array( 'date' => 'A date title' ) )
+		);
+
+		$args = array(
+			'setting' => 'archive_titles',
+			'key'     => 'date',
+		);
+
+		$this->assertSame( 'A date title', Settings\get_field_value( $args ), 'A saved title should be shown.' );
+
+		$args['key'] = 'author';
+
+		$this->assertSame(
+			Settings\get_default_archive_title( 'author' ),
+			Settings\get_field_value( $args ),
+			'The default should be shown for an archive without a title of its own.'
+		);
+
+		$this->assertSame(
+			Settings\get_default_archive_description( 'post_format' ),
+			Settings\get_field_value(
+				array(
+					'setting' => 'archive_descriptions',
+					'key'     => 'post_format',
+				)
+			),
+			'The default description should be shown.'
+		);
+	}
+
+	/**
+	 * Test the default archive templates are not saved.
+	 */
+	public function test_default_archive_templates_not_saved() {
+		$sanitized = Settings\sanitize_settings(
+			array(
+				'archive_titles'       => array(
+					'date'        => '  ' . Settings\get_default_archive_title( 'date' ) . '  ',
+					'author'      => Settings\get_default_archive_title( 'author' ),
+					'post_format' => '%%term_title%%',
+				),
+				'archive_descriptions' => array(
+					'date'        => Settings\get_default_archive_description( 'date' ),
+					'author'      => Settings\get_default_archive_description( 'author' ),
+					'post_format' => 'Posts in the %%term_title%% format.',
+				),
+			)
+		);
+
+		$this->assertSameSetsWithIndex(
+			array( 'post_format' => '%%term_title%%' ),
+			$sanitized['archive_titles'],
+			'Only the title that differs from the default should be saved.'
+		);
+		$this->assertSameSetsWithIndex(
+			array( 'post_format' => 'Posts in the %%term_title%% format.' ),
+			$sanitized['archive_descriptions'],
+			'Only the description that differs from the default should be saved.'
+		);
+	}
+
+	/**
+	 * Test an archive's default title is not saved for another archive.
+	 */
+	public function test_archive_defaults_are_their_own() {
+		$sanitized = Settings\sanitize_settings(
+			array(
+				'archive_titles' => array(
+					'date'   => Settings\get_default_archive_title( 'author' ),
+					'author' => Settings\get_default_archive_title( 'date' ),
+				),
+			)
+		);
+
+		$this->assertSameSetsWithIndex(
+			array(
+				'date'   => Settings\get_default_archive_title( 'author' ),
+				'author' => Settings\get_default_archive_title( 'date' ),
+			),
+			$sanitized['archive_titles'],
+			'Another archive\'s default should be saved.'
+		);
+	}
+
+	/**
 	 * Test the settings of features that are not implemented are saved.
 	 */
 	public function test_unimplemented_settings_saved() {
