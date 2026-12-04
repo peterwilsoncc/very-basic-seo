@@ -68,10 +68,11 @@ function filter_posts_query_args( $args, $post_type ) {
 		return $args;
 	}
 
+	$noindex   = Robots\get_directive_storage( 'noindex' );
 	$inclusion = array(
 		array(
-			'key'   => Robots\META_KEY,
-			'value' => 'index',
+			'key'   => $noindex['meta_key'],
+			'value' => $noindex['unset'],
 		),
 	);
 
@@ -112,10 +113,12 @@ function exclude_noindexed_posts( $where, $query ) {
 		return $where;
 	}
 
+	$noindex = Robots\get_directive_storage( 'noindex' );
+
 	$where .= $wpdb->prepare(
 		" AND NOT EXISTS ( SELECT 1 FROM {$wpdb->postmeta} AS very_basic_seo_robots WHERE very_basic_seo_robots.post_id = {$wpdb->posts}.`ID` AND very_basic_seo_robots.meta_key = %s AND very_basic_seo_robots.meta_value = %s )",
-		Robots\META_KEY,
-		'noindex'
+		$noindex['meta_key'],
+		$noindex['set']
 	);
 
 	return $where;

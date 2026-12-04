@@ -40,6 +40,17 @@ abstract class Test_Case extends WP_UnitTestCase {
 	const REDIRECT_INTERCEPTED = 'Very Basic SEO tests: redirect intercepted.';
 
 	/**
+	 * Meta key storing a post's noindex directive.
+	 *
+	 * Written out rather than read from `Robots\POST_SETTINGS`: the tests
+	 * store the meta the plugin reads, so the key is part of what they check.
+	 * Test_Robots asserts the plugin stores the directive under it.
+	 *
+	 * @var string
+	 */
+	const NOINDEX_META_KEY = '_very_basic_seo_robots_noindex';
+
+	/**
 	 * Fixture IDs, keyed by name.
 	 *
 	 * Test classes redeclare this property so their fixtures are not shared.

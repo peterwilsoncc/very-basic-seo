@@ -5,10 +5,10 @@
  * Adds `noindex` directives to WordPress Core's robots meta tag via the
  * `wp_robots` API:
  *
- * - Posts: a per-post setting of default, index or noindex, stored in post
- *   meta and read and written through the plugin's REST API field, see
- *   `inc/rest.php`. The default is not stored, posts using it follow their
- *   post type's setting.
+ * - Posts: the directives of POST_SETTINGS, each set, overridden or followed,
+ *   stored one directive to a post meta key and read and written through the
+ *   plugin's REST API field, see `inc/rest.php`. A directive the post follows
+ *   is not stored, and falls back to its post type's setting.
  * - Post types: site-wide settings of whether posts are indexed by default,
  *   indexed unless set otherwise.
  * - Date, author and post format archives: site-wide settings, off by default.
@@ -29,33 +29,33 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * Meta key storing a post's robots setting.
+ * The robots directives a post can set, and how each is stored.
  *
- * @var string
+ * A post sets a directive, overrides one it would otherwise be given, or
+ * follows what it is given: true, false or null as the REST API sends them,
+ * see `inc/rest.php`. The directives a post can set are a subset of those the
+ * robots meta tag renders: the rest are Core's and other plugins' to add.
+ *
+ * Each directive is stored in a post meta key of its own, holding its `set`
+ * value, its `unset` value, or nothing at all for a post following the
+ * directive it is given. The default is not stored: see
+ * prevent_storing_default().
+ *
+ * The stored values are the names of what they come to rather than a flag, so
+ * the meta reads as the directive it renders: a row holding `noindex` is a
+ * noindexed post. Adding a directive here is all that storing it takes;
+ * rendering it is not, see filter_wp_robots().
+ *
+ * @var array<string, array<string, string>>
  */
-const META_KEY = '_very_basic_seo_robots';
-
-/**
- * Valid stored values of the robots setting. The default is not stored.
- *
- * @var string[]
- */
-const META_VALUES = array( 'index', 'noindex' );
-
-/**
- * The robots directives a post can set.
- *
- * Each is set to true to add the directive, to false to override a directive
- * the post type or the site would add, or to null to follow them. The
- * directives a post sets are a subset of those the robots meta tag renders:
- * the rest are Core's and other plugins' to add.
- *
- * Adding a directive here means storing it as well: see
- * get_post_robots_settings() and set_post_robots_setting().
- *
- * @var string[]
- */
-const POST_SETTINGS = array( 'noindex' );
+const POST_SETTINGS = array(
+	'noindex' => array(
+		// phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- The name of a meta key, not a query.
+		'meta_key' => '_very_basic_seo_robots_noindex',
+		'set'      => 'noindex',
+		'unset'    => 'index',
+	),
+);
 
 /**
  * Bootstrap the robots functionality.
@@ -68,6 +68,68 @@ function bootstrap() {
 	add_filter( 'update_post_metadata', __NAMESPACE__ . '\\prevent_storing_default', 10, 4 );
 
 	add_filter( 'wp_robots', __NAMESPACE__ . '\\filter_wp_robots' );
+}
+
+/**
+ * Get how one of the directives a post can set is stored.
+ *
+ * @param string $directive The directive, eg noindex.
+ * @return array The directive's entry of POST_SETTINGS, an empty array if a
+ *               post can not set the directive.
+ */
+function get_directive_storage( $directive ) {
+	if ( ! is_string( $directive ) || ! isset( POST_SETTINGS[ $directive ] ) ) {
+		return array();
+	}
+
+	return POST_SETTINGS[ $directive ];
+}
+
+/**
+ * Get the meta key storing one of the directives a post can set.
+ *
+ * @param string $directive The directive, eg noindex.
+ * @return string The meta key, an empty string if a post can not set the directive.
+ */
+function get_directive_meta_key( $directive ) {
+	$storage = get_directive_storage( $directive );
+
+	return isset( $storage['meta_key'] ) ? $storage['meta_key'] : '';
+}
+
+/**
+ * Get the directive a meta key stores.
+ *
+ * @param string $meta_key The meta key.
+ * @return string The directive, an empty string if the key stores none.
+ */
+function get_meta_key_directive( $meta_key ) {
+	foreach ( POST_SETTINGS as $directive => $storage ) {
+		if ( $storage['meta_key'] === $meta_key ) {
+			return $directive;
+		}
+	}
+
+	return '';
+}
+
+/**
+ * Get the values one of the directives a post can set is stored as.
+ *
+ * The default is not among them: it is not stored.
+ *
+ * @param string $directive The directive, eg noindex.
+ * @return string[] The value stored for the directive set then for the
+ *                  directive overridden, empty if a post can not set it.
+ */
+function get_directive_values( $directive ) {
+	$storage = get_directive_storage( $directive );
+
+	if ( ! $storage ) {
+		return array();
+	}
+
+	return array( $storage['set'], $storage['unset'] );
 }
 
 /**
@@ -120,13 +182,13 @@ function is_post_noindexed( $post ) {
 		return false;
 	}
 
-	$robots = get_post_robots( $post );
+	$noindex = get_post_robots_setting( $post, 'noindex' );
 
-	if ( '' === $robots ) {
-		$robots = get_post_type_robots( $post->post_type );
+	if ( null === $noindex ) {
+		return 'noindex' === get_post_type_robots( $post->post_type );
 	}
 
-	return 'noindex' === $robots;
+	return $noindex;
 }
 
 /**
@@ -138,30 +200,44 @@ function is_post_noindexed( $post ) {
  */
 function register_robots_meta() {
 	foreach ( get_supported_post_types() as $post_type ) {
-		register_post_meta(
-			$post_type,
-			META_KEY,
-			array(
-				'type'              => 'string',
-				'description'       => __( 'Whether search engines should index the post: an empty string for the default, index or noindex.', 'very-basic-seo' ),
-				'single'            => true,
-				'default'           => '',
-				'sanitize_callback' => __NAMESPACE__ . '\\sanitize_robots_meta',
-				'auth_callback'     => __NAMESPACE__ . '\\can_edit_robots_meta',
-				'show_in_rest'      => false,
-			)
-		);
+		foreach ( POST_SETTINGS as $storage ) {
+			register_post_meta(
+				$post_type,
+				$storage['meta_key'],
+				array(
+					'type'              => 'string',
+					'description'       => sprintf(
+						/* translators: 1: Value stored for a directive the post sets, eg noindex. 2: Value stored for a directive the post overrides, eg index. */
+						__( 'Whether the post sets a robots directive: %1$s, %2$s, or an empty string for the default.', 'very-basic-seo' ),
+						$storage['set'],
+						$storage['unset']
+					),
+					'single'            => true,
+					'default'           => '',
+					'sanitize_callback' => __NAMESPACE__ . '\\sanitize_robots_meta',
+					'auth_callback'     => __NAMESPACE__ . '\\can_edit_robots_meta',
+					'show_in_rest'      => false,
+				)
+			);
+		}
 	}
 }
 
 /**
- * Sanitize the robots post meta.
+ * Sanitize a robots directive's post meta.
  *
- * @param mixed $value Meta value.
+ * The meta key says which directive is being stored, so one callback serves
+ * every directive: Core passes it to the sanitization filter it registers for
+ * each meta key.
+ *
+ * @param mixed  $value    Meta value.
+ * @param string $meta_key The meta key.
  * @return string The value if valid, an empty string for the default.
  */
-function sanitize_robots_meta( $value ) {
-	return in_array( $value, META_VALUES, true ) ? $value : '';
+function sanitize_robots_meta( $value, $meta_key = '' ) {
+	$values = get_directive_values( get_meta_key_directive( $meta_key ) );
+
+	return in_array( $value, $values, true ) ? $value : '';
 }
 
 /**
@@ -178,10 +254,13 @@ function can_edit_robots_meta( $allowed, $meta_key, $post_id, $user_id ) {
 }
 
 /**
- * Prevent the default robots setting being stored.
+ * Prevent a default robots directive being stored.
  *
- * Any value other than index or noindex is the default, so the meta is
- * deleted instead of being stored.
+ * A directive is stored as the value it is set or overridden with; any other
+ * value is the default, so the meta is deleted instead of being stored.
+ *
+ * The filter is given every post meta, so the key is checked against the
+ * directives a post can set before anything else.
  *
  * @param null|bool $check      Whether to short-circuit storing the meta.
  * @param int       $post_id    The post ID.
@@ -190,57 +269,89 @@ function can_edit_robots_meta( $allowed, $meta_key, $post_id, $user_id ) {
  * @return null|bool Null to store the meta, true if the meta was deleted instead.
  */
 function prevent_storing_default( $check, $post_id, $meta_key, $meta_value ) {
-	if ( META_KEY !== $meta_key || null !== $check ) {
+	if ( null !== $check ) {
 		return $check;
 	}
 
-	if ( in_array( $meta_value, META_VALUES, true ) ) {
+	$directive = get_meta_key_directive( $meta_key );
+
+	if ( '' === $directive ) {
 		return $check;
 	}
 
-	delete_post_meta( $post_id, META_KEY );
+	if ( in_array( $meta_value, get_directive_values( $directive ), true ) ) {
+		return $check;
+	}
+
+	delete_post_meta( $post_id, $meta_key );
 	return true;
 }
 
 /**
- * Get a post's robots setting.
+ * Get one of a post's robots directives as it is stored.
  *
- * @param WP_Post|int $post The post.
- * @return string index or noindex, an empty string for the default.
+ * @param WP_Post|int $post      The post.
+ * @param string      $directive The directive, eg noindex.
+ * @return string The value the directive is set or overridden with, an empty
+ *                string for the default.
  */
-function get_post_robots( $post ) {
-	$post = get_post( $post );
+function get_stored_directive( $post, $directive ) {
+	$post     = get_post( $post );
+	$meta_key = get_directive_meta_key( $directive );
 
-	if ( ! $post instanceof WP_Post ) {
+	if ( ! $post instanceof WP_Post || '' === $meta_key ) {
 		return '';
 	}
 
-	return sanitize_robots_meta( get_post_meta( $post->ID, META_KEY, true ) );
+	return sanitize_robots_meta( get_post_meta( $post->ID, $meta_key, true ), $meta_key );
+}
+
+/**
+ * Get one of the robots directives a post sets itself.
+ *
+ * The post's own setting, not the directive it renders: see
+ * get_post_robots_directives() for those.
+ *
+ * @param WP_Post|int $post      The post.
+ * @param string      $directive The directive, eg noindex.
+ * @return bool|null True if the post sets the directive, false if it overrides
+ *                   it, null if it follows the directive it is given.
+ */
+function get_post_robots_setting( $post, $directive ) {
+	$stored = get_stored_directive( $post, $directive );
+
+	if ( '' === $stored ) {
+		return null;
+	}
+
+	$storage = get_directive_storage( $directive );
+
+	return $storage['set'] === $stored;
 }
 
 /**
  * Get the robots directives a post sets itself.
  *
- * The directives of POST_SETTINGS, each true, false or null. They are the
- * post's own settings, not the directives it renders: see
- * get_post_robots_directives() for those.
+ * Every directive of POST_SETTINGS, each true, false or null.
  *
  * @param WP_Post|int $post The post.
  * @return array<string, bool|null> The directives the post sets, keyed by directive.
  */
 function get_post_robots_settings( $post ) {
-	$robots = get_post_robots( $post );
+	$settings = array();
 
-	return array(
-		'noindex' => '' === $robots ? null : 'noindex' === $robots,
-	);
+	foreach ( array_keys( POST_SETTINGS ) as $directive ) {
+		$settings[ $directive ] = get_post_robots_setting( $post, $directive );
+	}
+
+	return $settings;
 }
 
 /**
  * Set a robots directive of a post.
  *
- * A directive the post does not set is deleted rather than stored, as the
- * settings storing a default are: see prevent_storing_default().
+ * A directive the post follows is deleted rather than stored, as the settings
+ * storing a default are: see prevent_storing_default().
  *
  * @param int       $post_id   The post ID.
  * @param string    $directive The directive, one of POST_SETTINGS.
@@ -249,17 +360,19 @@ function get_post_robots_settings( $post ) {
  * @return bool Whether the directive is one a post can set.
  */
 function set_post_robots_setting( $post_id, $directive, $set ) {
-	if ( 'noindex' !== $directive ) {
+	$storage = get_directive_storage( $directive );
+
+	if ( ! $storage ) {
 		return false;
 	}
 
 	if ( null === $set ) {
 		$value = '';
 	} else {
-		$value = $set ? 'noindex' : 'index';
+		$value = $set ? $storage['set'] : $storage['unset'];
 	}
 
-	update_post_meta( $post_id, META_KEY, $value );
+	update_post_meta( $post_id, $storage['meta_key'], $value );
 
 	return true;
 }

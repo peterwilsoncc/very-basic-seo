@@ -63,8 +63,8 @@ class Test_Robots extends Test_Case {
 			);
 
 			if ( 'default' !== $setting ) {
-				update_post_meta( self::$ids[ "post_{$setting}" ], Robots\META_KEY, $setting );
-				update_post_meta( self::$ids[ "page_{$setting}" ], Robots\META_KEY, $setting );
+				update_post_meta( self::$ids[ "post_{$setting}" ], self::NOINDEX_META_KEY, $setting );
+				update_post_meta( self::$ids[ "page_{$setting}" ], self::NOINDEX_META_KEY, $setting );
 			}
 		}
 
@@ -124,10 +124,10 @@ class Test_Robots extends Test_Case {
 	public function test_robots_meta_registered( $post_type ) {
 		$registered = get_registered_meta_keys( 'post', $post_type );
 
-		$this->assertArrayHasKey( Robots\META_KEY, $registered, 'The robots meta should be registered.' );
-		$this->assertTrue( $registered[ Robots\META_KEY ]['single'], 'The robots meta should be single.' );
-		$this->assertSame( '', $registered[ Robots\META_KEY ]['default'], 'The default should be an empty string.' );
-		$this->assertFalse( $registered[ Robots\META_KEY ]['show_in_rest'], 'The robots setting should not be in the REST API as meta.' );
+		$this->assertArrayHasKey( self::NOINDEX_META_KEY, $registered, 'The robots meta should be registered.' );
+		$this->assertTrue( $registered[ self::NOINDEX_META_KEY ]['single'], 'The robots meta should be single.' );
+		$this->assertSame( '', $registered[ self::NOINDEX_META_KEY ]['default'], 'The default should be an empty string.' );
+		$this->assertFalse( $registered[ self::NOINDEX_META_KEY ]['show_in_rest'], 'The robots setting should not be in the REST API as meta.' );
 	}
 
 	/**
@@ -151,7 +151,7 @@ class Test_Robots extends Test_Case {
 	 * @param string $post_type Post type.
 	 */
 	public function test_robots_meta_not_registered( $post_type ) {
-		$this->assertArrayNotHasKey( Robots\META_KEY, get_registered_meta_keys( 'post', $post_type ) );
+		$this->assertArrayNotHasKey( self::NOINDEX_META_KEY, get_registered_meta_keys( 'post', $post_type ) );
 	}
 
 	/**
@@ -177,10 +177,10 @@ class Test_Robots extends Test_Case {
 	public function test_valid_robots_meta_stored( $value ) {
 		$post_id = self::factory()->post->create();
 
-		update_post_meta( $post_id, Robots\META_KEY, $value );
+		update_post_meta( $post_id, self::NOINDEX_META_KEY, $value );
 
-		$this->assertSame( array( $value ), get_post_meta( $post_id, Robots\META_KEY, false ), 'Only one value should be stored.' );
-		$this->assertSame( $value, Robots\get_post_robots( $post_id ) );
+		$this->assertSame( array( $value ), get_post_meta( $post_id, self::NOINDEX_META_KEY, false ), 'Only one value should be stored.' );
+		$this->assertSame( $value, Robots\get_stored_directive( $post_id, 'noindex' ) );
 	}
 
 	/**
@@ -207,11 +207,11 @@ class Test_Robots extends Test_Case {
 	public function test_default_robots_meta_not_stored( $value ) {
 		$post_id = self::factory()->post->create();
 
-		update_post_meta( $post_id, Robots\META_KEY, $value );
-		add_post_meta( $post_id, Robots\META_KEY, $value );
+		update_post_meta( $post_id, self::NOINDEX_META_KEY, $value );
+		add_post_meta( $post_id, self::NOINDEX_META_KEY, $value );
 
-		$this->assertFalse( metadata_exists( 'post', $post_id, Robots\META_KEY ), 'The default should not be stored.' );
-		$this->assertSame( '', Robots\get_post_robots( $post_id ), 'The setting should be the default.' );
+		$this->assertFalse( metadata_exists( 'post', $post_id, self::NOINDEX_META_KEY ), 'The default should not be stored.' );
+		$this->assertSame( '', Robots\get_stored_directive( $post_id, 'noindex' ), 'The setting should be the default.' );
 	}
 
 	/**
@@ -223,11 +223,11 @@ class Test_Robots extends Test_Case {
 	 */
 	public function test_default_robots_meta_deletes_stored_setting( $value ) {
 		$post_id = self::factory()->post->create();
-		update_post_meta( $post_id, Robots\META_KEY, 'noindex' );
+		update_post_meta( $post_id, self::NOINDEX_META_KEY, 'noindex' );
 
-		update_post_meta( $post_id, Robots\META_KEY, $value );
+		update_post_meta( $post_id, self::NOINDEX_META_KEY, $value );
 
-		$this->assertFalse( metadata_exists( 'post', $post_id, Robots\META_KEY ) );
+		$this->assertFalse( metadata_exists( 'post', $post_id, self::NOINDEX_META_KEY ) );
 	}
 
 	/**
@@ -245,6 +245,139 @@ class Test_Robots extends Test_Case {
 			'uppercase'      => array( 'NOINDEX' ),
 			'boolean'        => array( true ),
 			'array'          => array( array( 'noindex' ) ),
+		);
+	}
+
+	/**
+	 * Test the noindex directive is stored under its own meta key.
+	 *
+	 * The key is a directive's own, rather than one key holding whichever
+	 * directive a post sets, so a directive added later is stored alongside
+	 * this one rather than changing how it is stored.
+	 */
+	public function test_noindex_stored_under_its_own_meta_key() {
+		$this->assertSame( self::NOINDEX_META_KEY, Robots\get_directive_meta_key( 'noindex' ) );
+	}
+
+	/**
+	 * Test every directive a post can set is stored under a key of its own.
+	 *
+	 * @dataProvider data_every_directive_is_stored
+	 *
+	 * @param string $directive The directive.
+	 * @param array  $storage   How the directive is stored.
+	 */
+	public function test_every_directive_is_stored( $directive, $storage ) {
+		$this->assertSameSets( array( 'meta_key', 'set', 'unset' ), array_keys( $storage ), 'A directive should say how it is stored.' );
+		$this->assertNotSame( $storage['set'], $storage['unset'], 'A directive set and overridden should be stored differently.' );
+		$this->assertSame( $directive, Robots\get_meta_key_directive( $storage['meta_key'] ), 'The meta key should be the directive\'s own.' );
+		$this->assertSameSets( array( $storage['set'], $storage['unset'] ), Robots\get_directive_values( $directive ), 'The stored values should be the directive set and overridden.' );
+	}
+
+	/**
+	 * Data provider for test_every_directive_is_stored.
+	 *
+	 * @return array[] Test data.
+	 */
+	public function data_every_directive_is_stored() {
+		$data = array();
+
+		foreach ( Robots\POST_SETTINGS as $directive => $storage ) {
+			$data[ $directive ] = array( $directive, $storage );
+		}
+
+		return $data;
+	}
+
+	/**
+	 * Test a directive a post sets is stored and read back.
+	 *
+	 * @dataProvider data_directive_round_trips
+	 *
+	 * @param bool|null $set      The directive as it is set.
+	 * @param bool      $stored   Whether the directive should be stored.
+	 * @param bool|null $expected The directive as it should be read back.
+	 */
+	public function test_directive_round_trips( $set, $stored, $expected ) {
+		$post_id = self::factory()->post->create();
+
+		$this->assertTrue( Robots\set_post_robots_setting( $post_id, 'noindex', $set ), 'The directive should be one a post can set.' );
+		$this->assertSame( $stored, metadata_exists( 'post', $post_id, self::NOINDEX_META_KEY ), 'Only a directive the post sets should be stored.' );
+		$this->assertSame( $expected, Robots\get_post_robots_setting( $post_id, 'noindex' ), 'The directive should be read back.' );
+		$this->assertSame( array( 'noindex' => $expected ), Robots\get_post_robots_settings( $post_id ), 'The post should report every directive it can set.' );
+	}
+
+	/**
+	 * Data provider for test_directive_round_trips.
+	 *
+	 * @return array[] Test data.
+	 */
+	public function data_directive_round_trips() {
+		return array(
+			'set'       => array( true, true, true ),
+			'overidden' => array( false, true, false ),
+			'followed'  => array( null, false, null ),
+		);
+	}
+
+	/**
+	 * Test a directive a post can not set is not stored.
+	 *
+	 * @dataProvider data_unknown_directive_not_stored
+	 *
+	 * @param mixed $directive The directive.
+	 */
+	public function test_unknown_directive_not_stored( $directive ) {
+		$post_id = self::factory()->post->create();
+
+		$this->assertFalse( Robots\set_post_robots_setting( $post_id, $directive, true ), 'The directive should be refused.' );
+		$this->assertNull( Robots\get_post_robots_setting( $post_id, $directive ), 'The directive should follow what the post is given.' );
+		$this->assertSame( '', Robots\get_directive_meta_key( $directive ), 'The directive should have no meta key.' );
+	}
+
+	/**
+	 * Data provider for test_unknown_directive_not_stored.
+	 *
+	 * @return array[] Test data.
+	 */
+	public function data_unknown_directive_not_stored() {
+		return array(
+			'a directive the plugin does not store' => array( 'nofollow' ),
+			'a meta key'                            => array( self::NOINDEX_META_KEY ),
+			'an empty string'                       => array( '' ),
+			'not a string'                          => array( 0 ),
+		);
+	}
+
+	/**
+	 * Test other post meta is stored as it is.
+	 *
+	 * The default is prevented from being stored by a filter given every post
+	 * meta, so it has to leave meta of its own alone.
+	 *
+	 * @dataProvider data_other_post_meta_stored
+	 *
+	 * @param string $meta_key The meta key.
+	 * @param mixed  $value    The meta value.
+	 */
+	public function test_other_post_meta_stored( $meta_key, $value ) {
+		$post_id = self::factory()->post->create();
+
+		update_post_meta( $post_id, $meta_key, $value );
+
+		$this->assertSame( $value, get_post_meta( $post_id, $meta_key, true ) );
+	}
+
+	/**
+	 * Data provider for test_other_post_meta_stored.
+	 *
+	 * @return array[] Test data.
+	 */
+	public function data_other_post_meta_stored() {
+		return array(
+			'another plugin\'s meta'        => array( 'vbs_robots_other', 'noindex' ),
+			'a key the directive prefixes'  => array( self::NOINDEX_META_KEY . '_extra', 'index' ),
+			'a key prefixing the directive' => array( '_very_basic_seo_robots', 'noindex' ),
 		);
 	}
 

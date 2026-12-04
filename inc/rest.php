@@ -211,7 +211,7 @@ function is_editing_post( $post_id, $request ) {
 function get_robots_raw_schema() {
 	$properties = array();
 
-	foreach ( Robots\POST_SETTINGS as $directive ) {
+	foreach ( array_keys( Robots\POST_SETTINGS ) as $directive ) {
 		$properties[ $directive ] = array(
 			'description' => sprintf(
 				/* translators: %s: Name of a robots directive, eg noindex. */
@@ -284,7 +284,7 @@ function get_written_directives( $raw ) {
 	}
 
 	foreach ( $raw as $directive => $set ) {
-		if ( ! in_array( $directive, Robots\POST_SETTINGS, true ) ) {
+		if ( ! isset( Robots\POST_SETTINGS[ $directive ] ) ) {
 			return new WP_Error(
 				'very_basic_seo_invalid_robots',
 				sprintf(

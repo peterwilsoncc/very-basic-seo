@@ -122,7 +122,7 @@ class Test_Rest extends Test_Case {
 	 * @return bool Whether the meta exists.
 	 */
 	public function has_stored_robots( $post_id ) {
-		return metadata_exists( 'post', $post_id, Robots\META_KEY );
+		return metadata_exists( 'post', $post_id, self::NOINDEX_META_KEY );
 	}
 
 	/**
@@ -477,7 +477,7 @@ class Test_Rest extends Test_Case {
 		$post_id = self::factory()->post->create();
 
 		if ( '' !== $setting ) {
-			update_post_meta( $post_id, Robots\META_KEY, $setting );
+			update_post_meta( $post_id, self::NOINDEX_META_KEY, $setting );
 		}
 
 		$data = $this->get_post_via_rest( $post_id );
@@ -503,7 +503,7 @@ class Test_Rest extends Test_Case {
 	 */
 	public function test_raw_robots_not_in_view_context() {
 		$post_id = self::factory()->post->create();
-		update_post_meta( $post_id, Robots\META_KEY, 'noindex' );
+		update_post_meta( $post_id, self::NOINDEX_META_KEY, 'noindex' );
 
 		$data = $this->get_post_via_rest( $post_id );
 
@@ -523,7 +523,7 @@ class Test_Rest extends Test_Case {
 		$post_id = self::factory()->post->create( array( 'post_author' => $user_id ) );
 
 		if ( '' !== $setting ) {
-			update_post_meta( $post_id, Robots\META_KEY, $setting );
+			update_post_meta( $post_id, self::NOINDEX_META_KEY, $setting );
 		}
 
 		$data = $this->get_post_via_rest( $post_id, 'edit', $user_id );
@@ -558,11 +558,11 @@ class Test_Rest extends Test_Case {
 	public function test_robots_not_in_meta( $context ) {
 		$user_id = self::factory()->user->create( array( 'role' => 'editor' ) );
 		$post_id = self::factory()->post->create( array( 'post_author' => $user_id ) );
-		update_post_meta( $post_id, Robots\META_KEY, 'noindex' );
+		update_post_meta( $post_id, self::NOINDEX_META_KEY, 'noindex' );
 
 		$data = $this->get_post_via_rest( $post_id, $context, $user_id );
 
-		$this->assertArrayNotHasKey( Robots\META_KEY, $data['meta'] );
+		$this->assertArrayNotHasKey( self::NOINDEX_META_KEY, $data['meta'] );
 	}
 
 	/**
@@ -576,7 +576,7 @@ class Test_Rest extends Test_Case {
 		$post_id = self::factory()->post->create();
 
 		if ( '' !== $setting ) {
-			update_post_meta( $post_id, Robots\META_KEY, $setting );
+			update_post_meta( $post_id, self::NOINDEX_META_KEY, $setting );
 		}
 
 		$data = $this->get_post_via_rest( $post_id );
@@ -633,13 +633,13 @@ class Test_Rest extends Test_Case {
 		$post_id = self::factory()->post->create( array( 'post_author' => $user_id ) );
 
 		if ( null !== $initial ) {
-			update_post_meta( $post_id, Robots\META_KEY, $initial );
+			update_post_meta( $post_id, self::NOINDEX_META_KEY, $initial );
 		}
 
 		$response = $this->update_post_via_rest( $post_id, array( 'robots' => $value ), $user_id );
 
 		$this->assertSame( 200, $response->get_status(), 'The request should succeed.' );
-		$this->assertSame( $expected, Robots\get_post_robots( $post_id ), 'The setting should be saved.' );
+		$this->assertSame( $expected, Robots\get_stored_directive( $post_id, 'noindex' ), 'The setting should be saved.' );
 		$this->assertSame( '' !== $expected, $this->has_stored_robots( $post_id ), 'A directive the post does not set should not be stored.' );
 		$this->assertSame(
 			Robots\get_post_robots_settings( $post_id ),
@@ -674,7 +674,7 @@ class Test_Rest extends Test_Case {
 	public function test_robots_directives_left_alone_by_a_save() {
 		$user_id = self::factory()->user->create( array( 'role' => 'editor' ) );
 		$post_id = self::factory()->post->create( array( 'post_author' => $user_id ) );
-		update_post_meta( $post_id, Robots\META_KEY, 'noindex' );
+		update_post_meta( $post_id, self::NOINDEX_META_KEY, 'noindex' );
 
 		$response = $this->update_post_via_rest(
 			$post_id,
@@ -683,7 +683,7 @@ class Test_Rest extends Test_Case {
 		);
 
 		$this->assertSame( 200, $response->get_status(), 'The request should succeed.' );
-		$this->assertSame( 'noindex', Robots\get_post_robots( $post_id ), 'The directive should be left as it is.' );
+		$this->assertSame( 'noindex', Robots\get_stored_directive( $post_id, 'noindex' ), 'The directive should be left as it is.' );
 	}
 
 	/**
@@ -790,7 +790,7 @@ class Test_Rest extends Test_Case {
 
 		$this->assertSame( 200, $response->get_status(), 'The request should succeed.' );
 		$this->assertSame( 'Saved from the editor.', get_post_meta( $post_id, MetaDescription\META_KEY, true ) );
-		$this->assertSame( 'noindex', Robots\get_post_robots( $post_id ) );
+		$this->assertSame( 'noindex', Robots\get_stored_directive( $post_id, 'noindex' ) );
 	}
 
 	/**
@@ -817,7 +817,7 @@ class Test_Rest extends Test_Case {
 		$this->assertSameSets( array( 'edit' ), $raw['context'], 'The directives a post sets should be in the edit context alone.' );
 		$this->assertSame( 'object', $raw['type'], 'The directives a post sets should be an object.' );
 		$this->assertFalse( $raw['additionalProperties'], 'A directive the post can not set should be rejected.' );
-		$this->assertSameSets( Robots\POST_SETTINGS, array_keys( $raw['properties'] ), 'Every directive a post can set should be in the schema.' );
+		$this->assertSameSets( array_keys( Robots\POST_SETTINGS ), array_keys( $raw['properties'] ), 'Every directive a post can set should be in the schema.' );
 		$this->assertSame( array( 'boolean', 'null' ), $raw['properties']['noindex']['type'], 'A directive should be true, false or null.' );
 		$this->assertSameSets( array( 'view', 'edit' ), $field['properties']['robots']['properties']['rendered']['context'], 'The rendered directives should be in the view and edit contexts.' );
 		$this->assertTrue( $field['properties']['robots']['properties']['rendered']['readonly'], 'The rendered directives should be read only.' );

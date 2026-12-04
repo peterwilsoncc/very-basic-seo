@@ -7,7 +7,6 @@
 
 namespace PWCC\VeryBasicSEO\Tests;
 
-use PWCC\VeryBasicSEO\Robots;
 use PWCC\VeryBasicSEO\Sitemaps;
 
 /**
@@ -48,7 +47,7 @@ class Test_Sitemaps extends Test_Case {
 				);
 
 				if ( 'default' !== $setting ) {
-					update_post_meta( $id, Robots\META_KEY, $setting );
+					update_post_meta( $id, self::NOINDEX_META_KEY, $setting );
 				}
 
 				self::$ids[ "{$post_type}_{$setting}" ] = $id;
@@ -169,7 +168,7 @@ class Test_Sitemaps extends Test_Case {
 	 * Test a hidden post type's sitemap is left out of the index if it has no indexed posts.
 	 */
 	public function test_hidden_post_type_without_indexed_posts_not_in_index() {
-		delete_post_meta( self::$ids['vbs_sitemaps_index'], Robots\META_KEY );
+		delete_post_meta( self::$ids['vbs_sitemaps_index'], self::NOINDEX_META_KEY );
 		$this->set_option( 'very_basic_seo', array( 'noindex_post_types' => array( 'vbs_sitemaps' ) ) );
 
 		$index = wp_list_pluck( $this->get_sitemaps_server()->index->get_sitemap_list(), 'loc' );
@@ -262,9 +261,9 @@ class Test_Sitemaps extends Test_Case {
 		$this->assertSame( ! $expected, in_array( get_permalink( $post_id ), $this->get_post_type_sitemap_urls( 'post' ), true ), 'The post should start in the opposite state.' );
 
 		if ( '' === $setting ) {
-			delete_post_meta( $post_id, Robots\META_KEY );
+			delete_post_meta( $post_id, self::NOINDEX_META_KEY );
 		} else {
-			update_post_meta( $post_id, Robots\META_KEY, $setting );
+			update_post_meta( $post_id, self::NOINDEX_META_KEY, $setting );
 		}
 
 		$this->assertSame( $expected, in_array( get_permalink( $post_id ), $this->get_post_type_sitemap_urls( 'post' ), true ), 'The sitemap should reflect the changed setting.' );
@@ -304,8 +303,8 @@ class Test_Sitemaps extends Test_Case {
 			add_post_meta( self::$ids[ "post_{$name}" ], 'vbs_sitemaps_extra', 'one' );
 			add_post_meta( self::$ids[ "post_{$name}" ], 'vbs_sitemaps_extra', 'two' );
 		}
-		add_post_meta( self::$ids['post_index'], Robots\META_KEY, 'index' );
-		add_post_meta( self::$ids['post_noindex'], Robots\META_KEY, 'noindex' );
+		add_post_meta( self::$ids['post_index'], self::NOINDEX_META_KEY, 'index' );
+		add_post_meta( self::$ids['post_noindex'], self::NOINDEX_META_KEY, 'noindex' );
 
 		$expected_urls = array_map(
 			static function ( $name ) {
