@@ -23,8 +23,15 @@
  * rendered when the post overrides them for a card, and when the Open Graph
  * tags are turned off, which leaves nothing for a card to fall back to.
  *
+ * The social profiles of the settings are rendered too: the Facebook page as
+ * `article:publisher`, the X account as `twitter:site`, and every profile as
+ * a `rel="me"` link on the front page, which is where a service checking a
+ * site owns an account looks for one. The rest of the profiles reach a page
+ * through those links alone until there is structured data to carry them.
+ *
  * Both sets of tags are off by default: a site already rendering them from
- * its theme or another plugin is left as it is.
+ * its theme or another plugin is left as it is. The profile links follow the
+ * profiles themselves: a site that has filled none renders none.
  *
  * A post's own values are stored in post meta, written through the plugin's
  * REST API field, see `inc/rest.php`. The titles and descriptions are
@@ -43,6 +50,8 @@ use PWCC\VeryBasicSEO\Robots;
 use PWCC\VeryBasicSEO\Settings;
 use PWCC\VeryBasicSEO\Titles;
 use WP_Post;
+
+use function PWCC\VeryBasicSEO\prepare_output_url;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit; // Exit if accessed directly.
@@ -124,6 +133,8 @@ const POST_SETTINGS = array(
 function bootstrap() {
 	// Render after the meta description, which Core renders the title before.
 	add_action( 'wp_head', __NAMESPACE__ . '\\render_social_tags', 2 );
+
+	add_action( 'wp_head', __NAMESPACE__ . '\\render_profile_links', 2 );
 
 	add_action( 'after_setup_theme', __NAMESPACE__ . '\\register_image_size' );
 
@@ -427,6 +438,83 @@ function render_tags( $tags, $attribute ) {
 }
 
 /**
+ * Get the site's social profiles.
+ *
+ * A profile the settings have no URL for, or whose URL is emptied by
+ * escaping, is left out: the profiles are rendered as links and tags, and
+ * there is nothing to render without a URL.
+ *
+ * @return string[] URL of each profile, keyed by profile name, in the order
+ *                  the settings offer them.
+ */
+function get_profile_urls() {
+	$profiles = Settings\get_setting( 'social_profiles' );
+	$urls     = array();
+
+	if ( ! is_array( $profiles ) ) {
+		return $urls;
+	}
+
+	foreach ( array_keys( Settings\get_social_profiles() ) as $profile ) {
+		$url = isset( $profiles[ $profile ] ) ? prepare_output_url( $profiles[ $profile ] ) : false;
+
+		if ( $url ) {
+			$urls[ $profile ] = $url;
+		}
+	}
+
+	return $urls;
+}
+
+/**
+ * Get the site's X account, as a card names it.
+ *
+ * The settings hold the account as the URL of the profile, which is what the
+ * other profiles are; a card names it as the handle.
+ *
+ * A profile is the handle and nothing else, so a URL of several parts, eg
+ * one of X's own pages, is not one to name.
+ *
+ * @return string The handle, eg `@example`, an empty string if the settings
+ *                have no X profile or its URL holds no handle.
+ */
+function get_card_site() {
+	$urls = get_profile_urls();
+
+	if ( ! isset( $urls['x'] ) ) {
+		return '';
+	}
+
+	$path     = (string) wp_parse_url( $urls['x'], PHP_URL_PATH );
+	$segments = array_values( array_filter( explode( '/', $path ), 'strlen' ) );
+
+	if ( 1 !== count( $segments ) ) {
+		return '';
+	}
+
+	$handle = ltrim( $segments[0], '@' );
+
+	return preg_match( '/^[A-Za-z0-9_]{1,15}$/', $handle ) ? '@' . $handle : '';
+}
+
+/**
+ * Render the site's social profiles as `rel="me"` links.
+ *
+ * The links say the site and the profiles are the same person or
+ * organization. A service checking that looks at the site's front page, so
+ * they are rendered there alone rather than on every page of the site.
+ */
+function render_profile_links() {
+	if ( ! is_front_page() || is_feed() || is_embed() ) {
+		return;
+	}
+
+	foreach ( get_profile_urls() as $url ) {
+		echo '<link rel="me" href="' . esc_url( $url ) . '" />' . "\n";
+	}
+}
+
+/**
  * Get the Open Graph tags of the current request.
  *
  * @return array The tags, keyed by property. Empty when the tags are turned
@@ -451,8 +539,11 @@ function get_open_graph_tags() {
 		$tags = array_merge( $tags, get_image_tags( get_shared_image_id(), 'og:image' ) );
 
 		if ( 'article' === $tags['og:type'] && $post instanceof WP_Post ) {
+			$profiles = get_profile_urls();
+
 			$tags['article:published_time'] = get_post_time( DATE_W3C, true, $post );
 			$tags['article:modified_time']  = get_post_modified_time( DATE_W3C, true, $post );
+			$tags['article:publisher']      = isset( $profiles['facebook'] ) ? $profiles['facebook'] : '';
 		}
 	}
 
@@ -486,7 +577,10 @@ function get_card_tags() {
 	$tags = array();
 
 	if ( Settings\get_setting( 'twitter_cards' ) && is_shared_request() ) {
-		$tags = array( 'twitter:card' => get_card_type() );
+		$tags = array(
+			'twitter:card' => get_card_type(),
+			'twitter:site' => get_card_site(),
+		);
 
 		$post        = get_queried_post();
 		$title       = $post instanceof WP_Post ? get_post_template_value( $post, 'twitter_title' ) : '';

@@ -1424,13 +1424,11 @@ function register_social_fields() {
 			__NAMESPACE__ . '\\render_text_field',
 			$page,
 			'very_basic_seo_social_profiles',
-			unimplemented(
-				array(
-					'label_for' => "very_basic_seo_social_profiles_{$profile}",
-					'setting'   => 'social_profiles',
-					'key'       => $profile,
-					'type'      => 'url',
-				)
+			array(
+				'label_for' => "very_basic_seo_social_profiles_{$profile}",
+				'setting'   => 'social_profiles',
+				'key'       => $profile,
+				'type'      => 'url',
 			)
 		);
 	}
@@ -1832,7 +1830,7 @@ function render_archives_section() {
  */
 function render_social_profiles_section() {
 	?>
-	<p><?php esc_html_e( 'The profiles of the organisation or person the site represents, for structured data.', 'very-basic-seo' ); ?></p>
+	<p><?php esc_html_e( 'The profiles of the organisation or person the site represents. They are linked from the front page, the Facebook page is named as the publisher of a post, and the X account is named on a card.', 'very-basic-seo' ); ?></p>
 	<?php
 }
 

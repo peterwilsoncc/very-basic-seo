@@ -766,4 +766,186 @@ class Test_Social extends Test_Case {
 
 		$this->assertSame( array( 'twitter:site' => '@example' ), $tags );
 	}
+
+	/**
+	 * Test the Facebook page is named as the publisher of a post.
+	 *
+	 * @dataProvider data_article_publisher
+	 *
+	 * @param string      $path     Path to request.
+	 * @param array       $profiles The social profiles setting.
+	 * @param string|null $expected The expected `article:publisher`, null for no tag.
+	 */
+	public function test_article_publisher( $path, $profiles, $expected ) {
+		$this->set_settings(
+			array(
+				'opengraph'       => true,
+				'social_profiles' => $profiles,
+			)
+		);
+
+		$tags = $this->get_social_tags( $path );
+
+		if ( null === $expected ) {
+			$this->assertArrayNotHasKey( 'article:publisher', $tags );
+			return;
+		}
+
+		$this->assertSame( $expected, $tags['article:publisher'] );
+	}
+
+	/**
+	 * Data provider for test_article_publisher.
+	 *
+	 * @return array[] Test data.
+	 */
+	public function data_article_publisher() {
+		$facebook = array( 'facebook' => 'https://www.facebook.com/example' );
+
+		return array(
+			'a post'              => array( '/2025/06/15/ts-post/', $facebook, 'https://www.facebook.com/example' ),
+			'no Facebook page'    => array( '/2025/06/15/ts-post/', array( 'x' => 'https://x.com/example' ), null ),
+			'no profiles at all'  => array( '/2025/06/15/ts-post/', array(), null ),
+
+			// An archive is a website rather than an article.
+			'a category archive'  => array( '/category/ts-category/', $facebook, null ),
+			'the front page'      => array( '/', $facebook, null ),
+		);
+	}
+
+	/**
+	 * Test the site's X account is named on a card.
+	 *
+	 * @dataProvider data_card_site
+	 *
+	 * @param string      $url      The X profile URL of the settings.
+	 * @param string|null $expected The expected `twitter:site`, null for no tag.
+	 */
+	public function test_card_site( $url, $expected ) {
+		$this->set_settings(
+			array(
+				'twitter_cards'   => true,
+				'social_profiles' => array( 'x' => $url ),
+			)
+		);
+
+		$tags = $this->get_social_tags( '/2025/06/15/ts-post/' );
+
+		if ( null === $expected ) {
+			$this->assertArrayNotHasKey( 'twitter:site', $tags );
+			return;
+		}
+
+		$this->assertSame( $expected, $tags['twitter:site'] );
+	}
+
+	/**
+	 * Data provider for test_card_site.
+	 *
+	 * @return array[] Test data.
+	 */
+	public function data_card_site() {
+		return array(
+			'an X profile'        => array( 'https://x.com/example', '@example' ),
+			'a Twitter profile'   => array( 'https://twitter.com/example', '@example' ),
+			'a handle in the URL' => array( 'https://x.com/@example', '@example' ),
+			'a trailing slash'    => array( 'https://x.com/example/', '@example' ),
+			'the site itself'     => array( 'https://x.com/', null ),
+			'not a handle'        => array( 'https://x.com/i/communities/123', null ),
+			'no profile'          => array( '', null ),
+		);
+	}
+
+	/**
+	 * Test the profiles are linked from the front page.
+	 */
+	public function test_profile_links() {
+		$this->set_settings(
+			array(
+				'social_profiles' => array(
+					'facebook'  => 'https://www.facebook.com/example',
+					'x'         => 'https://x.com/example',
+					'mastodon'  => 'https://mastodon.example/@example',
+
+					// A profile the settings have no URL for is not linked.
+					'instagram' => '',
+				),
+			)
+		);
+
+		$this->go_to( home_url( '/' ) );
+
+		$this->assertSame(
+			array(
+				'https://www.facebook.com/example',
+				'https://x.com/example',
+				'https://mastodon.example/@example',
+			),
+			$this->get_rendered_links()['me']
+		);
+	}
+
+	/**
+	 * Test the profiles are linked from the front page alone.
+	 *
+	 * @dataProvider data_profile_links_elsewhere
+	 *
+	 * @param string $path Path to request.
+	 */
+	public function test_profile_links_elsewhere( $path ) {
+		$this->set_settings(
+			array( 'social_profiles' => array( 'x' => 'https://x.com/example' ) )
+		);
+
+		$this->go_to( home_url( $path ) );
+
+		$this->assertArrayNotHasKey( 'me', $this->get_rendered_links() );
+	}
+
+	/**
+	 * Data provider for test_profile_links_elsewhere.
+	 *
+	 * @return array[] Test data.
+	 */
+	public function data_profile_links_elsewhere() {
+		return array(
+			'a post'             => array( '/2025/06/15/ts-post/' ),
+			'a category archive' => array( '/category/ts-category/' ),
+			'the second page'    => array( '/page/2/' ),
+		);
+	}
+
+	/**
+	 * Test the profiles are linked without the sharing tags.
+	 *
+	 * The links say who the site is rather than how a page is shared, so they
+	 * follow the profiles rather than the tags.
+	 */
+	public function test_profile_links_without_tags() {
+		$this->set_settings(
+			array( 'social_profiles' => array( 'x' => 'https://x.com/example' ) )
+		);
+
+		$this->go_to( home_url( '/' ) );
+
+		$this->assertSame( array( 'https://x.com/example' ), $this->get_rendered_links()['me'] );
+	}
+
+	/**
+	 * Test a profile URL that can not be rendered is left out.
+	 */
+	public function test_profile_links_are_escaped() {
+		$this->set_settings(
+			array(
+				'social_profiles' => array(
+					'facebook' => 'javascript:alert(1)',
+					'x'        => '  https://x.com/example  ',
+				),
+			)
+		);
+
+		$this->go_to( home_url( '/' ) );
+
+		$this->assertSame( array( 'https://x.com/example' ), $this->get_rendered_links()['me'] );
+	}
 }
