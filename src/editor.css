@@ -260,3 +260,51 @@
 	color: #757575;
 	font-size: 11px;
 }
+
+/*
+ * How much of the room Google gives a description it uses.
+ *
+ * A bar flush under the field, as Yoast SEO and the SERP preview tools draw
+ * it, filling as the description grows and full once it is too long to be
+ * shown. Those tools say so with the colour alone; the state is written out
+ * underneath as well, so the bar is not the only way to read it.
+ *
+ * The green is the editor's own success colour and the red is the one the
+ * settings above are flagged in.
+ */
+.very-basic-seo-length {
+	margin-top: 4px;
+}
+
+.very-basic-seo-length__track {
+	overflow: hidden;
+	height: 4px;
+	border-radius: 2px;
+	background: #e0e0e0;
+}
+
+.very-basic-seo-length__fill {
+	height: 100%;
+	background: #008a20;
+	transition: width 0.1s linear;
+}
+
+.very-basic-seo-length.is-cut .very-basic-seo-length__fill {
+	background: #d63638;
+}
+
+.very-basic-seo-length__status {
+	margin: 4px 0 0;
+	color: #757575;
+	font-size: 12px;
+}
+
+.very-basic-seo-length.is-cut .very-basic-seo-length__status {
+	color: #d63638;
+}
+
+@media ( prefers-reduced-motion: reduce ) {
+	.very-basic-seo-length__fill {
+		transition: none;
+	}
+}

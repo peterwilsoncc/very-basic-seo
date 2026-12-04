@@ -32,7 +32,7 @@ import { RadioControl } from '@wordpress/components';
 import { store as coreStore } from '@wordpress/core-data';
 import { useSelect } from '@wordpress/data';
 import { store as editorStore } from '@wordpress/editor';
-import { useMemo, useState } from '@wordpress/element';
+import { useMemo } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
 
 /**
@@ -82,17 +82,19 @@ export function getBreadcrumb( url ) {
 }
 
 /**
- * The post as a Google search result.
+ * The text a result shows, before it is cut to the room it is given.
  *
- * @param {Object} props             Component props.
- * @param {string} props.postType    Post type name.
- * @param {string} props.robots      The post's robots setting.
- * @param {string} props.description The post's description.
- * @return {Element} The preview.
+ * The description follows PHP's order: the post's own description, then its
+ * excerpt, then the post type's description, then the description generated
+ * from its content. The preview and the length indicator under the field both
+ * read it from here, so the two always describe the same result.
+ *
+ * @param {string} postType    Post type name.
+ * @param {string} description The post's description template.
+ * @return {{title: string, description: string}} The result's text.
  */
-export default function GooglePreview( { postType, robots, description } ) {
-	const [ device, setDevice ] = useState( 'mobile' );
-	const { title, excerpt, generatedExcerpt, permalink, site } = useSelect(
+export function useResultText( postType, description ) {
+	const { title, excerpt, generatedExcerpt, site } = useSelect(
 		( select ) => {
 			const editor = select( editorStore );
 
@@ -101,7 +103,6 @@ export default function GooglePreview( { postType, robots, description } ) {
 				excerpt: editor.getEditedPostAttribute( 'excerpt' ),
 				generatedExcerpt:
 					editor.getCurrentPost()?.[ REST_FIELD ]?.generated_excerpt,
-				permalink: editor.getPermalink(),
 				site: select( coreStore ).getEntityRecord( 'root', 'site' ),
 			};
 		},
@@ -109,40 +110,73 @@ export default function GooglePreview( { postType, robots, description } ) {
 	);
 
 	const siteName = site?.title || '';
+
+	return useMemo( () => {
+		/*
+		 * The values of the post being edited. The rest are PHP's, as they
+		 * were when the editor was loaded.
+		 */
+		const edited = {
+			'%%title%%': title || '',
+			'%%excerpt%%': excerpt?.trim() || generatedExcerpt || '',
+		};
+
+		return {
+			title: [ title || __( '(no title)', 'very-basic-seo' ) ]
+				.concat( siteName ? [ siteName ] : [] )
+				.join( ' - ' ),
+			description:
+				replace( description, edited ) ||
+				excerpt?.trim() ||
+				replace( getPostTypeDescription( postType ), edited ) ||
+				generatedExcerpt?.trim() ||
+				__(
+					'A description is generated from the content of this post.',
+					'very-basic-seo'
+				),
+		};
+	}, [ postType, description, title, excerpt, generatedExcerpt, siteName ] );
+}
+
+/**
+ * The post as a Google search result.
+ *
+ * @param {Object}                  props                Component props.
+ * @param {string}                  props.postType       Post type name.
+ * @param {string}                  props.robots         The post's robots setting.
+ * @param {Object}                  props.result         The result's text, from useResultText().
+ * @param {string}                  props.device         The device the result is shown on.
+ * @param {(value: string) => void} props.onChangeDevice Called with the device chosen.
+ * @return {Element} The preview.
+ */
+export default function GooglePreview( {
+	postType,
+	robots,
+	result,
+	device,
+	onChangeDevice,
+} ) {
+	const { permalink, site } = useSelect( ( select ) => {
+		return {
+			permalink: select( editorStore ).getPermalink(),
+			site: select( coreStore ).getEntityRecord( 'root', 'site' ),
+		};
+	}, [] );
+
+	const siteName = site?.title || '';
 	const url = permalink || site?.url || '';
 	const isNoindex =
 		robots === 'noindex' ||
 		( ! robots && getPostTypeRobots( postType ) === 'noindex' );
 
-	const fullTitle = [ title || __( '(no title)', 'very-basic-seo' ) ]
-		.concat( siteName ? [ siteName ] : [] )
-		.join( ' - ' );
-	/*
-	 * The values of the post being edited. The rest are PHP's, as they were
-	 * when the editor was loaded.
-	 */
-	const edited = {
-		'%%title%%': title || '',
-		'%%excerpt%%': excerpt?.trim() || generatedExcerpt || '',
-	};
-	const shown =
-		replace( description, edited ) ||
-		excerpt?.trim() ||
-		replace( getPostTypeDescription( postType ), edited ) ||
-		generatedExcerpt?.trim() ||
-		__(
-			'A description is generated from the content of this post.',
-			'very-basic-seo'
-		);
-
 	// Cut as Google does, by the width of the text rather than its length.
 	const shownTitle = useMemo(
-		() => cutToWidth( fullTitle, 'title', device ),
-		[ fullTitle, device ]
+		() => cutToWidth( result.title, 'title', device ),
+		[ result.title, device ]
 	);
 	const shownDescription = useMemo(
-		() => cutToWidth( shown, 'description', device ),
-		[ shown, device ]
+		() => cutToWidth( result.description, 'description', device ),
+		[ result.description, device ]
 	);
 
 	return (
@@ -152,7 +186,7 @@ export default function GooglePreview( { postType, robots, description } ) {
 				label={ __( 'Google preview', 'very-basic-seo' ) }
 				selected={ device }
 				options={ getDevices() }
-				onChange={ setDevice }
+				onChange={ onChangeDevice }
 			/>
 			<div className={ `very-basic-seo-preview__result is-${ device }` }>
 				<div className="very-basic-seo-preview__site">

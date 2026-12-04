@@ -143,3 +143,26 @@ export function cutToWidth( text, part, device ) {
 		isCut: true,
 	};
 }
+
+/**
+ * How much of its room a measured string uses.
+ *
+ * @param {{width: number, budget: number, isCut: boolean}} measured The string
+ *                                                                   as it was measured, from `cutToWidth()`.
+ * @return {{used: number, isCut: boolean, isMeasured: boolean}} The share of
+ *         the room used, as a percentage capped at 100, whether the string is
+ *         cut, and whether it could be measured at all.
+ */
+export function getLength( measured ) {
+	const { width = 0, budget = 0, isCut = false } = measured || {};
+
+	if ( ! budget || width < 0 ) {
+		return { used: 0, isCut: false, isMeasured: false };
+	}
+
+	return {
+		used: Math.min( Math.round( ( width / budget ) * 100 ), 100 ),
+		isCut,
+		isMeasured: true,
+	};
+}

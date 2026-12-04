@@ -35,11 +35,13 @@ export function getPostTypeDescription( postType ) {
 /**
  * The post's meta description.
  *
- * @param {Object}                  props          Component props.
- * @param {Object}                  props.field    The setting, as returned by getTabs().
- * @param {string}                  props.postType Post type name.
- * @param {string}                  props.value    The post's description.
- * @param {(value: string) => void} props.onChange Called with the description written.
+ * @param {Object}                  props           Component props.
+ * @param {Object}                  props.field     The setting, as returned by getTabs().
+ * @param {string}                  props.postType  Post type name.
+ * @param {string}                  props.value     The post's description.
+ * @param {(value: string) => void} props.onChange  Called with the description written.
+ * @param {Element}                 props.indicator How much of the room Google
+ *                                                  gives the description it uses, shown under the field.
  * @return {Element} The control.
  */
 export default function DescriptionControl( {
@@ -47,6 +49,7 @@ export default function DescriptionControl( {
 	postType,
 	value,
 	onChange,
+	indicator,
 } ) {
 	return (
 		<TokenField
@@ -55,6 +58,7 @@ export default function DescriptionControl( {
 			placeholder={ getPostTypeDescription( postType ) }
 			value={ value }
 			onChange={ onChange }
+			indicator={ indicator }
 		/>
 	);
 }

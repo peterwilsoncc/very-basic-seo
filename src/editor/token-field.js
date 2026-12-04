@@ -191,6 +191,7 @@ function setCursorAfter( node ) {
  * @param {string}                  props.placeholder Template the field falls back to, shown while it is empty.
  * @param {string}                  props.value       The template.
  * @param {(value: string) => void} props.onChange    Called with the template written.
+ * @param {Element}                 props.indicator   Shown flush under the field, eg how much of the room its text uses.
  * @return {Element} The field.
  */
 export default function TokenField( {
@@ -199,6 +200,7 @@ export default function TokenField( {
 	placeholder,
 	value,
 	onChange,
+	indicator,
 } ) {
 	const editorRef = useRef( null );
 	const placeholderRef = useRef( null );
@@ -388,6 +390,7 @@ export default function TokenField( {
 					/>
 				) }
 			</div>
+			{ indicator }
 			<Dropdown
 				className="very-basic-seo-token-field__insert"
 				popoverProps={ { placement: 'bottom-start' } }

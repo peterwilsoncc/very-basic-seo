@@ -46,15 +46,6 @@ export function getTabs() {
 					key: 'robots',
 					type: 'robots',
 				},
-				{
-					key: 'canonical',
-					type: 'text',
-					label: __( 'Canonical URL', 'very-basic-seo' ),
-					help: __(
-						'The preferred URL for this content, if it is not this one.',
-						'very-basic-seo'
-					),
-				},
 			],
 		},
 		{

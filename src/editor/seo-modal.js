@@ -18,6 +18,7 @@ import {
 	TextControl,
 	TextareaControl,
 } from '@wordpress/components';
+import { useState } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
 
 /**
@@ -25,7 +26,9 @@ import { __ } from '@wordpress/i18n';
  */
 import DescriptionControl from './description';
 import { getTabs } from './fields';
-import GooglePreview from './preview';
+import LengthIndicator from './length';
+import { cutToWidth } from './measure';
+import GooglePreview, { useResultText } from './preview';
 import RobotsControl from './robots';
 
 /**
@@ -109,6 +112,16 @@ export default function SeoModal( {
 	onChangeDescription,
 	onClose,
 } ) {
+	/*
+	 * The device the result is shown on, chosen in the preview. The room
+	 * Google gives a description is a width, so it is the device that says
+	 * how much room there is: the indicator under the field follows the
+	 * preview rather than measuring against a device of its own.
+	 */
+	const [ device, setDevice ] = useState( 'mobile' );
+	const result = useResultText( postType, description );
+	const measured = cutToWidth( result.description, 'description', device );
+
 	return (
 		<Modal
 			title={ __( 'Very Basic SEO', 'very-basic-seo' ) }
@@ -123,7 +136,9 @@ export default function SeoModal( {
 							<GooglePreview
 								postType={ postType }
 								robots={ robots }
-								description={ description }
+								result={ result }
+								device={ device }
+								onChangeDevice={ setDevice }
 							/>
 						) }
 						{ tab.fields.map( ( field ) => {
@@ -146,6 +161,15 @@ export default function SeoModal( {
 										postType={ postType }
 										value={ description }
 										onChange={ onChangeDescription }
+										indicator={
+											<LengthIndicator
+												measured={ measured }
+												label={ __(
+													'Meta description length',
+													'very-basic-seo'
+												) }
+											/>
+										}
 									/>
 								);
 							}
