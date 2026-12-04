@@ -1,6 +1,6 @@
 <?xml version="1.0"?>
 <phpunit
-	bootstrap="tests/bootstrap.php"
+	bootstrap="tests/phpunit/bootstrap.php"
 	backupGlobals="false"
 	colors="true"
 	convertErrorsToExceptions="true"
@@ -9,8 +9,7 @@
 	>
 	<testsuites>
 		<testsuite name="very-basic-seo">
-			<directory suffix=".php">./tests/tests/</directory>
-			<!-- exclude>./tests/class-test-sample.php</exclude -->
+			<directory suffix=".php">./tests/phpunit/tests/</directory>
 		</testsuite>
 	</testsuites>
 </phpunit>

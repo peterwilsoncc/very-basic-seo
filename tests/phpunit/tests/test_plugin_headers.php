@@ -18,8 +18,8 @@ class Test_Plugin_Headers extends WP_UnitTestCase {
 	const REQUIRED  = 1;
 	const FORBIDDEN = 2;
 
-	const WP_ORG_ASSETS_DIR = __DIR__ . '/../../.wordpress-org';
-	const PLUGIN_ROOT_DIR   = __DIR__ . '/../..';
+	const WP_ORG_ASSETS_DIR = __DIR__ . '/../../../.wordpress-org';
+	const PLUGIN_ROOT_DIR   = __DIR__ . '/../../..';
 
 	/**
 	 * Readme headers specification

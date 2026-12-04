@@ -12,7 +12,7 @@ if ( ! $_pwcc_tests_directory ) {
 }
 
 // Forward custom PHPUnit Polyfills configuration to PHPUnit bootstrap file.
-$_pwcc_tests_phpunit_polyfills_directory = __DIR__ . '/../vendor/yoast/phpunit-polyfills/phpunitpolyfills-autoload.php';
+$_pwcc_tests_phpunit_polyfills_directory = dirname( __DIR__, 2 ) . '/vendor/yoast/phpunit-polyfills/phpunitpolyfills-autoload.php';
 if ( false !== $_pwcc_tests_phpunit_polyfills_directory ) {
 	// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedConstantFound -- test suite constant.
 	define( 'WP_TESTS_PHPUNIT_POLYFILLS_PATH', $_pwcc_tests_phpunit_polyfills_directory );
@@ -31,7 +31,7 @@ require_once "{$_pwcc_tests_directory}/includes/functions.php";
  * Manually load the plugin being tested.
  */
 function _pwcc_tests_manually_load_plugin() {
-	require dirname( __DIR__ ) . '/very-basic-seo.php';
+	require dirname( __DIR__, 2 ) . '/very-basic-seo.php';
 }
 
 tests_add_filter( 'muplugins_loaded', '_pwcc_tests_manually_load_plugin' );

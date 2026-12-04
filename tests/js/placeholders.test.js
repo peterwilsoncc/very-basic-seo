@@ -10,7 +10,7 @@
  * External dependencies
  */
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
-import cases from '../../tests/fixtures/placeholder-replacements.json';
+import cases from '../fixtures/placeholder-replacements.json';
 
 /**
  * Internal dependencies
@@ -21,7 +21,7 @@ import {
 	replace,
 	replaceValues,
 	tidy,
-} from './placeholders';
+} from '../../src/editor/placeholders';
 
 describe( 'replaceValues', () => {
 	it.each( cases.map( ( testCase ) => [ testCase.name, testCase ] ) )(

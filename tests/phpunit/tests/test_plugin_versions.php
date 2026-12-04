@@ -16,7 +16,7 @@ use const PWCC\VeryBasicSEO\PLUGIN_VERSION;
  */
 class Test_Plugin_Versions extends WP_UnitTestCase {
 
-	const PLUGIN_ROOT_DIR = __DIR__ . '/../..';
+	const PLUGIN_ROOT_DIR = __DIR__ . '/../../..';
 
 	/**
 	 * Test Stable Tag in readme.txt matches plugin version.

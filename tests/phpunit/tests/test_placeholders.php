@@ -346,7 +346,7 @@ class Test_Placeholders extends Test_Case {
 	 * The block editor replaces placeholders of its own, so a description can
 	 * be previewed as it will be rendered. The two implementations are tested
 	 * against the same cases, in tests/fixtures/placeholder-replacements.json.
-	 * The editor's test is src/editor/test/placeholders.js.
+	 * The editor's test is tests/js/placeholders.test.js.
 	 *
 	 * @dataProvider data_shared_replacements
 	 *
@@ -389,7 +389,7 @@ class Test_Placeholders extends Test_Case {
 	 * @return array[] The cases.
 	 */
 	public static function get_shared_replacement_cases() {
-		$path = dirname( __DIR__ ) . '/fixtures/placeholder-replacements.json';
+		$path = dirname( __DIR__, 2 ) . '/fixtures/placeholder-replacements.json';
 
 		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Reading a test fixture.
 		$cases = json_decode( (string) file_get_contents( $path ), true );
