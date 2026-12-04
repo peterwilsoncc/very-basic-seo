@@ -38,10 +38,11 @@ import { __ } from '@wordpress/i18n';
 /**
  * Internal dependencies
  */
-import { getPostTypeDescription, REST_FIELD } from './description';
+import { getPostTypeDescription } from './description';
 import { cutToWidth } from './measure';
 import { replace } from './placeholders';
 import { getPostTypeRobots } from './robots';
+import { REST_FIELD } from './rest';
 
 /**
  * Get the devices the preview can be shown for.

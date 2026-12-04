@@ -21,13 +21,6 @@
 import TokenField from './token-field';
 
 /**
- * The post's REST API field holding the plugin's settings for it.
- *
- * @type {string}
- */
-export const REST_FIELD = 'very_basic_seo';
-
-/**
  * Get a post type's description template.
  *
  * @param {string} postType Post type name.

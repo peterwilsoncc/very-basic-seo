@@ -1,10 +1,15 @@
 /**
  * The post's robots setting.
  *
- * Stored in the `_very_basic_seo_robots` post meta, saved with the post via
- * the REST API. The default is an empty string, which is not stored. Posts
- * using the default follow their post type's setting, passed from PHP in the
- * `veryBasicSeoEditor` global.
+ * Read and written through the post's `very_basic_seo` REST API field, which
+ * holds the setting as `{ raw, rendered }`: the raw setting is index, noindex
+ * or an empty string for the post type's default, and the rendered value is
+ * the directives the robots meta tag would hold. The setting is stored in
+ * post meta, which the REST API does not expose, and the default is not
+ * stored.
+ *
+ * The post type's setting is passed from PHP in the `veryBasicSeoEditor`
+ * global, so the default's label can name what it comes to.
  */
 
 /**
@@ -12,13 +17,6 @@
  */
 import { RadioControl } from '@wordpress/components';
 import { __ } from '@wordpress/i18n';
-
-/**
- * Post meta key storing the robots setting.
- *
- * @type {string}
- */
-export const META_KEY = '_very_basic_seo_robots';
 
 /**
  * Get a post type's default robots setting.

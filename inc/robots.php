@@ -6,8 +6,9 @@
  * `wp_robots` API:
  *
  * - Posts: a per-post setting of default, index or noindex, stored in post
- *   meta. The default is not stored, posts using it follow their post type's
- *   setting.
+ *   meta and read and written through the plugin's REST API field, see
+ *   `inc/rest.php`. The default is not stored, posts using it follow their
+ *   post type's setting.
  * - Post types: site-wide settings of whether posts are indexed by default,
  *   indexed unless set otherwise.
  * - Date, author and post format archives: site-wide settings, off by default.
@@ -116,16 +117,12 @@ function is_post_noindexed( $post ) {
 /**
  * Register the robots post meta for the supported post types.
  *
- * The meta is available to the REST API, used by the block editor to update
- * it. Post meta is only included in the REST API for post types supporting
- * custom fields, so support is added.
+ * The meta is not available to the REST API: the block editor reads and
+ * writes it through the plugin's own field, which sends the setting
+ * alongside the directives it renders. See `inc/rest.php`.
  */
 function register_robots_meta() {
 	foreach ( get_supported_post_types() as $post_type ) {
-		if ( ! post_type_supports( $post_type, 'custom-fields' ) ) {
-			add_post_type_support( $post_type, 'custom-fields' );
-		}
-
 		register_post_meta(
 			$post_type,
 			META_KEY,
@@ -136,12 +133,7 @@ function register_robots_meta() {
 				'default'           => '',
 				'sanitize_callback' => __NAMESPACE__ . '\\sanitize_robots_meta',
 				'auth_callback'     => __NAMESPACE__ . '\\can_edit_robots_meta',
-				'show_in_rest'      => array(
-					'schema' => array(
-						'type' => 'string',
-						'enum' => array_merge( array( '' ), META_VALUES ),
-					),
-				),
+				'show_in_rest'      => false,
 			)
 		);
 	}
@@ -254,6 +246,16 @@ function filter_wp_robots( $robots ) {
 		return $robots;
 	}
 
+	return add_noindex( $robots );
+}
+
+/**
+ * Add the noindex directive to a set of robots directives.
+ *
+ * @param array $robots Robots directives.
+ * @return array Modified robots directives.
+ */
+function add_noindex( $robots ) {
 	$robots['noindex'] = true;
 
 	if ( empty( $robots['nofollow'] ) ) {
@@ -261,4 +263,68 @@ function filter_wp_robots( $robots ) {
 	}
 
 	return $robots;
+}
+
+/**
+ * Get the robots directives rendered for a post.
+ *
+ * The directives a post is given when it is viewed on its own, which is what
+ * the `wp_robots` filter builds for the request being rendered. The filter is
+ * applied here for the post instead, with this plugin's own callback replaced
+ * by one answering for that post rather than for the current request.
+ *
+ * Core's callbacks answer for the site, eg its "Discourage search engines"
+ * setting, so they need no such treatment. A callback of another plugin that
+ * reads the current request sees the request being made, which outside the
+ * front end is not the post.
+ *
+ * @param WP_Post|int $post The post.
+ * @return array The robots directives, keyed by directive.
+ */
+function get_post_robots_directives( $post ) {
+	$post = get_post( $post );
+
+	if ( ! $post instanceof WP_Post ) {
+		return array();
+	}
+
+	$noindexed = is_post_noindexed( $post );
+	$callback  = static function ( $robots ) use ( $noindexed ) {
+		return $noindexed ? add_noindex( $robots ) : $robots;
+	};
+
+	remove_filter( 'wp_robots', __NAMESPACE__ . '\\filter_wp_robots' );
+	add_filter( 'wp_robots', $callback );
+
+	/** This filter is documented in wp-includes/robots-template.php */
+	// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core hook.
+	$robots = apply_filters( 'wp_robots', array() );
+
+	remove_filter( 'wp_robots', $callback );
+	add_filter( 'wp_robots', __NAMESPACE__ . '\\filter_wp_robots' );
+
+	return $robots;
+}
+
+/**
+ * Get the robots directives rendered for a post, as the meta tag holds them.
+ *
+ * Formatted as `wp_robots()` formats them, eg `max-image-preview:large,
+ * noindex, follow`.
+ *
+ * @param WP_Post|int $post The post.
+ * @return string The directives, an empty string if there are none.
+ */
+function get_rendered_robots( $post ) {
+	$directives = array();
+
+	foreach ( get_post_robots_directives( $post ) as $directive => $value ) {
+		if ( is_string( $value ) ) {
+			$directives[] = "{$directive}:{$value}";
+		} elseif ( $value ) {
+			$directives[] = $directive;
+		}
+	}
+
+	return implode( ', ', $directives );
 }

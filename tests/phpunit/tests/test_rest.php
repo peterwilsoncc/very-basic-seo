@@ -9,6 +9,7 @@ namespace PWCC\VeryBasicSEO\Tests;
 
 use PWCC\VeryBasicSEO\MetaDescription;
 use PWCC\VeryBasicSEO\Rest;
+use PWCC\VeryBasicSEO\Robots;
 use WP_REST_Request;
 
 /**
@@ -23,6 +24,10 @@ use WP_REST_Request;
  * Core's pattern of `{ raw, rendered }` for the fields that are rendered
  * before they are shown. It is not in the post's meta: meta is sent in the
  * view context, where the raw template would be public.
+ *
+ * The robots setting is in the same field, in the same shape for a different
+ * reason: a post is set to index, to noindex or to neither, and only the
+ * rendered directives say what the empty setting comes to.
  */
 class Test_Rest extends Test_Case {
 
@@ -106,6 +111,16 @@ class Test_Rest extends Test_Case {
 	 */
 	public function has_stored_description( $post_id ) {
 		return metadata_exists( 'post', $post_id, MetaDescription\META_KEY );
+	}
+
+	/**
+	 * Whether a post has a robots setting stored.
+	 *
+	 * @param int $post_id Post ID.
+	 * @return bool Whether the meta exists.
+	 */
+	public function has_stored_robots( $post_id ) {
+		return metadata_exists( 'post', $post_id, Robots\META_KEY );
 	}
 
 	/**
@@ -449,6 +464,254 @@ class Test_Rest extends Test_Case {
 	}
 
 	/**
+	 * Test the rendered robots directives are sent in the view context.
+	 *
+	 * @dataProvider data_rendered_robots_in_view_context
+	 *
+	 * @param string $setting  The post's robots setting.
+	 * @param string $expected Expected rendered directives.
+	 */
+	public function test_rendered_robots_in_view_context( $setting, $expected ) {
+		$post_id = self::factory()->post->create();
+
+		if ( '' !== $setting ) {
+			update_post_meta( $post_id, Robots\META_KEY, $setting );
+		}
+
+		$data = $this->get_post_via_rest( $post_id );
+
+		$this->assertSame( $expected, $data[ Rest\FIELD_NAME ]['robots']['rendered'] );
+	}
+
+	/**
+	 * Data provider for test_rendered_robots_in_view_context.
+	 *
+	 * @return array[] Test data.
+	 */
+	public function data_rendered_robots_in_view_context() {
+		return array(
+			'default' => array( '', 'max-image-preview:large' ),
+			'index'   => array( 'index', 'max-image-preview:large' ),
+			'noindex' => array( 'noindex', 'max-image-preview:large, noindex, follow' ),
+		);
+	}
+
+	/**
+	 * Test the post's own robots setting is not sent in the view context.
+	 */
+	public function test_raw_robots_not_in_view_context() {
+		$post_id = self::factory()->post->create();
+		update_post_meta( $post_id, Robots\META_KEY, 'noindex' );
+
+		$data = $this->get_post_via_rest( $post_id );
+
+		$this->assertArrayNotHasKey( 'raw', $data[ Rest\FIELD_NAME ]['robots'] );
+	}
+
+	/**
+	 * Test the post's own robots setting is sent to a user editing the post.
+	 *
+	 * @dataProvider data_raw_robots_in_edit_context
+	 *
+	 * @param string $setting The post's robots setting.
+	 */
+	public function test_raw_robots_in_edit_context( $setting ) {
+		$user_id = self::factory()->user->create( array( 'role' => 'editor' ) );
+		$post_id = self::factory()->post->create( array( 'post_author' => $user_id ) );
+
+		if ( '' !== $setting ) {
+			update_post_meta( $post_id, Robots\META_KEY, $setting );
+		}
+
+		$data = $this->get_post_via_rest( $post_id, 'edit', $user_id );
+
+		$this->assertSame( $setting, $data[ Rest\FIELD_NAME ]['robots']['raw'] );
+	}
+
+	/**
+	 * Data provider for test_raw_robots_in_edit_context.
+	 *
+	 * @return array[] Test data.
+	 */
+	public function data_raw_robots_in_edit_context() {
+		return array(
+			'default' => array( '' ),
+			'index'   => array( 'index' ),
+			'noindex' => array( 'noindex' ),
+		);
+	}
+
+	/**
+	 * Test the robots setting is not sent as post meta.
+	 *
+	 * @dataProvider data_description_not_in_meta
+	 *
+	 * @param string $context Request context.
+	 */
+	public function test_robots_not_in_meta( $context ) {
+		$user_id = self::factory()->user->create( array( 'role' => 'editor' ) );
+		$post_id = self::factory()->post->create( array( 'post_author' => $user_id ) );
+		update_post_meta( $post_id, Robots\META_KEY, 'noindex' );
+
+		$data = $this->get_post_via_rest( $post_id, $context, $user_id );
+
+		$this->assertArrayNotHasKey( Robots\META_KEY, $data['meta'] );
+	}
+
+	/**
+	 * Test the rendered directives are the directives rendered for the post.
+	 *
+	 * @dataProvider data_rendered_robots_matches_the_meta_tag
+	 *
+	 * @param string $setting The post's robots setting.
+	 */
+	public function test_rendered_robots_matches_the_meta_tag( $setting ) {
+		$post_id = self::factory()->post->create();
+
+		if ( '' !== $setting ) {
+			update_post_meta( $post_id, Robots\META_KEY, $setting );
+		}
+
+		$data = $this->get_post_via_rest( $post_id );
+
+		$this->go_to( get_permalink( $post_id ) );
+		$rendered = $this->get_rendered_meta_tags();
+
+		$this->assertSame(
+			$rendered['robots'][0],
+			$data[ Rest\FIELD_NAME ]['robots']['rendered']
+		);
+	}
+
+	/**
+	 * Data provider for test_rendered_robots_matches_the_meta_tag.
+	 *
+	 * @return array[] Test data.
+	 */
+	public function data_rendered_robots_matches_the_meta_tag() {
+		return array(
+			'default' => array( '' ),
+			'index'   => array( 'index' ),
+			'noindex' => array( 'noindex' ),
+		);
+	}
+
+	/**
+	 * Test the rendered directives follow the post type's setting.
+	 */
+	public function test_rendered_robots_follows_the_post_type_setting() {
+		$this->set_option( 'very_basic_seo', array( 'noindex_post_types' => array( 'post' ) ) );
+		$post_id = self::factory()->post->create();
+
+		$data = $this->get_post_via_rest( $post_id );
+
+		$this->assertSame(
+			'max-image-preview:large, noindex, follow',
+			$data[ Rest\FIELD_NAME ]['robots']['rendered'],
+			'A post on its default should follow its post type.'
+		);
+	}
+
+	/**
+	 * Test a post's robots setting is saved via the REST API.
+	 *
+	 * @dataProvider data_robots_saved_via_rest
+	 *
+	 * @param string|null $initial  Initial robots setting, null for the default.
+	 * @param mixed       $value    The value of the robots setting in the request.
+	 * @param string      $expected Expected robots setting.
+	 */
+	public function test_robots_saved_via_rest( $initial, $value, $expected ) {
+		$user_id = self::factory()->user->create( array( 'role' => 'editor' ) );
+		$post_id = self::factory()->post->create( array( 'post_author' => $user_id ) );
+
+		if ( null !== $initial ) {
+			update_post_meta( $post_id, Robots\META_KEY, $initial );
+		}
+
+		$response = $this->update_post_via_rest( $post_id, array( 'robots' => $value ), $user_id );
+
+		$this->assertSame( 200, $response->get_status(), 'The request should succeed.' );
+		$this->assertSame( $expected, Robots\get_post_robots( $post_id ), 'The setting should be saved.' );
+		$this->assertSame( '' !== $expected, $this->has_stored_robots( $post_id ), 'Only index and noindex should be stored.' );
+		$this->assertSame( $expected, $response->get_data()[ Rest\FIELD_NAME ]['robots']['raw'], 'The response should send the setting back.' );
+	}
+
+	/**
+	 * Data provider for test_robots_saved_via_rest.
+	 *
+	 * @return array[] Test data.
+	 */
+	public function data_robots_saved_via_rest() {
+		return array(
+			'set noindex'        => array( null, array( 'raw' => 'noindex' ), 'noindex' ),
+			'set index'          => array( null, array( 'raw' => 'index' ), 'index' ),
+			'set default'        => array( null, array( 'raw' => '' ), '' ),
+			'noindex to index'   => array( 'noindex', array( 'raw' => 'index' ), 'index' ),
+			'noindex to default' => array( 'noindex', array( 'raw' => '' ), '' ),
+			'index to default'   => array( 'index', array( 'raw' => '' ), '' ),
+			'default as null'    => array( 'noindex', array( 'raw' => null ), '' ),
+			'as a string'        => array( null, 'noindex', 'noindex' ),
+		);
+	}
+
+	/**
+	 * Test the REST API rejects an invalid robots setting.
+	 */
+	public function test_invalid_robots_rejected() {
+		$user_id = self::factory()->user->create( array( 'role' => 'editor' ) );
+		$post_id = self::factory()->post->create( array( 'post_author' => $user_id ) );
+
+		$response = $this->update_post_via_rest(
+			$post_id,
+			array( 'robots' => array( 'raw' => 'nofollow' ) ),
+			$user_id
+		);
+
+		$this->assertSame( 400, $response->get_status(), 'The request should be rejected.' );
+		$this->assertFalse( $this->has_stored_robots( $post_id ), 'Nothing should be stored.' );
+	}
+
+	/**
+	 * Test a user who can not edit the post can not save its robots setting.
+	 */
+	public function test_robots_not_saved_without_edit_capability() {
+		$author_id = self::factory()->user->create( array( 'role' => 'author' ) );
+		$other_id  = self::factory()->user->create( array( 'role' => 'author' ) );
+		$post_id   = self::factory()->post->create( array( 'post_author' => $author_id ) );
+
+		$response = $this->update_post_via_rest(
+			$post_id,
+			array( 'robots' => array( 'raw' => 'noindex' ) ),
+			$other_id
+		);
+
+		$this->assertGreaterThanOrEqual( 400, $response->get_status(), 'The request should fail.' );
+		$this->assertFalse( $this->has_stored_robots( $post_id ), 'Nothing should be stored.' );
+	}
+
+	/**
+	 * Test the description and the robots setting are saved together.
+	 */
+	public function test_description_and_robots_saved_together() {
+		$user_id = self::factory()->user->create( array( 'role' => 'editor' ) );
+		$post_id = self::factory()->post->create( array( 'post_author' => $user_id ) );
+
+		$response = $this->update_post_via_rest(
+			$post_id,
+			array(
+				'description' => array( 'raw' => 'Saved from the editor.' ),
+				'robots'      => array( 'raw' => 'noindex' ),
+			),
+			$user_id
+		);
+
+		$this->assertSame( 200, $response->get_status(), 'The request should succeed.' );
+		$this->assertSame( 'Saved from the editor.', get_post_meta( $post_id, MetaDescription\META_KEY, true ) );
+		$this->assertSame( 'noindex', Robots\get_post_robots( $post_id ) );
+	}
+
+	/**
 	 * Test the field is in the schema of the supported post types.
 	 *
 	 * @dataProvider data_field_in_schema
@@ -467,6 +730,10 @@ class Test_Rest extends Test_Case {
 		$this->assertSameSets( array( 'edit' ), $field['properties']['description']['properties']['raw']['context'], 'The template should be in the edit context alone.' );
 		$this->assertSameSets( array( 'view', 'edit' ), $field['properties']['description']['properties']['rendered']['context'], 'The rendered description should be in the view and edit contexts.' );
 		$this->assertTrue( $field['properties']['description']['properties']['rendered']['readonly'], 'The rendered description should be read only.' );
+		$this->assertSameSets( array( 'edit' ), $field['properties']['robots']['properties']['raw']['context'], 'The robots setting should be in the edit context alone.' );
+		$this->assertSame( array( '', 'index', 'noindex' ), $field['properties']['robots']['properties']['raw']['enum'], 'The robots setting should be the default, index or noindex.' );
+		$this->assertSameSets( array( 'view', 'edit' ), $field['properties']['robots']['properties']['rendered']['context'], 'The rendered directives should be in the view and edit contexts.' );
+		$this->assertTrue( $field['properties']['robots']['properties']['rendered']['readonly'], 'The rendered directives should be read only.' );
 		$this->assertSameSets( array( 'edit' ), $field['properties']['generated_excerpt']['context'], 'The generated excerpt should be in the edit context alone.' );
 		$this->assertTrue( $field['properties']['generated_excerpt']['readonly'], 'The generated excerpt should be read only.' );
 	}

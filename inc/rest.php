@@ -14,12 +14,21 @@
  *         "description": {
  *             "raw": "%%excerpt%% %%sep%% %%sitename%%",
  *             "rendered": "An excerpt - A site"
+ *         },
+ *         "robots": {
+ *             "raw": "",
+ *             "rendered": "max-image-preview:large"
  *         }
  *     }
  *
- * The rendered description is public, as it is rendered in the head of the
- * post. The raw template is only sent to users who can edit the post, who are
- * the only users who can write it: it is sent for the block editor to edit.
+ * The robots setting follows the same pattern for a different reason: a post
+ * is set to index, to noindex or to neither, and only the rendered directives
+ * say what the empty setting comes to.
+ *
+ * The rendered values are public, as they are rendered in the head of the
+ * post. The raw values are only sent to users who can edit the post, who are
+ * the only users who can write them: they are sent for the block editor to
+ * edit.
  *
  * The REST API serves the edit context to users who can edit, so the context
  * alone is close to the check this needs. It is not the whole of it: the
@@ -118,6 +127,25 @@ function get_post_field_schema() {
 					),
 				),
 			),
+			'robots'            => array(
+				'description' => __( 'Whether search engines should index the post.', 'very-basic-seo' ),
+				'type'        => 'object',
+				'context'     => $public,
+				'properties'  => array(
+					'raw'      => array(
+						'description' => __( 'The post\'s own setting: index, noindex, or an empty string for the post type\'s setting.', 'very-basic-seo' ),
+						'type'        => 'string',
+						'enum'        => array_merge( array( '' ), Robots\META_VALUES ),
+						'context'     => array( 'edit' ),
+					),
+					'rendered' => array(
+						'description' => __( 'The robots directives rendered for the post, as the robots meta tag holds them.', 'very-basic-seo' ),
+						'type'        => 'string',
+						'context'     => $public,
+						'readonly'    => true,
+					),
+				),
+			),
 			'generated_excerpt' => array(
 				'description' => __( 'The description generated from the post\'s content, used when it has no excerpt.', 'very-basic-seo' ),
 				'type'        => 'string',
@@ -142,6 +170,9 @@ function get_post_field( $post, $field_name, $request = null ) {
 		'description' => array(
 			'rendered' => MetaDescription\get_rendered_description( $post_id ),
 		),
+		'robots'      => array(
+			'rendered' => Robots\get_rendered_robots( $post_id ),
+		),
 	);
 
 	if ( ! is_editing_post( $post_id, $request ) ) {
@@ -149,6 +180,7 @@ function get_post_field( $post, $field_name, $request = null ) {
 	}
 
 	$data['description']['raw'] = MetaDescription\get_post_description_template( $post_id );
+	$data['robots']['raw']      = Robots\get_post_robots( $post_id );
 	$data['generated_excerpt']  = MetaDescription\get_generated_excerpt( $post_id );
 
 	return $data;
@@ -170,49 +202,82 @@ function is_editing_post( $post_id, $request ) {
 }
 
 /**
+ * Get the raw value of one of the plugin's settings in a request.
+ *
+ * The setting is accepted as a string as well as an object holding its raw
+ * value, as Core accepts the content and the excerpt of a post. Null is the
+ * setting's default, as it is for post meta.
+ *
+ * @param mixed  $value The field's value in the request.
+ * @param string $key   Name of the setting.
+ * @return string|null The value written, null if the request does not write it.
+ */
+function get_written_value( $value, $key ) {
+	if ( ! is_array( $value ) || ! array_key_exists( $key, $value ) ) {
+		return null;
+	}
+
+	$written = $value[ $key ];
+
+	if ( is_array( $written ) ) {
+		if ( ! array_key_exists( 'raw', $written ) ) {
+			return null;
+		}
+
+		$written = $written['raw'];
+	}
+
+	if ( null === $written ) {
+		return '';
+	}
+
+	return is_string( $written ) ? $written : null;
+}
+
+/**
  * Save the plugin's settings for a post from a REST API request.
  *
- * The rendered values are read only: only the raw description is stored. It
- * is accepted as a string as well as an object, as Core accepts the content
- * and the excerpt of a post.
+ * The rendered values are read only: only the raw values are stored.
  *
  * @param mixed  $value The field's value in the request.
  * @param object $post  The post being updated.
- * @return true|WP_Error True on success, an error if the user can not edit the post.
+ * @return true|WP_Error True on success, an error if the request can not be saved.
  */
 function update_post_field( $value, $post ) {
-	if ( ! is_array( $value ) || ! array_key_exists( 'description', $value ) ) {
-		return true;
-	}
+	$description = get_written_value( $value, 'description' );
+	$robots      = get_written_value( $value, 'robots' );
 
-	$description = $value['description'];
-
-	if ( is_array( $description ) ) {
-		if ( ! array_key_exists( 'raw', $description ) ) {
-			return true;
-		}
-
-		$description = $description['raw'];
-	}
-
-	if ( ! is_string( $description ) ) {
+	if ( null === $description && null === $robots ) {
 		return true;
 	}
 
 	if ( ! $post instanceof WP_Post || ! current_user_can( 'edit_post', $post->ID ) ) {
 		return new WP_Error(
-			'very_basic_seo_cannot_edit_description',
-			__( 'Sorry, you are not allowed to edit the meta description of this post.', 'very-basic-seo' ),
+			'very_basic_seo_cannot_edit',
+			__( 'Sorry, you are not allowed to edit the SEO settings of this post.', 'very-basic-seo' ),
 			array( 'status' => rest_authorization_required_code() )
 		);
 	}
 
+	if ( null !== $robots && ! in_array( $robots, array_merge( array( '' ), Robots\META_VALUES ), true ) ) {
+		return new WP_Error(
+			'very_basic_seo_invalid_robots',
+			__( 'The robots setting must be index, noindex, or an empty string for the post type\'s setting.', 'very-basic-seo' ),
+			array( 'status' => 400 )
+		);
+	}
+
 	/*
-	 * A description the post already has is not stored, so a value that is
-	 * not stored is not a failure: see
-	 * `MetaDescription\prevent_storing_default()`.
+	 * A setting the post already has is not stored, so a value that is not
+	 * stored is not a failure: see each setting's `prevent_storing_default()`.
 	 */
-	update_post_meta( $post->ID, MetaDescription\META_KEY, $description );
+	if ( null !== $description ) {
+		update_post_meta( $post->ID, MetaDescription\META_KEY, $description );
+	}
+
+	if ( null !== $robots ) {
+		update_post_meta( $post->ID, Robots\META_KEY, $robots );
+	}
 
 	return true;
 }

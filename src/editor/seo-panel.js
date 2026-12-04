@@ -23,8 +23,7 @@ import { __ } from '@wordpress/i18n';
 /**
  * Internal dependencies
  */
-import { REST_FIELD } from './description';
-import { META_KEY as ROBOTS_META_KEY } from './robots';
+import { REST_FIELD } from './rest';
 import SeoModal from './seo-modal';
 
 /**
@@ -37,7 +36,7 @@ const { Fill } = createSlotFill( 'PluginDocumentSettingPanel' );
 /**
  * Very Basic SEO's section of the post settings sidebar.
  *
- * Not rendered for post types without the robots setting registered.
+ * Not rendered for post types the plugin has no settings for.
  *
  * @return {Element|null} The section.
  */
@@ -47,21 +46,27 @@ export default function SeoPanel() {
 		( select ) => select( editorStore ).getCurrentPostType(),
 		[]
 	);
-	const [ meta, setMeta ] = useEntityProp( 'postType', postType, 'meta' );
 
 	/*
-	 * The plugin's own field of the post, which holds the settings that are
-	 * not kept in meta: a description is a template, and the REST API only
-	 * sends a template to the users who can write it.
+	 * The plugin's own field of the post, which holds its settings. The REST
+	 * API only sends the raw values to the users who can write them, and only
+	 * registers the field for the post types the plugin supports: a post type
+	 * without it is one the plugin has no settings for.
 	 */
 	const [ seo, setSeo ] = useEntityProp( 'postType', postType, REST_FIELD );
 
-	if (
-		! meta ||
-		! Object.prototype.hasOwnProperty.call( meta, ROBOTS_META_KEY )
-	) {
+	if ( ! seo ) {
 		return null;
 	}
+
+	/**
+	 * Write one of the post's settings.
+	 *
+	 * @param {string} key   Name of the setting.
+	 * @param {string} value The value written.
+	 */
+	const write = ( key, value ) =>
+		setSeo( { ...seo, [ key ]: { ...seo[ key ], raw: value } } );
 
 	return (
 		<Fill>
@@ -78,16 +83,11 @@ export default function SeoPanel() {
 			{ isOpen && (
 				<SeoModal
 					postType={ postType }
-					robots={ meta[ ROBOTS_META_KEY ] || '' }
-					description={ seo?.description?.raw || '' }
-					onChangeRobots={ ( value ) =>
-						setMeta( { ...meta, [ ROBOTS_META_KEY ]: value } )
-					}
+					robots={ seo.robots?.raw || '' }
+					description={ seo.description?.raw || '' }
+					onChangeRobots={ ( value ) => write( 'robots', value ) }
 					onChangeDescription={ ( value ) =>
-						setSeo( {
-							...seo,
-							description: { ...seo?.description, raw: value },
-						} )
+						write( 'description', value )
 					}
 					onClose={ () => setOpen( false ) }
 				/>
