@@ -1,0 +1,769 @@
+<?php
+/**
+ * Test the Open Graph and card tags.
+ *
+ * @package VeryBasicSEO
+ */
+
+namespace PWCC\VeryBasicSEO\Tests;
+
+use PWCC\VeryBasicSEO\Social;
+
+/**
+ * Test the Open Graph and card tags.
+ *
+ * The plugin renders the tags the social networks read when a page is shared,
+ * from the data it already renders the page with: the document title, the
+ * meta description, the canonical URL and the post's featured image. A post
+ * can override the title, the description and the image, for both the Open
+ * Graph tags and the card, and can choose the card it is shared as.
+ *
+ * Both sets of tags are off by default. A network reading a card falls back
+ * to the Open Graph tags, so a card only carries the title, description and
+ * image when the post overrides them, or when the Open Graph tags are off and
+ * there is nothing to fall back to.
+ */
+class Test_Social extends Test_Case {
+
+	/**
+	 * Fixture IDs, keyed by name.
+	 *
+	 * @var int[]
+	 */
+	public static $ids = array();
+
+	/**
+	 * Meta keys storing a post's sharing settings, keyed by setting.
+	 *
+	 * Written out rather than read from `Social\POST_SETTINGS`: the tests
+	 * store the meta the plugin reads, so the keys are part of what they
+	 * check. test_meta_keys asserts the plugin stores them under these keys.
+	 *
+	 * @var string[]
+	 */
+	const META_KEYS = array(
+		'og_title'            => '_very_basic_seo_og_title',
+		'og_description'      => '_very_basic_seo_og_description',
+		'og_image'            => '_very_basic_seo_og_image',
+		'twitter_card'        => '_very_basic_seo_twitter_card',
+		'twitter_title'       => '_very_basic_seo_twitter_title',
+		'twitter_description' => '_very_basic_seo_twitter_description',
+		'twitter_image'       => '_very_basic_seo_twitter_image',
+	);
+
+	/**
+	 * Create shared fixtures.
+	 *
+	 * @param \WP_UnitTest_Factory $factory Factory.
+	 */
+	public static function wpSetUpBeforeClass( $factory ) {
+		$date = '2025-06-15 12:00:00';
+
+		self::$ids['category'] = $factory->category->create(
+			array(
+				'name' => 'A Category',
+				'slug' => 'ts-category',
+			)
+		);
+
+		self::$ids['post'] = $factory->post->create(
+			array(
+				'post_title'    => 'A post title',
+				'post_name'     => 'ts-post',
+				'post_excerpt'  => 'The excerpt of the post.',
+				'post_date'     => $date,
+				'post_modified' => $date,
+				'post_category' => array( self::$ids['category'] ),
+			)
+		);
+
+		self::$ids['protected_post'] = $factory->post->create(
+			array(
+				'post_title'    => 'A protected post',
+				'post_name'     => 'ts-protected-post',
+				'post_password' => 'secret',
+				'post_date'     => $date,
+			)
+		);
+
+		self::$ids['page'] = $factory->post->create(
+			array(
+				'post_type'    => 'page',
+				'post_title'   => 'A page',
+				'post_name'    => 'ts-page',
+				'post_excerpt' => 'The excerpt of the page.',
+			)
+		);
+
+		self::$ids['static_front'] = $factory->post->create(
+			array(
+				'post_type'  => 'page',
+				'post_title' => 'A front page',
+				'post_name'  => 'ts-static-front',
+			)
+		);
+
+		self::$ids['blog'] = $factory->post->create(
+			array(
+				'post_type'  => 'page',
+				'post_title' => 'A posts page',
+				'post_name'  => 'ts-blog',
+			)
+		);
+
+		self::$ids['image']    = self::create_image( $factory, 'post-image.jpg', 'The post image.' );
+		self::$ids['cropped']  = self::create_image( $factory, 'cropped.jpg', 'The cropped image.', true );
+		self::$ids['featured'] = self::create_image( $factory, 'featured.jpg', 'The featured image.' );
+		self::$ids['default']  = self::create_image( $factory, 'default.jpg', 'The default image.' );
+		self::$ids['icon']     = self::create_image( $factory, 'icon.jpg', 'The site icon.' );
+	}
+
+	/**
+	 * Create an image the tests can share.
+	 *
+	 * The attachment is given the metadata `wp_get_attachment_image_src()`
+	 * reads, so the image has a size without a file being written.
+	 *
+	 * @param \WP_UnitTest_Factory $factory Factory.
+	 * @param string               $file    File name of the image.
+	 * @param string               $alt     Alternative text of the image.
+	 * @param bool                 $shared  Optional. Whether the image has been
+	 *                                      made at the share size. Default false.
+	 * @return int The attachment ID.
+	 */
+	public static function create_image( $factory, $file, $alt, $shared = false ) {
+		$id = $factory->attachment->create_object(
+			$file,
+			0,
+			array(
+				'post_mime_type' => 'image/jpeg',
+				'post_title'     => $file,
+			)
+		);
+
+		$metadata = array(
+			'file'   => $file,
+			'width'  => 2400,
+			'height' => 1260,
+		);
+
+		if ( $shared ) {
+			$metadata['sizes'] = array(
+				Social\IMAGE_SIZE => array(
+					'file'      => 'cropped-1200x630.jpg',
+					'width'     => Social\IMAGE_WIDTH,
+					'height'    => Social\IMAGE_HEIGHT,
+					'mime-type' => 'image/jpeg',
+				),
+			);
+		}
+
+		wp_update_attachment_metadata( $id, $metadata );
+
+		update_post_meta( $id, '_wp_attachment_image_alt', $alt );
+
+		return $id;
+	}
+
+	/**
+	 * Register post types used by the test class.
+	 *
+	 * The sharing meta is registered on init, and the test suite unregisters
+	 * every meta key as each test sets up.
+	 */
+	public function register_post_types() {
+		Social\register_social_meta();
+	}
+
+	/**
+	 * Set up each test.
+	 */
+	public function set_up() {
+		parent::set_up();
+
+		$this->set_option( 'blogdescription', 'The site tagline.' );
+	}
+
+	/**
+	 * Set the plugin's settings for the current test.
+	 *
+	 * The tags are off by default, so a test rendering them turns them on.
+	 *
+	 * @param array $settings Settings, keyed by setting name.
+	 */
+	public function set_settings( $settings ) {
+		$this->set_option( 'very_basic_seo', $settings );
+	}
+
+	/**
+	 * Request a path and return the sharing tags rendered in its head.
+	 *
+	 * @param string $path Path to request, may contain fixture ID placeholders.
+	 * @return string[] The content of each tag, keyed by property or name.
+	 *                  A tag rendered more than once is not expected, so each
+	 *                  value is the first one rendered.
+	 */
+	public function get_social_tags( $path ) {
+		$this->go_to( home_url( $this->replace_id_placeholders( $path ) ) );
+
+		$tags = array();
+
+		foreach ( $this->get_rendered_meta_tags() as $name => $contents ) {
+			if ( 0 === strpos( $name, 'og:' ) || 0 === strpos( $name, 'twitter:' ) || 0 === strpos( $name, 'article:' ) ) {
+				$tags[ $name ] = $contents[0];
+			}
+		}
+
+		return $tags;
+	}
+
+	/**
+	 * Get the URL an image is shared as.
+	 *
+	 * The share size, which WordPress serves at the size the image was
+	 * uploaded when the image has not been made at the share size.
+	 *
+	 * @param string $name Fixture name of the image.
+	 * @return string The URL.
+	 */
+	public function get_image_url( $name ) {
+		return wp_get_attachment_image_src( self::$ids[ $name ], Social\IMAGE_SIZE )[0];
+	}
+
+	/**
+	 * Test that nothing is rendered until the tags are turned on.
+	 */
+	public function test_tags_are_off_by_default() {
+		$this->assertSame( array(), $this->get_social_tags( '/2025/06/15/ts-post/' ) );
+	}
+
+	/**
+	 * Test the Open Graph tags of a post.
+	 */
+	public function test_open_graph_tags_of_a_post() {
+		$this->set_settings( array( 'opengraph' => true ) );
+
+		$tags = $this->get_social_tags( '/2025/06/15/ts-post/' );
+
+		$this->assertSame(
+			array(
+				'og:locale'              => 'en_US',
+				'og:type'                => 'article',
+				'og:title'               => 'A post title - ' . get_bloginfo( 'name' ),
+				'og:description'         => 'The excerpt of the post.',
+				'og:url'                 => get_permalink( self::$ids['post'] ),
+				'og:site_name'           => get_bloginfo( 'name' ),
+				'article:published_time' => get_post_time( DATE_W3C, true, self::$ids['post'] ),
+				'article:modified_time'  => get_post_modified_time( DATE_W3C, true, self::$ids['post'] ),
+			),
+			$tags
+		);
+	}
+
+	/**
+	 * Test the type and URL of the requests that are shared.
+	 *
+	 * @dataProvider data_open_graph_type_and_url
+	 *
+	 * @param string $path     Path to request, may contain fixture ID placeholders.
+	 * @param string $type     Expected `og:type`.
+	 * @param string $url      Expected `og:url`, a path of the site.
+	 * @param array  $context  Request context, see set_context().
+	 */
+	public function test_open_graph_type_and_url( $path, $type, $url, $context = array() ) {
+		$this->set_settings( array( 'opengraph' => true ) );
+		$this->set_context( $context );
+
+		$tags = $this->get_social_tags( $path );
+
+		$this->assertSame( $type, $tags['og:type'], 'The type of the request.' );
+		$this->assertSame( home_url( $url ), $tags['og:url'], 'The URL of the request.' );
+	}
+
+	/**
+	 * Data provider for test_open_graph_type_and_url.
+	 *
+	 * @return array[] Test data.
+	 */
+	public function data_open_graph_type_and_url() {
+		return array(
+			'post'         => array( '/2025/06/15/ts-post/', 'article', '/2025/06/15/ts-post/' ),
+			'page'         => array( '/ts-page/', 'article', '/ts-page/' ),
+			'category'     => array( '/category/ts-category/', 'website', '/category/ts-category/' ),
+			'date archive' => array( '/2025/06/', 'website', '/2025/06/' ),
+			'home'         => array( '/', 'website', '/' ),
+
+			// The front page is a website, whichever page displays it.
+			'static front' => array( '/ts-static-front/', 'website', '/', array( 'static' => true ) ),
+			'posts page'   => array( '/ts-blog/', 'article', '/ts-blog/', array( 'static' => true ) ),
+		);
+	}
+
+	/**
+	 * Test the requests the tags are not rendered for.
+	 *
+	 * @dataProvider data_requests_without_tags
+	 *
+	 * @param string $path Path to request, may contain fixture ID placeholders.
+	 */
+	public function test_requests_without_tags( $path ) {
+		$this->set_settings(
+			array(
+				'opengraph'     => true,
+				'twitter_cards' => true,
+			)
+		);
+
+		$this->assertSame( array(), $this->get_social_tags( $path ) );
+	}
+
+	/**
+	 * Data provider for test_requests_without_tags.
+	 *
+	 * @return array[] Test data.
+	 */
+	public function data_requests_without_tags() {
+		return array(
+			'search results' => array( '/?s=post' ),
+			'a 404'          => array( '/ts-does-not-exist/' ),
+			'a feed'         => array( '/feed/' ),
+			'protected post' => array( '/2025/06/15/ts-protected-post/' ),
+		);
+	}
+
+	/**
+	 * Test the title and description of an archive.
+	 *
+	 * The archive's title and description are the ones the plugin renders the
+	 * request with, so a template of the settings is shared as it is rendered.
+	 */
+	public function test_tags_of_an_archive() {
+		$this->set_settings(
+			array(
+				'opengraph'             => true,
+				'taxonomy_descriptions' => array( 'category' => 'Posts in %%term_title%%.' ),
+			)
+		);
+
+		// The term's own description is used before the taxonomy's template.
+		wp_update_term( self::$ids['category'], 'category', array( 'description' => '' ) );
+
+		$tags = $this->get_social_tags( '/category/ts-category/' );
+
+		$this->assertSame( 'A Category - ' . get_bloginfo( 'name' ), $tags['og:title'], 'The title of the archive.' );
+		$this->assertSame( 'Posts in A Category.', $tags['og:description'], 'The description of the archive.' );
+	}
+
+	/**
+	 * Test a post's own title and description.
+	 *
+	 * @dataProvider data_post_title_and_description
+	 *
+	 * @param array  $meta        The post's sharing meta, keyed by setting.
+	 * @param string $title       Expected `og:title`, `{sitename}` for the site's title.
+	 * @param string $description Expected `og:description`.
+	 */
+	public function test_post_title_and_description( $meta, $title, $description ) {
+		$this->set_settings( array( 'opengraph' => true ) );
+
+		foreach ( $meta as $setting => $value ) {
+			update_post_meta( self::$ids['post'], self::META_KEYS[ $setting ], $value );
+		}
+
+		$tags = $this->get_social_tags( '/2025/06/15/ts-post/' );
+
+		$this->assertSame( str_replace( '{sitename}', get_bloginfo( 'name' ), $title ), $tags['og:title'], 'The shared title.' );
+		$this->assertSame( $description, $tags['og:description'], 'The shared description.' );
+	}
+
+	/**
+	 * Data provider for test_post_title_and_description.
+	 *
+	 * @return array[] Test data.
+	 */
+	public function data_post_title_and_description() {
+		return array(
+			'no settings of its own' => array(
+				array(),
+				'A post title - {sitename}',
+				'The excerpt of the post.',
+			),
+			'a title of its own'     => array(
+				array( 'og_title' => 'Shared: %%title%%' ),
+				'Shared: A post title',
+				'The excerpt of the post.',
+			),
+			'both of its own'        => array(
+				array(
+					'og_title'       => '%%title%% %%sep%% %%sitename%%',
+					'og_description' => 'Shared: %%excerpt%%',
+				),
+				'A post title - {sitename}',
+				'Shared: The excerpt of the post.',
+			),
+
+			// A template replaced by nothing is a post without one.
+			'a template left empty'  => array(
+				array( 'og_title' => '%%page%%' ),
+				'A post title - {sitename}',
+				'The excerpt of the post.',
+			),
+
+			// HTML is removed after the placeholders are replaced.
+			'markup in a template'   => array(
+				array( 'og_title' => '<em>%%title%%</em>' ),
+				'A post title',
+				'The excerpt of the post.',
+			),
+		);
+	}
+
+	/**
+	 * Test the image a post is shared with.
+	 *
+	 * @dataProvider data_shared_image
+	 *
+	 * @param array       $meta     The post's sharing meta, keyed by setting.
+	 * @param array       $settings The plugin's settings, keyed by setting name.
+	 * @param bool        $featured Whether the post has a featured image.
+	 * @param string|null $expected Fixture name of the expected image, null for no image.
+	 * @param array       $options  Optional. Option values to set, keyed by option name.
+	 */
+	public function test_shared_image( $meta, $settings, $featured, $expected, $options = array() ) {
+		foreach ( $options as $option => $value ) {
+			$this->set_option( $option, $this->replace_id_placeholders( (string) $value ) );
+		}
+
+		foreach ( $settings as $setting => $value ) {
+			$settings[ $setting ] = $this->replace_id_placeholders( (string) $value );
+		}
+
+		$this->set_settings( array_merge( array( 'opengraph' => true ), $settings ) );
+
+		foreach ( $meta as $setting => $value ) {
+			update_post_meta( self::$ids['post'], self::META_KEYS[ $setting ], $this->replace_id_placeholders( (string) $value ) );
+		}
+
+		if ( $featured ) {
+			set_post_thumbnail( self::$ids['post'], self::$ids['featured'] );
+		}
+
+		$tags = $this->get_social_tags( '/2025/06/15/ts-post/' );
+
+		if ( null === $expected ) {
+			$this->assertArrayNotHasKey( 'og:image', $tags, 'The post should be shared without an image.' );
+			return;
+		}
+
+		$this->assertSame( $this->get_image_url( $expected ), $tags['og:image'], 'The shared image.' );
+	}
+
+	/**
+	 * Data provider for test_shared_image.
+	 *
+	 * @return array[] Test data.
+	 */
+	public function data_shared_image() {
+		return array(
+			'no image'            => array( array(), array(), false, null ),
+			'the featured image'  => array( array(), array(), true, 'featured' ),
+			'an image of its own' => array( array( 'og_image' => '{image}' ), array(), true, 'image' ),
+			'the default image'   => array( array(), array( 'default_share_image' => '{default}' ), false, 'default' ),
+			'before the default'  => array( array(), array( 'default_share_image' => '{default}' ), true, 'featured' ),
+			'the site icon'       => array( array(), array(), false, 'icon', array( 'site_icon' => '{icon}' ) ),
+		);
+	}
+
+	/**
+	 * Test the tags describing the shared image.
+	 *
+	 * The image is shared at the size the plugin registers, so the dimensions
+	 * are the cropped size rather than the size it was uploaded.
+	 */
+	public function test_image_tags() {
+		$this->set_settings( array( 'opengraph' => true ) );
+		set_post_thumbnail( self::$ids['post'], self::$ids['cropped'] );
+
+		$tags = $this->get_social_tags( '/2025/06/15/ts-post/' );
+
+		$this->assertStringEndsWith( 'cropped-1200x630.jpg', $tags['og:image'], 'The image, at the share size.' );
+		$this->assertSame( (string) Social\IMAGE_WIDTH, $tags['og:image:width'], 'The width of the image.' );
+		$this->assertSame( (string) Social\IMAGE_HEIGHT, $tags['og:image:height'], 'The height of the image.' );
+		$this->assertSame( 'image/jpeg', $tags['og:image:type'], 'The type of the image.' );
+		$this->assertSame( 'The cropped image.', $tags['og:image:alt'], 'The alternative text of the image.' );
+	}
+
+	/**
+	 * Test an image that has not been made at the share size.
+	 *
+	 * WordPress only makes the size for images uploaded after it is
+	 * registered, so an image without it is shared as it was uploaded.
+	 */
+	public function test_image_without_the_share_size() {
+		$this->set_settings( array( 'opengraph' => true ) );
+		set_post_thumbnail( self::$ids['post'], self::$ids['featured'] );
+
+		$tags = $this->get_social_tags( '/2025/06/15/ts-post/' );
+
+		$this->assertStringEndsWith( 'featured.jpg', $tags['og:image'], 'The image, as it was uploaded.' );
+		$this->assertSame( '2400', $tags['og:image:width'], 'The width of the image.' );
+		$this->assertSame( '1260', $tags['og:image:height'], 'The height of the image.' );
+	}
+
+	/**
+	 * Test the image size a page is shared at is registered.
+	 */
+	public function test_image_size_is_registered() {
+		Social\register_image_size();
+
+		$sizes = wp_get_additional_image_sizes();
+
+		$this->assertArrayHasKey( Social\IMAGE_SIZE, $sizes, 'The size should be registered.' );
+		$this->assertSame(
+			array(
+				'width'  => Social\IMAGE_WIDTH,
+				'height' => Social\IMAGE_HEIGHT,
+				'crop'   => true,
+			),
+			$sizes[ Social\IMAGE_SIZE ],
+			'The size should be cropped to the shape the networks lay it out in.'
+		);
+	}
+
+	/**
+	 * Test the image size a page is shared at can be filtered.
+	 *
+	 * @dataProvider data_image_size_filter
+	 *
+	 * @param mixed  $filtered The size the filter returns.
+	 * @param string $expected The size used.
+	 */
+	public function test_image_size_filter( $filtered, $expected ) {
+		add_filter(
+			'very_basic_seo_share_image_size',
+			static function () use ( $filtered ) {
+				return $filtered;
+			}
+		);
+
+		$this->assertSame( str_replace( '{size}', Social\IMAGE_SIZE, $expected ), Social\get_image_size() );
+	}
+
+	/**
+	 * Data provider for test_image_size_filter.
+	 *
+	 * @return array[] Test data.
+	 */
+	public function data_image_size_filter() {
+		return array(
+			'another size'  => array( 'large', 'large' ),
+			'an empty size' => array( '', '{size}' ),
+			'not a size'    => array( array( 1200, 630 ), '{size}' ),
+		);
+	}
+
+	/**
+	 * Test the card tags rendered alongside the Open Graph tags.
+	 *
+	 * A card falls back to the Open Graph tags, so only the card type and the
+	 * values the post overrides are rendered.
+	 */
+	public function test_card_tags_beside_open_graph_tags() {
+		$this->set_settings(
+			array(
+				'opengraph'     => true,
+				'twitter_cards' => true,
+			)
+		);
+
+		update_post_meta( self::$ids['post'], self::META_KEYS['twitter_title'], 'On a card: %%title%%' );
+
+		$tags = $this->get_social_tags( '/2025/06/15/ts-post/' );
+
+		$this->assertSame( 'summary', $tags['twitter:card'], 'The card type.' );
+		$this->assertSame( 'On a card: A post title', $tags['twitter:title'], 'The title the post overrides.' );
+		$this->assertArrayNotHasKey( 'twitter:description', $tags, 'The description should fall back to the Open Graph tags.' );
+		$this->assertArrayNotHasKey( 'twitter:image', $tags, 'The image should fall back to the Open Graph tags.' );
+	}
+
+	/**
+	 * Test the card tags rendered without the Open Graph tags.
+	 *
+	 * There is nothing to fall back to, so the card carries the page itself.
+	 */
+	public function test_card_tags_without_open_graph_tags() {
+		$this->set_settings( array( 'twitter_cards' => true ) );
+		set_post_thumbnail( self::$ids['post'], self::$ids['featured'] );
+
+		$tags = $this->get_social_tags( '/2025/06/15/ts-post/' );
+
+		$this->assertSame(
+			array(
+				'twitter:card'        => 'summary',
+				'twitter:title'       => 'A post title - ' . get_bloginfo( 'name' ),
+				'twitter:description' => 'The excerpt of the post.',
+				'twitter:image'       => $this->get_image_url( 'featured' ),
+				'twitter:image:alt'   => 'The featured image.',
+			),
+			$tags
+		);
+	}
+
+	/**
+	 * Test the card a post is shared as.
+	 *
+	 * @dataProvider data_card_type
+	 *
+	 * @param string $setting  The card type setting.
+	 * @param string $meta     The post's card type.
+	 * @param string $expected The expected `twitter:card`.
+	 */
+	public function test_card_type( $setting, $meta, $expected ) {
+		$this->set_settings(
+			array(
+				'opengraph'         => true,
+				'twitter_cards'     => true,
+				'twitter_card_type' => $setting,
+			)
+		);
+
+		update_post_meta( self::$ids['post'], self::META_KEYS['twitter_card'], $meta );
+
+		$tags = $this->get_social_tags( '/2025/06/15/ts-post/' );
+
+		$this->assertSame( $expected, $tags['twitter:card'] );
+	}
+
+	/**
+	 * Data provider for test_card_type.
+	 *
+	 * @return array[] Test data.
+	 */
+	public function data_card_type() {
+		return array(
+			'the setting'            => array( 'summary_large_image', '', 'summary_large_image' ),
+			'the post\'s own card'   => array( 'summary', 'summary_large_image', 'summary_large_image' ),
+			'a card that is not one' => array( 'summary_large_image', 'banner', 'summary_large_image' ),
+		);
+	}
+
+	/**
+	 * Test the meta keys a post's sharing settings are stored under.
+	 */
+	public function test_meta_keys() {
+		$this->assertSameSetsWithIndex(
+			self::META_KEYS,
+			wp_list_pluck( Social\POST_SETTINGS, 'meta_key' )
+		);
+	}
+
+	/**
+	 * Test that a setting the post already has is not stored.
+	 *
+	 * @dataProvider data_default_is_not_stored
+	 *
+	 * @param string $setting Setting name.
+	 * @param mixed  $value   The value written.
+	 */
+	public function test_default_is_not_stored( $setting, $value ) {
+		$post_id = self::$ids['post'];
+
+		update_post_meta( $post_id, self::META_KEYS[ $setting ], $value );
+
+		$this->assertFalse( metadata_exists( 'post', $post_id, self::META_KEYS[ $setting ] ) );
+	}
+
+	/**
+	 * Data provider for test_default_is_not_stored.
+	 *
+	 * @return array[] Test data.
+	 */
+	public function data_default_is_not_stored() {
+		return array(
+			'an empty title'         => array( 'og_title', '' ),
+			'an empty description'   => array( 'og_description', '' ),
+			'no image'               => array( 'og_image', 0 ),
+			'an image of nothing'    => array( 'og_image', '0' ),
+			'no card'                => array( 'twitter_card', '' ),
+			'a card that is not one' => array( 'twitter_card', 'banner' ),
+		);
+	}
+
+	/**
+	 * Test the values a post's sharing settings are stored as.
+	 *
+	 * @dataProvider data_stored_values
+	 *
+	 * @param string $setting  Setting name.
+	 * @param mixed  $value    The value written.
+	 * @param mixed  $expected The value stored.
+	 */
+	public function test_stored_values( $setting, $value, $expected ) {
+		$post_id = self::$ids['post'];
+
+		update_post_meta( $post_id, self::META_KEYS[ $setting ], $this->replace_id_placeholders( (string) $value ) );
+
+		if ( 'image' === Social\POST_SETTINGS[ $setting ]['type'] ) {
+			$expected = (int) $this->replace_id_placeholders( (string) $expected );
+		}
+
+		$this->assertSame( $expected, Social\get_post_setting( $post_id, $setting ) );
+	}
+
+	/**
+	 * Data provider for test_stored_values.
+	 *
+	 * @return array[] Test data.
+	 */
+	public function data_stored_values() {
+		return array(
+			'a template'           => array( 'og_title', '%%title%% %%sep%% %%sitename%%', '%%title%% %%sep%% %%sitename%%' ),
+			'markup in a template' => array( 'og_title', '<em>%%title%%</em>', '%%title%%' ),
+			'an image'             => array( 'og_image', '{image}', '{image}' ),
+			'a card'               => array( 'twitter_card', 'summary_large_image', 'summary_large_image' ),
+		);
+	}
+
+	/**
+	 * Test the filter of the Open Graph tags.
+	 */
+	public function test_open_graph_tags_filter() {
+		$this->set_settings( array( 'opengraph' => true ) );
+
+		add_filter(
+			'very_basic_seo_open_graph_tags',
+			static function ( $tags ) {
+				unset( $tags['og:description'] );
+				$tags['og:audio'] = 'https://example.org/audio.mp3';
+
+				return $tags;
+			}
+		);
+
+		$tags = $this->get_social_tags( '/2025/06/15/ts-post/' );
+
+		$this->assertArrayNotHasKey( 'og:description', $tags, 'A tag the filter removes is not rendered.' );
+		$this->assertSame( 'https://example.org/audio.mp3', $tags['og:audio'], 'A tag the filter adds is rendered.' );
+	}
+
+	/**
+	 * Test the filter of the card tags.
+	 *
+	 * The filter runs on requests the plugin renders no tags for, so a site
+	 * can render a card where the plugin does not.
+	 */
+	public function test_card_tags_filter() {
+		add_filter(
+			'very_basic_seo_card_tags',
+			static function ( $tags ) {
+				$tags['twitter:site'] = '@example';
+
+				return $tags;
+			}
+		);
+
+		$tags = $this->get_social_tags( '/2025/06/15/ts-post/' );
+
+		$this->assertSame( array( 'twitter:site' => '@example' ), $tags );
+	}
+}

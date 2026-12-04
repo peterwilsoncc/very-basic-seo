@@ -50,6 +50,8 @@ namespace PWCC\VeryBasicSEO\Rest;
 
 use PWCC\VeryBasicSEO\MetaDescription;
 use PWCC\VeryBasicSEO\Robots;
+use PWCC\VeryBasicSEO\Settings;
+use PWCC\VeryBasicSEO\Social;
 use PWCC\VeryBasicSEO\Titles;
 use WP_Error;
 use WP_Post;
@@ -173,7 +175,75 @@ function get_post_field_schema() {
 				'context'     => array( 'edit' ),
 				'readonly'    => true,
 			),
-		),
+
+			/*
+			 * The settings a post is shared with are added from
+			 * `Social\POST_SETTINGS`, so a setting added there is a property
+			 * here without a schema of its own to keep in step.
+			 */
+		) + get_social_schema_properties(),
+	);
+}
+
+/**
+ * Get the schema of the post's sharing settings.
+ *
+ * Every setting of `Social\POST_SETTINGS` follows the shape of the plugin's
+ * other settings: the raw value is what is stored, and is only sent to users
+ * who can edit the post; the rendered value is what the post is shared with,
+ * which is public.
+ *
+ * @return array Schema of each setting, keyed by setting name.
+ */
+function get_social_schema_properties() {
+	$public     = array( 'view', 'edit' );
+	$properties = array();
+
+	foreach ( Social\POST_SETTINGS as $setting => $storage ) {
+		$raw = array(
+			'description' => Social\get_setting_description( $setting ),
+			'type'        => 'image' === $storage['type'] ? 'integer' : 'string',
+			'context'     => array( 'edit' ),
+		);
+
+		if ( 'card' === $storage['type'] ) {
+			$raw['enum'] = array_merge( array( '' ), array_keys( Settings\get_twitter_card_types() ) );
+		}
+
+		$properties[ $setting ] = array(
+			'description' => Social\get_setting_description( $setting ),
+			'type'        => 'object',
+			'context'     => $public,
+			'properties'  => array(
+				'raw'      => $raw,
+				'rendered' => array(
+					'description' => __( 'The value the post is shared with, with its placeholders replaced and the values it falls back to resolved.', 'very-basic-seo' ),
+					'type'        => 'string',
+					'context'     => $public,
+					'readonly'    => true,
+				),
+			),
+		);
+	}
+
+	return $properties;
+}
+
+/**
+ * Get the value each sharing setting is rendered as, for a post.
+ *
+ * @param int $post_id The post ID.
+ * @return string[] The rendered value of each setting, keyed by setting name.
+ */
+function get_rendered_social_values( $post_id ) {
+	return array(
+		'og_title'            => Social\get_rendered_og_title( $post_id ),
+		'og_description'      => Social\get_rendered_og_description( $post_id ),
+		'og_image'            => Social\get_rendered_og_image( $post_id ),
+		'twitter_card'        => Social\get_rendered_card_type( $post_id ),
+		'twitter_title'       => Social\get_rendered_card_title( $post_id ),
+		'twitter_description' => Social\get_rendered_card_description( $post_id ),
+		'twitter_image'       => Social\get_rendered_card_image( $post_id ),
 	);
 }
 
@@ -199,6 +269,10 @@ function get_post_field( $post, $field_name, $request = null ) {
 		),
 	);
 
+	foreach ( get_rendered_social_values( $post_id ) as $setting => $rendered ) {
+		$data[ $setting ] = array( 'rendered' => $rendered );
+	}
+
 	if ( ! is_editing_post( $post_id, $request ) ) {
 		return $data;
 	}
@@ -207,6 +281,10 @@ function get_post_field( $post, $field_name, $request = null ) {
 	$data['description']['raw'] = MetaDescription\get_post_description_template( $post_id );
 	$data['robots']['raw']      = Robots\get_post_robots_settings( $post_id );
 	$data['generated_excerpt']  = MetaDescription\get_generated_excerpt( $post_id );
+
+	foreach ( Social\get_post_settings( $post_id ) as $setting => $raw ) {
+		$data[ $setting ]['raw'] = $raw;
+	}
 
 	return $data;
 }
@@ -354,8 +432,17 @@ function update_post_field( $value, $post ) {
 	$title       = get_written_value( $value, 'title' );
 	$description = get_written_value( $value, 'description' );
 	$robots      = get_written_value( $value, 'robots' );
+	$social      = array();
 
-	if ( ! $title && ! $description && ! $robots ) {
+	foreach ( array_keys( Social\POST_SETTINGS ) as $setting ) {
+		$written = get_written_value( $value, $setting );
+
+		if ( $written ) {
+			$social[ $setting ] = $written[0];
+		}
+	}
+
+	if ( ! $title && ! $description && ! $robots && ! $social ) {
 		return true;
 	}
 
@@ -398,6 +485,12 @@ function update_post_field( $value, $post ) {
 		return $directives;
 	}
 
+	$social = get_written_social_values( $social );
+
+	if ( is_wp_error( $social ) ) {
+		return $social;
+	}
+
 	/*
 	 * A setting the post already has is not stored, so a value that is not
 	 * stored is not a failure: see each setting's `prevent_storing_default()`.
@@ -414,5 +507,76 @@ function update_post_field( $value, $post ) {
 		Robots\set_post_robots_setting( $post->ID, $directive, $set );
 	}
 
+	foreach ( $social as $setting => $written ) {
+		update_post_meta( $post->ID, Social\get_setting_meta_key( $setting ), $written );
+	}
+
 	return true;
+}
+
+/**
+ * Get the sharing settings a request writes, checked against their types.
+ *
+ * Null is a setting's default, as it is for post meta: a request writes a
+ * setting as null to give the post back the value it has without one.
+ *
+ * @param array $social The raw value of each setting the request writes, keyed by setting.
+ * @return array|WP_Error The values to store, keyed by setting, or an error
+ *                        if the request writes one the post can not store.
+ */
+function get_written_social_values( $social ) {
+	$written = array();
+
+	foreach ( $social as $setting => $raw ) {
+		$storage = Social\get_setting_storage( $setting );
+
+		if ( null === $raw ) {
+			$raw = Social\get_setting_default( $setting );
+		}
+
+		if ( 'image' === $storage['type'] ) {
+			if ( ! is_int( $raw ) && ! ( is_string( $raw ) && ctype_digit( $raw ) ) ) {
+				return new WP_Error(
+					'very_basic_seo_invalid_social',
+					sprintf(
+						/* translators: %s: Name of a sharing setting, eg og_image. */
+						__( 'The %s setting must be the ID of an attachment.', 'very-basic-seo' ),
+						$setting
+					),
+					array( 'status' => 400 )
+				);
+			}
+
+			$written[ $setting ] = max( 0, (int) $raw );
+			continue;
+		}
+
+		if ( ! is_string( $raw ) ) {
+			return new WP_Error(
+				'very_basic_seo_invalid_social',
+				sprintf(
+					/* translators: %s: Name of a sharing setting, eg og_title. */
+					__( 'The %s setting must be a string.', 'very-basic-seo' ),
+					$setting
+				),
+				array( 'status' => 400 )
+			);
+		}
+
+		if ( 'card' === $storage['type'] && '' !== $raw && ! isset( Settings\get_twitter_card_types()[ $raw ] ) ) {
+			return new WP_Error(
+				'very_basic_seo_invalid_social',
+				sprintf(
+					/* translators: %s: Name of a sharing setting, eg twitter_card. */
+					__( 'The %s setting must be a card the post can be shared as.', 'very-basic-seo' ),
+					$setting
+				),
+				array( 'status' => 400 )
+			);
+		}
+
+		$written[ $setting ] = $raw;
+	}
+
+	return $written;
 }

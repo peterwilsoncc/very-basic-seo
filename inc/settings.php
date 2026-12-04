@@ -16,6 +16,7 @@ namespace PWCC\VeryBasicSEO\Settings;
 
 use PWCC\VeryBasicSEO\Placeholders;
 use PWCC\VeryBasicSEO\Robots;
+use PWCC\VeryBasicSEO\Social;
 
 use const PWCC\VeryBasicSEO\PLUGIN_VERSION;
 
@@ -1350,13 +1351,11 @@ function register_social_fields() {
 		__NAMESPACE__ . '\\render_checkbox_field',
 		$page,
 		'very_basic_seo_open_graph',
-		unimplemented(
-			array(
-				'label_for'   => 'very_basic_seo_opengraph',
-				'setting'     => 'opengraph',
-				'label'       => __( 'Output Open Graph tags', 'very-basic-seo' ),
-				'description' => __( 'The title, description, URL, type and site name of the page being viewed.', 'very-basic-seo' ),
-			)
+		array(
+			'label_for'   => 'very_basic_seo_opengraph',
+			'setting'     => 'opengraph',
+			'label'       => __( 'Output Open Graph tags', 'very-basic-seo' ),
+			'description' => __( 'The title, description, URL, type and site name of the page being viewed.', 'very-basic-seo' ),
 		)
 	);
 
@@ -1366,12 +1365,15 @@ function register_social_fields() {
 		__NAMESPACE__ . '\\render_media_field',
 		$page,
 		'very_basic_seo_open_graph',
-		unimplemented(
-			array(
-				'label_for'   => 'very_basic_seo_default_share_image',
-				'setting'     => 'default_share_image',
-				'description' => __( 'The image shared for pages without a featured image. When empty, the site icon is used.', 'very-basic-seo' ),
-			)
+		array(
+			'label_for'   => 'very_basic_seo_default_share_image',
+			'setting'     => 'default_share_image',
+			'description' => sprintf(
+				/* translators: 1: Width of the share image size in pixels, eg 1200. 2: Height of the share image size in pixels, eg 630. */
+				__( 'The image shared for pages without a featured image. When empty, the site icon is used. Share images are cropped to %1$d by %2$d pixels.', 'very-basic-seo' ),
+				Social\IMAGE_WIDTH,
+				Social\IMAGE_HEIGHT
+			),
 		)
 	);
 
@@ -1388,12 +1390,10 @@ function register_social_fields() {
 		__NAMESPACE__ . '\\render_checkbox_field',
 		$page,
 		'very_basic_seo_cards',
-		unimplemented(
-			array(
-				'label_for' => 'very_basic_seo_twitter_cards',
-				'setting'   => 'twitter_cards',
-				'label'     => __( 'Output card tags', 'very-basic-seo' ),
-			)
+		array(
+			'label_for' => 'very_basic_seo_twitter_cards',
+			'setting'   => 'twitter_cards',
+			'label'     => __( 'Output card tags', 'very-basic-seo' ),
 		)
 	);
 
@@ -1403,12 +1403,10 @@ function register_social_fields() {
 		__NAMESPACE__ . '\\render_select_field',
 		$page,
 		'very_basic_seo_cards',
-		unimplemented(
-			array(
-				'label_for' => 'very_basic_seo_twitter_card_type',
-				'setting'   => 'twitter_card_type',
-				'options'   => get_twitter_card_types(),
-			)
+		array(
+			'label_for' => 'very_basic_seo_twitter_card_type',
+			'setting'   => 'twitter_card_type',
+			'options'   => get_twitter_card_types(),
 		)
 	);
 

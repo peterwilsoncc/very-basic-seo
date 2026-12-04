@@ -85,6 +85,38 @@ export function getBreadcrumb( url ) {
 }
 
 /**
+ * The values of the post being edited, keyed by placeholder token.
+ *
+ * The rest of the values are PHP's, as they were when the editor was loaded.
+ * The title and the excerpt are the post's own, so they are read from the
+ * editor as they are written. The generated excerpt is made by PHP and read
+ * from the post's REST response, so it is as fresh as the last request the
+ * editor made.
+ *
+ * @return {Object} The values, keyed by token.
+ */
+export function useEditedValues() {
+	const { postTitle, excerpt, generatedExcerpt } = useSelect( ( select ) => {
+		const editor = select( editorStore );
+
+		return {
+			postTitle: editor.getEditedPostAttribute( 'title' ),
+			excerpt: editor.getEditedPostAttribute( 'excerpt' ),
+			generatedExcerpt:
+				editor.getCurrentPost()?.[ REST_FIELD ]?.generated_excerpt,
+		};
+	}, [] );
+
+	return useMemo(
+		() => ( {
+			'%%title%%': postTitle || '',
+			'%%excerpt%%': excerpt?.trim() || generatedExcerpt || '',
+		} ),
+		[ postTitle, excerpt, generatedExcerpt ]
+	);
+}
+
+/**
  * The text a result shows, before it is cut to the room it is given.
  *
  * The description follows PHP's order: the post's own description, then its
@@ -114,17 +146,9 @@ export function useResultText( postType, title, description ) {
 	);
 
 	const siteName = site?.title || '';
+	const edited = useEditedValues();
 
 	return useMemo( () => {
-		/*
-		 * The values of the post being edited. The rest are PHP's, as they
-		 * were when the editor was loaded.
-		 */
-		const edited = {
-			'%%title%%': postTitle || '',
-			'%%excerpt%%': excerpt?.trim() || generatedExcerpt || '',
-		};
-
 		/*
 		 * The title WordPress builds for a post the plugin has no template
 		 * for, which is the title such a post is rendered with.
@@ -156,6 +180,7 @@ export function useResultText( postType, title, description ) {
 		excerpt,
 		generatedExcerpt,
 		siteName,
+		edited,
 	] );
 }
 

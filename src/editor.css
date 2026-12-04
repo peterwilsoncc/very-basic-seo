@@ -316,3 +316,156 @@
 		transition: none;
 	}
 }
+
+/*
+ * The sharing previews.
+ *
+ * Neither network publishes a specification for the layout of a card, so the
+ * structure and the typography follow what each renders today, read from
+ * shared links on 2026-12-05:
+ *
+ * - Facebook: a 1.91:1 image above a #f2f3f5 bar, carrying the host in
+ *   12px upper case grey, the title in 16px bold, and the description in
+ *   14px grey. Each line is cut rather than wrapped.
+ * - A card: a rounded box with a 16px radius and a #cfd9de border. A large
+ *   image card is the image alone, with the title in white 14px/20px over
+ *   black, 4px of radius and 4px of padding, 12px in from its bottom left
+ *   corner. A summary card puts a square image beside the title, the
+ *   description and the host.
+ *
+ * The large image card follows what X renders today, read from
+ * opengraphplus.com's Twitter preview on 2026-12-05: X dropped the text
+ * beside the image, so the card carries the title alone. The summary card
+ * was not in that preview; the guides searched on the same day agree it
+ * still carries its text, which is what the plugin shows.
+ *
+ * The text is clamped in CSS rather than measured, as the Google preview
+ * measures it: neither network publishes a width to measure against.
+ */
+.very-basic-seo-social {
+	margin-bottom: 24px;
+}
+
+.very-basic-seo-social__label {
+	font-size: 11px;
+	font-weight: 500;
+	margin: 0 0 8px;
+	text-transform: uppercase;
+}
+
+.very-basic-seo-social__card {
+	font-family: Helvetica, Arial, sans-serif;
+	max-width: 500px;
+	overflow: hidden;
+}
+
+.very-basic-seo-social__card.is-facebook {
+	border: 1px solid #dddfe2;
+}
+
+.very-basic-seo-social__card.is-twitter {
+	border: 1px solid #cfd9de;
+	border-radius: 16px;
+}
+
+.very-basic-seo-social__image {
+	aspect-ratio: 1.91 / 1;
+	display: block;
+	object-fit: cover;
+	width: 100%;
+}
+
+.very-basic-seo-social__image.is-placeholder {
+	align-items: center;
+	background: #e4e6eb;
+	color: #65676b;
+	display: flex;
+	font-size: 13px;
+	justify-content: center;
+}
+
+.very-basic-seo-social__text {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	padding: 10px 12px;
+}
+
+.very-basic-seo-social__card.is-facebook .very-basic-seo-social__text {
+	background: #f2f3f5;
+}
+
+.very-basic-seo-social__host {
+	color: #65676b;
+	font-size: 12px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	text-transform: uppercase;
+	white-space: nowrap;
+}
+
+.very-basic-seo-social__card.is-twitter .very-basic-seo-social__host {
+	text-transform: lowercase;
+}
+
+.very-basic-seo-social__title {
+	color: #1c1e21;
+	font-size: 16px;
+	font-weight: 600;
+	line-height: 20px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.very-basic-seo-social__description {
+	color: #65676b;
+	font-size: 14px;
+	line-height: 20px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* A large image card carries its title over the image. */
+.very-basic-seo-social__card.is-large {
+	position: relative;
+}
+
+.very-basic-seo-social__overlay {
+	background: rgba(0, 0, 0, 0.8);
+	border-radius: 4px;
+	bottom: 12px;
+	color: #fff;
+	font-size: 14px;
+	left: 12px;
+	line-height: 20px;
+	max-width: calc(100% - 24px);
+	overflow: hidden;
+	padding: 0 4px;
+	position: absolute;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* A summary card puts a square image beside the text. */
+.very-basic-seo-social__card.is-summary {
+	display: flex;
+}
+
+.very-basic-seo-social__card.is-summary .very-basic-seo-social__image {
+	aspect-ratio: 1 / 1;
+	flex: 0 0 auto;
+	width: 130px;
+}
+
+.very-basic-seo-social__card.is-summary .very-basic-seo-social__text {
+	justify-content: center;
+	min-width: 0;
+}
+
+/* The buttons that choose one of the sharing images. */
+.very-basic-seo-modal__image {
+	display: flex;
+	gap: 8px;
+}

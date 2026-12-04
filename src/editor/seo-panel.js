@@ -63,11 +63,49 @@ export default function SeoPanel() {
 	/**
 	 * Write one of the post's settings.
 	 *
-	 * @param {string} key   Name of the setting.
-	 * @param {string} value The value written.
+	 * Every setting is stored as the raw value of its own property of the
+	 * plugin's field, so one writer serves them all.
+	 *
+	 * @param {string}        key   Name of the setting.
+	 * @param {string|number} value The value written.
 	 */
 	const write = ( key, value ) =>
 		setSeo( { ...seo, [ key ]: { ...seo[ key ], raw: value } } );
+
+	/*
+	 * The settings as the modal edits them: the raw value of each, with the
+	 * value a post without one has in its place. The robots directives are
+	 * the exception, as the modal offers the choice a post makes rather than
+	 * the directives it comes to.
+	 */
+	const values = {
+		title: seo.title?.raw || '',
+		description: seo.description?.raw || '',
+		robots: getPostRobots( seo.robots?.raw ),
+		og_title: seo.og_title?.raw || '',
+		og_description: seo.og_description?.raw || '',
+		og_image: seo.og_image?.raw || 0,
+		twitter_card: seo.twitter_card?.raw || '',
+		twitter_title: seo.twitter_title?.raw || '',
+		twitter_description: seo.twitter_description?.raw || '',
+		twitter_image: seo.twitter_image?.raw || 0,
+	};
+
+	/**
+	 * Write a setting the modal has changed.
+	 *
+	 * @param {string}        key   Name of the setting.
+	 * @param {string|number} value The value written.
+	 */
+	const change = ( key, value ) => {
+		if ( 'robots' === key ) {
+			write( 'robots', setPostRobots( seo.robots?.raw, value ) );
+
+			return;
+		}
+
+		write( key, value );
+	};
 
 	return (
 		<Fill>
@@ -84,19 +122,8 @@ export default function SeoPanel() {
 			{ isOpen && (
 				<SeoModal
 					postType={ postType }
-					robots={ getPostRobots( seo.robots?.raw ) }
-					title={ seo.title?.raw || '' }
-					description={ seo.description?.raw || '' }
-					onChangeRobots={ ( value ) =>
-						write(
-							'robots',
-							setPostRobots( seo.robots?.raw, value )
-						)
-					}
-					onChangeTitle={ ( value ) => write( 'title', value ) }
-					onChangeDescription={ ( value ) =>
-						write( 'description', value )
-					}
+					values={ values }
+					onChange={ change }
 					onClose={ () => setOpen( false ) }
 				/>
 			) }

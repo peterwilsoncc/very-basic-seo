@@ -13,6 +13,7 @@ namespace PWCC\VeryBasicSEO\Editor;
 use PWCC\VeryBasicSEO\Placeholders;
 use PWCC\VeryBasicSEO\Robots;
 use PWCC\VeryBasicSEO\Settings;
+use PWCC\VeryBasicSEO\Social;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit; // Exit if accessed directly.
@@ -58,6 +59,10 @@ function get_build_dir() {
  *     @type string[] $postTypeTitles       Title template of the post type, keyed by post type.
  *     @type string[] $postTypeDescriptions Description template of the post type, keyed by post type.
  *     @type string   $separator            The title separator, the value of the `%%sep%%` placeholder.
+ *     @type string   $cardType             The card type of the settings, which a post is shared as unless it chooses another.
+ *     @type string[] $cardTypes            Label of each card a post can be shared as, keyed by card type.
+ *     @type string   $defaultImage         URL of the default share image of the settings, an empty string if there is none.
+ *     @type string   $imageSize            Name of the image size a page is shared at.
  *     @type string[] $placeholders         Value of every placeholder of the post context, keyed by token.
  *     @type array[]  $placeholderLabels    Token and label of every placeholder of the post context, in order.
  * }
@@ -78,6 +83,10 @@ function get_editor_data() {
 		'postTypeTitles'       => $post_type_titles,
 		'postTypeDescriptions' => $post_type_descriptions,
 		'separator'            => (string) Settings\get_setting( 'title_separator' ),
+		'cardType'             => (string) Settings\get_setting( 'twitter_card_type' ),
+		'cardTypes'            => Settings\get_twitter_card_types(),
+		'defaultImage'         => Social\get_image_url( (int) Settings\get_setting( 'default_share_image' ) ),
+		'imageSize'            => Social\get_image_size(),
 		'placeholders'         => Placeholders\get_context_values( 'post', get_post() ),
 		'placeholderLabels'    => get_placeholder_labels(),
 	);

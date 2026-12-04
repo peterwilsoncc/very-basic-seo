@@ -1,9 +1,14 @@
 /**
  * The post's Very Basic SEO settings, in a modal.
  *
- * The tabs cover the plugin's planned per post settings as well as the one it
- * implements. Settings that are not implemented are shown disabled and
+ * The tabs cover the plugin's planned per post settings as well as the ones
+ * it implements. Settings that are not implemented are shown disabled and
  * flagged in red, so the modal reads as a checklist of what is to come.
+ *
+ * Each tab opens with a preview of the post as the service shows it: a Google
+ * result on the SEO tab, and the card each network builds on the Facebook and
+ * Twitter tabs. The previews read the same values as the fields under them,
+ * so what a field falls back to is what the preview shows.
  */
 
 /**
@@ -28,9 +33,35 @@ import DescriptionControl from './description';
 import { getTabs } from './fields';
 import LengthIndicator from './length';
 import { cutToWidth } from './measure';
-import GooglePreview, { useResultText } from './preview';
+import GooglePreview, { useEditedValues, useResultText } from './preview';
 import RobotsControl from './robots';
+import {
+	CardTypeControl,
+	FacebookPreview,
+	SocialImageControl,
+	SocialTextControl,
+	TwitterPreview,
+	useSocialResult,
+} from './social';
 import TitleControl from './title';
+
+/**
+ * The settings the modal saves, by the type of each.
+ *
+ * A setting of any other type is yet to be implemented: it is shown as a
+ * disabled control, and its tab carries the note saying so.
+ *
+ * @type {string[]}
+ */
+const IMPLEMENTED = [
+	'title',
+	'description',
+	'robots',
+	'social-title',
+	'social-description',
+	'image',
+	'card',
+];
 
 /**
  * A setting that is yet to be implemented.
@@ -96,27 +127,14 @@ function NotImplementedField( { field } ) {
 /**
  * The post's Very Basic SEO settings.
  *
- * @param {Object}                  props                     Component props.
- * @param {string}                  props.postType            Post type name.
- * @param {string}                  props.robots              The post's robots setting.
- * @param {string}                  props.title               The post's title template.
- * @param {string}                  props.description         The post's description template.
- * @param {(value: string) => void} props.onChangeRobots      Called with the robots setting written.
- * @param {(value: string) => void} props.onChangeTitle       Called with the title written.
- * @param {(value: string) => void} props.onChangeDescription Called with the description written.
- * @param {() => void}              props.onClose             Called when the modal is closed.
+ * @param {Object}                                      props          Component props.
+ * @param {string}                                      props.postType Post type name.
+ * @param {Object}                                      props.values   The post's settings, keyed by setting name.
+ * @param {(key: string, value: string|number) => void} props.onChange Called with a setting and the value written.
+ * @param {() => void}                                  props.onClose  Called when the modal is closed.
  * @return {Element} The modal.
  */
-export default function SeoModal( {
-	postType,
-	robots,
-	title,
-	description,
-	onChangeRobots,
-	onChangeTitle,
-	onChangeDescription,
-	onClose,
-} ) {
+export default function SeoModal( { postType, values, onChange, onClose } ) {
 	/*
 	 * The device the result is shown on, chosen in the preview. The room
 	 * Google gives a title or a description is a width, so it is the device
@@ -124,13 +142,120 @@ export default function SeoModal( {
 	 * follow the preview rather than measuring against a device of their own.
 	 */
 	const [ device, setDevice ] = useState( 'mobile' );
-	const result = useResultText( postType, title, description );
+	const result = useResultText( postType, values.title, values.description );
+	const edited = useEditedValues();
+	const social = useSocialResult( values, result, edited );
 	const measuredTitle = cutToWidth( result.title, 'title', device );
 	const measuredDescription = cutToWidth(
 		result.description,
 		'description',
 		device
 	);
+
+	/**
+	 * Get what a sharing field falls back to when it is left empty.
+	 *
+	 * @param {string} key Name of the setting.
+	 * @return {string} The value the post is shared with without the setting.
+	 */
+	const getFallback = ( key ) =>
+		( {
+			og_title: result.title,
+			og_description: result.description,
+			twitter_title: social.og.title,
+			twitter_description: social.og.description,
+		} )[ key ] || '';
+
+	/**
+	 * Render one of the settings.
+	 *
+	 * @param {Object} field The setting, as returned by getTabs().
+	 * @return {Element} The control.
+	 */
+	const renderField = ( field ) => {
+		const write = ( value ) => onChange( field.key, value );
+
+		switch ( field.type ) {
+			case 'robots':
+				return (
+					<RobotsControl
+						postType={ postType }
+						value={ values.robots }
+						onChange={ write }
+					/>
+				);
+
+			case 'title':
+				return (
+					<TitleControl
+						field={ field }
+						postType={ postType }
+						value={ values.title }
+						onChange={ write }
+						indicator={
+							<LengthIndicator
+								measured={ measuredTitle }
+								label={ __(
+									'SEO title length',
+									'very-basic-seo'
+								) }
+							/>
+						}
+					/>
+				);
+
+			case 'description':
+				return (
+					<DescriptionControl
+						field={ field }
+						postType={ postType }
+						value={ values.description }
+						onChange={ write }
+						indicator={
+							<LengthIndicator
+								measured={ measuredDescription }
+								label={ __(
+									'Meta description length',
+									'very-basic-seo'
+								) }
+							/>
+						}
+					/>
+				);
+
+			case 'social-title':
+			case 'social-description':
+				return (
+					<SocialTextControl
+						field={ field }
+						value={ values[ field.key ] }
+						fallback={ getFallback( field.key ) }
+						onChange={ write }
+					/>
+				);
+
+			case 'image':
+				return (
+					<SocialImageControl
+						field={ field }
+						value={ values[ field.key ] }
+						onChange={ write }
+					/>
+				);
+
+			case 'card':
+				return (
+					<CardTypeControl
+						field={ field }
+						value={ values[ field.key ] }
+						onChange={ write }
+					/>
+				);
+
+			default:
+				return <NotImplementedField field={ field } />;
+		}
+	};
 
 	return (
 		<Modal
@@ -145,79 +270,33 @@ export default function SeoModal( {
 						{ tab.name === 'seo' && (
 							<GooglePreview
 								postType={ postType }
-								robots={ robots }
+								robots={ values.robots }
 								result={ result }
 								device={ device }
 								onChangeDevice={ setDevice }
 							/>
 						) }
-						{ tab.fields.map( ( field ) => {
-							if ( field.type === 'robots' ) {
-								return (
-									<RobotsControl
-										key={ field.key }
-										postType={ postType }
-										value={ robots }
-										onChange={ onChangeRobots }
-									/>
-								);
-							}
-
-							if ( field.type === 'title' ) {
-								return (
-									<TitleControl
-										key={ field.key }
-										field={ field }
-										postType={ postType }
-										value={ title }
-										onChange={ onChangeTitle }
-										indicator={
-											<LengthIndicator
-												measured={ measuredTitle }
-												label={ __(
-													'SEO title length',
-													'very-basic-seo'
-												) }
-											/>
-										}
-									/>
-								);
-							}
-
-							if ( field.type === 'description' ) {
-								return (
-									<DescriptionControl
-										key={ field.key }
-										field={ field }
-										postType={ postType }
-										value={ description }
-										onChange={ onChangeDescription }
-										indicator={
-											<LengthIndicator
-												measured={ measuredDescription }
-												label={ __(
-													'Meta description length',
-													'very-basic-seo'
-												) }
-											/>
-										}
-									/>
-								);
-							}
-
-							return (
-								<NotImplementedField
-									key={ field.key }
-									field={ field }
-								/>
-							);
-						} ) }
-						<p className="very-basic-seo-modal__not-implemented">
-							{ __(
-								'Settings shown in red are not implemented yet.',
-								'very-basic-seo'
-							) }
-						</p>
+						{ tab.name === 'facebook' && (
+							<FacebookPreview result={ social } />
+						) }
+						{ tab.name === 'twitter' && (
+							<TwitterPreview result={ social } />
+						) }
+						{ tab.fields.map( ( field ) => (
+							<div key={ field.key }>
+								{ renderField( field ) }
+							</div>
+						) ) }
+						{ tab.fields.some(
+							( field ) => ! IMPLEMENTED.includes( field.type )
+						) && (
+							<p className="very-basic-seo-modal__not-implemented">
+								{ __(
+									'Settings shown in red are not implemented yet.',
+									'very-basic-seo'
+								) }
+							</p>
+						) }
 					</div>
 				) }
 			</TabPanel>

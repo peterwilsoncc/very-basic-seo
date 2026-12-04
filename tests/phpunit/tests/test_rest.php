@@ -10,6 +10,7 @@ namespace PWCC\VeryBasicSEO\Tests;
 use PWCC\VeryBasicSEO\MetaDescription;
 use PWCC\VeryBasicSEO\Rest;
 use PWCC\VeryBasicSEO\Robots;
+use PWCC\VeryBasicSEO\Social;
 use PWCC\VeryBasicSEO\Titles;
 use WP_REST_Request;
 
@@ -71,6 +72,7 @@ class Test_Rest extends Test_Case {
 		// The meta is registered on init, before the test post types.
 		MetaDescription\register_description_meta();
 		Titles\register_title_meta();
+		Social\register_social_meta();
 	}
 
 	/**
@@ -1116,5 +1118,260 @@ class Test_Rest extends Test_Case {
 			'attachment'           => array( 'attachment' ),
 			'non-public post type' => array( 'vbs_rest_private' ),
 		);
+	}
+
+	/**
+	 * Whether a post has one of its sharing settings stored.
+	 *
+	 * @param int    $post_id Post ID.
+	 * @param string $setting Setting name, a key of `Social\POST_SETTINGS`.
+	 * @return bool Whether the meta exists.
+	 */
+	public function has_stored_social( $post_id, $setting ) {
+		return metadata_exists( 'post', $post_id, Social\get_setting_meta_key( $setting ) );
+	}
+
+	/**
+	 * Test the rendered sharing settings are sent in the view context.
+	 */
+	public function test_rendered_social_in_view_context() {
+		$post_id = self::factory()->post->create(
+			array(
+				'post_title'   => 'A shared post',
+				'post_excerpt' => 'The excerpt of the post.',
+			)
+		);
+
+		$field = $this->get_post_via_rest( $post_id )[ Rest\FIELD_NAME ];
+
+		$this->assertSame(
+			'A shared post - ' . get_bloginfo( 'name' ),
+			$field['og_title']['rendered'],
+			'The title the post is shared with is the title it is rendered with.'
+		);
+		$this->assertSame(
+			'The excerpt of the post.',
+			$field['og_description']['rendered'],
+			'The description the post is shared with is the description it is rendered with.'
+		);
+		$this->assertSame(
+			'summary',
+			$field['twitter_card']['rendered'],
+			'The card the post is shared as is the card type of the settings.'
+		);
+		$this->assertSame(
+			'A shared post - ' . get_bloginfo( 'name' ),
+			$field['twitter_title']['rendered'],
+			'A card falls back to the title the post is shared with.'
+		);
+	}
+
+	/**
+	 * Test the raw sharing settings are not sent in the view context.
+	 *
+	 * @dataProvider data_raw_social_not_in_view_context
+	 *
+	 * @param string $setting Setting name, a key of `Social\POST_SETTINGS`.
+	 */
+	public function test_raw_social_not_in_view_context( $setting ) {
+		$post_id = self::factory()->post->create();
+		update_post_meta( $post_id, Social\get_setting_meta_key( $setting ), 'og_image' === $setting ? 12 : 'summary_large_image' );
+
+		$field = $this->get_post_via_rest( $post_id )[ Rest\FIELD_NAME ];
+
+		$this->assertArrayHasKey( 'rendered', $field[ $setting ], 'The rendered value is public.' );
+		$this->assertArrayNotHasKey( 'raw', $field[ $setting ], 'The raw value is not.' );
+	}
+
+	/**
+	 * Data provider for test_raw_social_not_in_view_context.
+	 *
+	 * @return array[] Test data.
+	 */
+	public function data_raw_social_not_in_view_context() {
+		return array(
+			'a template' => array( 'og_title' ),
+			'an image'   => array( 'og_image' ),
+			'a card'     => array( 'twitter_card' ),
+		);
+	}
+
+	/**
+	 * Test the raw sharing settings are sent to a user editing the post.
+	 */
+	public function test_raw_social_in_edit_context() {
+		$user_id = self::factory()->user->create( array( 'role' => 'editor' ) );
+		$post_id = self::factory()->post->create(
+			array(
+				'post_author' => $user_id,
+				'post_title'  => 'A shared post',
+			)
+		);
+
+		update_post_meta( $post_id, Social\get_setting_meta_key( 'og_title' ), 'Shared: %%title%%' );
+		update_post_meta( $post_id, Social\get_setting_meta_key( 'twitter_card' ), 'summary_large_image' );
+
+		$field = $this->get_post_via_rest( $post_id, 'edit', $user_id )[ Rest\FIELD_NAME ];
+
+		$this->assertSame( 'Shared: %%title%%', $field['og_title']['raw'], 'The template is sent as it is written.' );
+		$this->assertSame( 'Shared: A shared post', $field['og_title']['rendered'], 'The rendered title is sent too.' );
+		$this->assertSame( 'summary_large_image', $field['twitter_card']['raw'], 'The card the post sets.' );
+		$this->assertSame( 0, $field['og_image']['raw'], 'A post without an image of its own sends none.' );
+		$this->assertSame( '', $field['og_description']['raw'], 'A post without a template of its own sends an empty one.' );
+	}
+
+	/**
+	 * Test the sharing settings are not in the post's meta.
+	 *
+	 * @dataProvider data_social_not_in_meta
+	 *
+	 * @param string $context Request context.
+	 */
+	public function test_social_not_in_meta( $context ) {
+		$user_id = self::factory()->user->create( array( 'role' => 'editor' ) );
+		$post_id = self::factory()->post->create( array( 'post_author' => $user_id ) );
+		update_post_meta( $post_id, Social\get_setting_meta_key( 'og_title' ), 'Shared: %%title%%' );
+
+		$data = $this->get_post_via_rest( $post_id, $context, $user_id );
+
+		foreach ( Social\POST_SETTINGS as $storage ) {
+			$this->assertArrayNotHasKey( $storage['meta_key'], $data['meta'] );
+		}
+	}
+
+	/**
+	 * Data provider for test_social_not_in_meta.
+	 *
+	 * @return array[] Test data.
+	 */
+	public function data_social_not_in_meta() {
+		return array(
+			'view context' => array( 'view' ),
+			'edit context' => array( 'edit' ),
+		);
+	}
+
+	/**
+	 * Test a sharing setting is saved through the plugin's field.
+	 *
+	 * @dataProvider data_social_saved_via_rest
+	 *
+	 * @param string $setting  Setting name, a key of `Social\POST_SETTINGS`.
+	 * @param mixed  $value    The value sent.
+	 * @param mixed  $expected The value stored.
+	 */
+	public function test_social_saved_via_rest( $setting, $value, $expected ) {
+		$user_id = self::factory()->user->create( array( 'role' => 'editor' ) );
+		$post_id = self::factory()->post->create( array( 'post_author' => $user_id ) );
+
+		$response = $this->update_post_via_rest( $post_id, array( $setting => array( 'raw' => $value ) ), $user_id );
+
+		$this->assertSame( 200, $response->get_status(), 'The request should be saved.' );
+		$this->assertSame( $expected, Social\get_post_setting( $post_id, $setting ) );
+	}
+
+	/**
+	 * Data provider for test_social_saved_via_rest.
+	 *
+	 * @return array[] Test data.
+	 */
+	public function data_social_saved_via_rest() {
+		return array(
+			'a template'           => array( 'og_title', 'Shared: %%title%%', 'Shared: %%title%%' ),
+			'a description'        => array( 'og_description', 'Shared: %%excerpt%%', 'Shared: %%excerpt%%' ),
+			'an image'             => array( 'og_image', 12, 12 ),
+			'an image as a string' => array( 'og_image', '12', 12 ),
+			'a card'               => array( 'twitter_card', 'summary_large_image', 'summary_large_image' ),
+			'a card title'         => array( 'twitter_title', 'On a card', 'On a card' ),
+		);
+	}
+
+	/**
+	 * Test a sharing setting the post already has is not stored.
+	 *
+	 * @dataProvider data_default_social_not_stored_via_rest
+	 *
+	 * @param string $setting Setting name, a key of `Social\POST_SETTINGS`.
+	 * @param mixed  $value   The value sent.
+	 */
+	public function test_default_social_not_stored_via_rest( $setting, $value ) {
+		$user_id = self::factory()->user->create( array( 'role' => 'editor' ) );
+		$post_id = self::factory()->post->create( array( 'post_author' => $user_id ) );
+
+		$response = $this->update_post_via_rest( $post_id, array( $setting => array( 'raw' => $value ) ), $user_id );
+
+		$this->assertSame( 200, $response->get_status(), 'The request should be saved.' );
+		$this->assertFalse( $this->has_stored_social( $post_id, $setting ), 'The default should not be stored.' );
+	}
+
+	/**
+	 * Data provider for test_default_social_not_stored_via_rest.
+	 *
+	 * @return array[] Test data.
+	 */
+	public function data_default_social_not_stored_via_rest() {
+		return array(
+			'an empty template'  => array( 'og_title', '' ),
+			'a template as null' => array( 'og_title', null ),
+			'no image'           => array( 'og_image', 0 ),
+			'no card'            => array( 'twitter_card', '' ),
+		);
+	}
+
+	/**
+	 * Test a stored sharing setting is deleted when it is written as nothing.
+	 */
+	public function test_social_deleted_via_rest() {
+		$user_id = self::factory()->user->create( array( 'role' => 'editor' ) );
+		$post_id = self::factory()->post->create( array( 'post_author' => $user_id ) );
+		update_post_meta( $post_id, Social\get_setting_meta_key( 'og_title' ), 'Shared: %%title%%' );
+
+		$this->update_post_via_rest( $post_id, array( 'og_title' => array( 'raw' => '' ) ), $user_id );
+
+		$this->assertFalse( $this->has_stored_social( $post_id, 'og_title' ) );
+	}
+
+	/**
+	 * Test a sharing setting the post can not store is rejected.
+	 *
+	 * @dataProvider data_invalid_social_rejected
+	 *
+	 * @param string $setting Setting name, a key of `Social\POST_SETTINGS`.
+	 * @param mixed  $value   The value sent.
+	 */
+	public function test_invalid_social_rejected( $setting, $value ) {
+		$user_id = self::factory()->user->create( array( 'role' => 'editor' ) );
+		$post_id = self::factory()->post->create( array( 'post_author' => $user_id ) );
+
+		$response = $this->update_post_via_rest( $post_id, array( $setting => array( 'raw' => $value ) ), $user_id );
+
+		$this->assertSame( 400, $response->get_status(), 'The request should be refused.' );
+		$this->assertFalse( $this->has_stored_social( $post_id, $setting ), 'Nothing should be stored.' );
+	}
+
+	/**
+	 * Data provider for test_invalid_social_rejected.
+	 *
+	 * @return array[] Test data.
+	 */
+	public function data_invalid_social_rejected() {
+		return array(
+			'a template as a number'        => array( 'og_title', 12 ),
+			'a template as an array'        => array( 'og_title', array( 'raw' => 'A title' ) ),
+			'an image that is not a number' => array( 'og_image', 'twelve' ),
+			'a card that is not one'        => array( 'twitter_card', 'banner' ),
+		);
+	}
+
+	/**
+	 * Test the rendered sharing settings are read only.
+	 */
+	public function test_rendered_social_not_saved() {
+		$user_id = self::factory()->user->create( array( 'role' => 'editor' ) );
+		$post_id = self::factory()->post->create( array( 'post_author' => $user_id ) );
+
+		$this->update_post_via_rest( $post_id, array( 'og_title' => array( 'rendered' => 'A rendered title' ) ), $user_id );
+
+		$this->assertFalse( $this->has_stored_social( $post_id, 'og_title' ) );
 	}
 }

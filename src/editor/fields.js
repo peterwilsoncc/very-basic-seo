@@ -53,7 +53,7 @@ export function getTabs() {
 			title: __( 'Facebook', 'very-basic-seo' ),
 			fields: [
 				{
-					key: 'facebook_image',
+					key: 'og_image',
 					type: 'image',
 					label: __( 'Open Graph image', 'very-basic-seo' ),
 					help: __(
@@ -62,14 +62,22 @@ export function getTabs() {
 					),
 				},
 				{
-					key: 'facebook_title',
-					type: 'text',
+					key: 'og_title',
+					type: 'social-title',
 					label: __( 'Open Graph title', 'very-basic-seo' ),
+					help: __(
+						'Falls back to the SEO title. Placeholder variables can be used.',
+						'very-basic-seo'
+					),
 				},
 				{
-					key: 'facebook_description',
-					type: 'textarea',
+					key: 'og_description',
+					type: 'social-description',
 					label: __( 'Open Graph description', 'very-basic-seo' ),
+					help: __(
+						'Falls back to the meta description. Placeholder variables can be used.',
+						'very-basic-seo'
+					),
 				},
 			],
 		},
@@ -77,6 +85,15 @@ export function getTabs() {
 			name: 'twitter',
 			title: __( 'Twitter', 'very-basic-seo' ),
 			fields: [
+				{
+					key: 'twitter_card',
+					type: 'card',
+					label: __( 'Card type', 'very-basic-seo' ),
+					help: __(
+						'How this post is laid out when it is shared as a card.',
+						'very-basic-seo'
+					),
+				},
 				{
 					key: 'twitter_image',
 					type: 'image',
@@ -88,13 +105,21 @@ export function getTabs() {
 				},
 				{
 					key: 'twitter_title',
-					type: 'text',
+					type: 'social-title',
 					label: __( 'Card title', 'very-basic-seo' ),
+					help: __(
+						'Falls back to the Open Graph title. Placeholder variables can be used.',
+						'very-basic-seo'
+					),
 				},
 				{
 					key: 'twitter_description',
-					type: 'textarea',
+					type: 'social-description',
 					label: __( 'Card description', 'very-basic-seo' ),
+					help: __(
+						'Falls back to the Open Graph description. Placeholder variables can be used.',
+						'very-basic-seo'
+					),
 				},
 			],
 		},
