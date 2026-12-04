@@ -85,6 +85,7 @@ export default function SeoPanel() {
 				<SeoModal
 					postType={ postType }
 					robots={ getPostRobots( seo.robots?.raw ) }
+					title={ seo.title?.raw || '' }
 					description={ seo.description?.raw || '' }
 					onChangeRobots={ ( value ) =>
 						write(
@@ -92,6 +93,7 @@ export default function SeoPanel() {
 							setPostRobots( seo.robots?.raw, value )
 						)
 					}
+					onChangeTitle={ ( value ) => write( 'title', value ) }
 					onChangeDescription={ ( value ) =>
 						write( 'description', value )
 					}

@@ -12,8 +12,10 @@
  * The title and the description are cut to the width Google gives them,
  * measured with a canvas. See measure.js.
  *
- * Titles are not implemented, so the preview shows what WordPress outputs
- * today: the post title, the core title separator and the site name.
+ * The title follows PHP: the post's own title, then the post type's title.
+ * A post with neither is left to WordPress, which builds a title of its own,
+ * and the preview shows what that comes to: the post's title, a separator and
+ * the site's name.
  *
  * The description follows PHP: the post's own description, then its excerpt,
  * then the post type's description, then the description generated from its
@@ -41,6 +43,7 @@ import { __ } from '@wordpress/i18n';
 import { getPostTypeDescription } from './description';
 import { cutToWidth } from './measure';
 import { replace } from './placeholders';
+import { getTemplateTitle } from './result-title';
 import { getPostTypeRobots } from './robots';
 import { REST_FIELD } from './rest';
 
@@ -90,16 +93,17 @@ export function getBreadcrumb( url ) {
  * read it from here, so the two always describe the same result.
  *
  * @param {string} postType    Post type name.
+ * @param {string} title       The post's title template.
  * @param {string} description The post's description template.
  * @return {{title: string, description: string}} The result's text.
  */
-export function useResultText( postType, description ) {
-	const { title, excerpt, generatedExcerpt, site } = useSelect(
+export function useResultText( postType, title, description ) {
+	const { postTitle, excerpt, generatedExcerpt, site } = useSelect(
 		( select ) => {
 			const editor = select( editorStore );
 
 			return {
-				title: editor.getEditedPostAttribute( 'title' ),
+				postTitle: editor.getEditedPostAttribute( 'title' ),
 				excerpt: editor.getEditedPostAttribute( 'excerpt' ),
 				generatedExcerpt:
 					editor.getCurrentPost()?.[ REST_FIELD ]?.generated_excerpt,
@@ -117,14 +121,23 @@ export function useResultText( postType, description ) {
 		 * were when the editor was loaded.
 		 */
 		const edited = {
-			'%%title%%': title || '',
+			'%%title%%': postTitle || '',
 			'%%excerpt%%': excerpt?.trim() || generatedExcerpt || '',
 		};
 
+		/*
+		 * The title WordPress builds for a post the plugin has no template
+		 * for, which is the title such a post is rendered with.
+		 */
+		const wordPressTitle = [
+			postTitle || __( '(no title)', 'very-basic-seo' ),
+		]
+			.concat( siteName ? [ siteName ] : [] )
+			.join( ' - ' );
+
 		return {
-			title: [ title || __( '(no title)', 'very-basic-seo' ) ]
-				.concat( siteName ? [ siteName ] : [] )
-				.join( ' - ' ),
+			title:
+				getTemplateTitle( title, postType, edited ) || wordPressTitle,
 			description:
 				replace( description, edited ) ||
 				excerpt?.trim() ||
@@ -135,7 +148,15 @@ export function useResultText( postType, description ) {
 					'very-basic-seo'
 				),
 		};
-	}, [ postType, description, title, excerpt, generatedExcerpt, siteName ] );
+	}, [
+		postType,
+		title,
+		description,
+		postTitle,
+		excerpt,
+		generatedExcerpt,
+		siteName,
+	] );
 }
 
 /**

@@ -118,6 +118,29 @@ class Test_Editor extends Test_Case {
 	}
 
 	/**
+	 * Test the editor data includes each supported post type's title template.
+	 *
+	 * The editor shows the post type's template as the SEO title field's
+	 * placeholder, and resolves it for the preview when the post has no title
+	 * of its own.
+	 */
+	public function test_editor_data_post_type_titles() {
+		register_post_type( 'vbs_editor', array( 'public' => true ) );
+		$this->set_option(
+			'very_basic_seo',
+			array( 'post_type_titles' => array( 'page' => 'The page title' ) )
+		);
+
+		$data    = Editor\get_editor_data();
+		$default = '%%title%% %%sep%% %%page%% %%sep%% %%sitename%%';
+
+		$this->assertSame( $default, $data['postTypeTitles']['post'], 'Posts should have the default template.' );
+		$this->assertSame( 'The page title', $data['postTypeTitles']['page'], 'Pages should have their own template.' );
+		$this->assertSame( $default, $data['postTypeTitles']['vbs_editor'], 'The custom post type should have the default template.' );
+		$this->assertArrayNotHasKey( 'attachment', $data['postTypeTitles'], 'Attachments should not be included.' );
+	}
+
+	/**
 	 * Test the editor data includes each supported post type's description template.
 	 */
 	public function test_editor_data_post_type_descriptions() {

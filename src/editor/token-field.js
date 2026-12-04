@@ -192,6 +192,7 @@ function setCursorAfter( node ) {
  * @param {string}                  props.value       The template.
  * @param {(value: string) => void} props.onChange    Called with the template written.
  * @param {Element}                 props.indicator   Shown flush under the field, eg how much of the room its text uses.
+ * @param {boolean}                 props.multiline   Whether the template can hold more than one line. Default true.
  * @return {Element} The field.
  */
 export default function TokenField( {
@@ -201,6 +202,7 @@ export default function TokenField( {
 	value,
 	onChange,
 	indicator,
+	multiline = true,
 } ) {
 	const editorRef = useRef( null );
 	const placeholderRef = useRef( null );
@@ -301,7 +303,9 @@ export default function TokenField( {
 	 * Keep the template to the characters it can hold.
 	 *
 	 * A new line is added as text: left to itself the browser would wrap the
-	 * lines in elements of its own.
+	 * lines in elements of its own. A field of a single line, eg a title,
+	 * takes none: the sanitizer would collapse it to a space on the way to
+	 * the database, leaving the field showing a line the template lost.
 	 *
 	 * @param {KeyboardEvent} event The event.
 	 */
@@ -311,6 +315,10 @@ export default function TokenField( {
 		}
 
 		event.preventDefault();
+
+		if ( ! multiline ) {
+			return;
+		}
 
 		const editor = editorRef.current;
 		const doc = editor.ownerDocument;
@@ -344,8 +352,9 @@ export default function TokenField( {
 		const editor = editorRef.current;
 		const text = event.clipboardData.getData( 'text' );
 		const range = getRange( editor );
+		const pasted = text.replace( /\r\n?/g, '\n' );
 		const node = editor.ownerDocument.createTextNode(
-			text.replace( /\r\n?/g, '\n' )
+			multiline ? pasted : pasted.replace( /\n+/g, ' ' )
 		);
 
 		range.deleteContents();
@@ -369,13 +378,15 @@ export default function TokenField( {
 			<div className="very-basic-seo-tokenizer__wrap">
 				<div
 					ref={ editorRef }
-					className="very-basic-seo-tokenizer is-multiline"
+					className={ `very-basic-seo-tokenizer${
+						multiline ? ' is-multiline' : ''
+					}` }
 					contentEditable
 					suppressContentEditableWarning
 					role="textbox"
 					tabIndex={ 0 }
 					aria-label={ label }
-					aria-multiline="true"
+					aria-multiline={ multiline ? 'true' : 'false' }
 					aria-describedby={ `${ id }__help` }
 					spellCheck="false"
 					onInput={ sync }

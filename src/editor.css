@@ -184,7 +184,7 @@
 .very-basic-seo-tokenizer {
 	box-sizing: border-box;
 	width: 100%;
-	min-height: 72px;
+	min-height: 40px;
 	padding: 6px 8px;
 	border: 1px solid #949494;
 	border-radius: 2px;
@@ -194,6 +194,14 @@
 	font-size: 13px;
 	line-height: 2;
 	white-space: pre-wrap;
+}
+
+/*
+ * A description is the size of the textarea it stands in for; a title takes
+ * the single line of a text field, as it does on the settings page.
+ */
+.very-basic-seo-tokenizer.is-multiline {
+	min-height: 72px;
 }
 
 /* The focus style the editor gives a field, from the properties it uses. */

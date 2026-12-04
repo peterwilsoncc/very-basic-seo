@@ -26,7 +26,7 @@ export function getTabs() {
 			fields: [
 				{
 					key: 'title',
-					type: 'text',
+					type: 'title',
 					label: __( 'SEO title', 'very-basic-seo' ),
 					help: __(
 						'The title tag for this post. Placeholder variables can be used.',

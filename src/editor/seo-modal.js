@@ -30,6 +30,7 @@ import LengthIndicator from './length';
 import { cutToWidth } from './measure';
 import GooglePreview, { useResultText } from './preview';
 import RobotsControl from './robots';
+import TitleControl from './title';
 
 /**
  * A setting that is yet to be implemented.
@@ -98,8 +99,10 @@ function NotImplementedField( { field } ) {
  * @param {Object}                  props                     Component props.
  * @param {string}                  props.postType            Post type name.
  * @param {string}                  props.robots              The post's robots setting.
+ * @param {string}                  props.title               The post's title template.
  * @param {string}                  props.description         The post's description template.
  * @param {(value: string) => void} props.onChangeRobots      Called with the robots setting written.
+ * @param {(value: string) => void} props.onChangeTitle       Called with the title written.
  * @param {(value: string) => void} props.onChangeDescription Called with the description written.
  * @param {() => void}              props.onClose             Called when the modal is closed.
  * @return {Element} The modal.
@@ -107,20 +110,27 @@ function NotImplementedField( { field } ) {
 export default function SeoModal( {
 	postType,
 	robots,
+	title,
 	description,
 	onChangeRobots,
+	onChangeTitle,
 	onChangeDescription,
 	onClose,
 } ) {
 	/*
 	 * The device the result is shown on, chosen in the preview. The room
-	 * Google gives a description is a width, so it is the device that says
-	 * how much room there is: the indicator under the field follows the
-	 * preview rather than measuring against a device of its own.
+	 * Google gives a title or a description is a width, so it is the device
+	 * that says how much room there is: the indicators under the fields
+	 * follow the preview rather than measuring against a device of their own.
 	 */
 	const [ device, setDevice ] = useState( 'mobile' );
-	const result = useResultText( postType, description );
-	const measured = cutToWidth( result.description, 'description', device );
+	const result = useResultText( postType, title, description );
+	const measuredTitle = cutToWidth( result.title, 'title', device );
+	const measuredDescription = cutToWidth(
+		result.description,
+		'description',
+		device
+	);
 
 	return (
 		<Modal
@@ -153,6 +163,27 @@ export default function SeoModal( {
 								);
 							}
 
+							if ( field.type === 'title' ) {
+								return (
+									<TitleControl
+										key={ field.key }
+										field={ field }
+										postType={ postType }
+										value={ title }
+										onChange={ onChangeTitle }
+										indicator={
+											<LengthIndicator
+												measured={ measuredTitle }
+												label={ __(
+													'SEO title length',
+													'very-basic-seo'
+												) }
+											/>
+										}
+									/>
+								);
+							}
+
 							if ( field.type === 'description' ) {
 								return (
 									<DescriptionControl
@@ -163,7 +194,7 @@ export default function SeoModal( {
 										onChange={ onChangeDescription }
 										indicator={
 											<LengthIndicator
-												measured={ measured }
+												measured={ measuredDescription }
 												label={ __(
 													'Meta description length',
 													'very-basic-seo'
