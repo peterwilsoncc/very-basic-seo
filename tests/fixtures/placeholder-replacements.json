@@ -84,7 +84,7 @@
 		"expected": "A post"
 	},
 	{
-		"name": "a separator left in the middle is kept",
+		"name": "a separator left in the middle is removed",
 		"template": "%%title%% %%sep%% %%page%% %%sep%% %%sitename%%",
 		"values": {
 			"%%title%%": "A post",
@@ -93,7 +93,162 @@
 			"%%sitename%%": "A site"
 		},
 		"separator": "-",
-		"expected": "A post - - A site"
+		"expected": "A post - A site"
+	},
+	{
+		"name": "separators left in the middle are removed",
+		"template": "%%title%% %%sep%% %%page%% %%sep%% %%page_x_of_y%% %%sep%% %%sitename%%",
+		"values": {
+			"%%title%%": "A post",
+			"%%sep%%": "-",
+			"%%page%%": "",
+			"%%page_x_of_y%%": "",
+			"%%sitename%%": "A site"
+		},
+		"separator": "-",
+		"expected": "A post - A site"
+	},
+	{
+		"name": "a separator left in the middle of a longer template is removed",
+		"template": "%%title%% %%sep%% %%page%% %%sep%% %%primary_category%% %%sep%% %%sitename%%",
+		"values": {
+			"%%title%%": "A post",
+			"%%sep%%": "-",
+			"%%page%%": "",
+			"%%primary_category%%": "News",
+			"%%sitename%%": "A site"
+		},
+		"separator": "-",
+		"expected": "A post - News - A site"
+	},
+	{
+		"name": "a separator in the middle with text either side is kept",
+		"template": "%%title%% %%sep%% %%sitename%%",
+		"values": {
+			"%%title%%": "A post",
+			"%%sep%%": "-",
+			"%%sitename%%": "A site"
+		},
+		"separator": "-",
+		"expected": "A post - A site"
+	},
+	{
+		"name": "separators with no space between them are left alone",
+		"template": "%%title%%",
+		"values": { "%%title%%": "A post -- A site" },
+		"separator": "-",
+		"expected": "A post -- A site"
+	},
+	{
+		"name": "a multibyte separator left in the middle is removed",
+		"template": "%%title%% %%sep%% %%page%% %%sep%% %%sitename%%",
+		"values": {
+			"%%title%%": "A post",
+			"%%sep%%": "—",
+			"%%page%%": "",
+			"%%sitename%%": "A site"
+		},
+		"separator": "—",
+		"expected": "A post — A site"
+	},
+	{
+		"name": "a separator of regular expression characters is removed in the middle",
+		"template": "%%title%% %%sep%% %%page%% %%sep%% %%sitename%%",
+		"values": {
+			"%%title%%": "A post",
+			"%%sep%%": "|",
+			"%%page%%": "",
+			"%%sitename%%": "A site"
+		},
+		"separator": "|",
+		"expected": "A post | A site"
+	},
+	{
+		"name": "a separator inside a word in the middle is left alone",
+		"template": "%%title%% %%sep%% %%sitename%%",
+		"values": {
+			"%%title%%": "Mother-in-law",
+			"%%sep%%": "-",
+			"%%sitename%%": "A site"
+		},
+		"separator": "-",
+		"expected": "Mother-in-law - A site"
+	},
+	{
+		"name": "a value ending with the separator keeps it",
+		"template": "%%title%% %%sep%% %%sitename%%",
+		"values": {
+			"%%title%%": "For the love of -",
+			"%%sep%%": "-",
+			"%%sitename%%": "A site"
+		},
+		"separator": "-",
+		"expected": "For the love of - - A site"
+	},
+	{
+		"name": "a value ending with the separator keeps it when a separator is removed",
+		"template": "%%title%% %%sep%% %%page%% %%sep%% %%sitename%%",
+		"values": {
+			"%%title%%": "For the love of -",
+			"%%sep%%": "-",
+			"%%page%%": "",
+			"%%sitename%%": "A site"
+		},
+		"separator": "-",
+		"expected": "For the love of - - A site"
+	},
+	{
+		"name": "a value ending with the separator keeps it at the end of a title",
+		"template": "%%sitename%% %%sep%% %%title%%",
+		"values": {
+			"%%sitename%%": "A site",
+			"%%sep%%": "-",
+			"%%title%%": "For the love of -"
+		},
+		"separator": "-",
+		"expected": "A site - For the love of -"
+	},
+	{
+		"name": "a value starting with the separator keeps it at the start of a title",
+		"template": "%%title%% %%sep%% %%sitename%%",
+		"values": {
+			"%%title%%": "- and so on",
+			"%%sep%%": "-",
+			"%%sitename%%": "A site"
+		},
+		"separator": "-",
+		"expected": "- and so on - A site"
+	},
+	{
+		"name": "a value of the separator alone is kept",
+		"template": "%%title%% %%sep%% %%sitename%%",
+		"values": {
+			"%%title%%": "-",
+			"%%sep%%": "-",
+			"%%sitename%%": "A site"
+		},
+		"separator": "-",
+		"expected": "- - A site"
+	},
+	{
+		"name": "a separator written out in the template is left alone",
+		"template": "%%title%% - %%page%%",
+		"values": { "%%title%%": "A post", "%%page%%": "" },
+		"separator": "-",
+		"expected": "A post -"
+	},
+	{
+		"name": "separators left at the start and in the middle are both removed",
+		"template": "%%page%% %%sep%% %%title%% %%sep%% %%page_x_of_y%% %%sep%% %%sitename%%",
+		"values": {
+			"%%page%%": "",
+			"%%sep%%": "-",
+			"%%title%%": "A post",
+			"%%page_x_of_y%%": "",
+			"%%sitename%%": "A site"
+		},
+		"separator": "-",
+		"expected": "A post - A site"
 	},
 	{
 		"name": "a separator of regular expression characters is matched literally",

@@ -247,6 +247,77 @@ class Test_Settings extends Test_Case {
 	}
 
 	/**
+	 * Test the home page title falls back to its default template.
+	 *
+	 * The default is the site's title, the page of the front page being
+	 * viewed, and the site's tagline. It is not stored: a site that has not
+	 * written a title of its own is given the default, so it follows a change
+	 * to the site's title or tagline.
+	 *
+	 * @dataProvider data_get_home_title
+	 *
+	 * @param mixed  $option   Stored option value, null if not stored.
+	 * @param string $expected Expected home page title template.
+	 */
+	public function test_get_home_title( $option, $expected ) {
+		if ( null !== $option ) {
+			update_option( 'very_basic_seo', $option );
+		}
+
+		$this->assertSame( $expected, Settings\get_home_title() );
+	}
+
+	/**
+	 * Data provider for test_get_home_title.
+	 *
+	 * @return array[] Test data.
+	 */
+	public function data_get_home_title() {
+		$default = '%%sitename%% %%sep%% %%page%% %%sep%% %%sitedesc%%';
+
+		return array(
+			'not stored' => array( null, $default ),
+			'empty'      => array( array( 'home_title' => '' ), $default ),
+			'whitespace' => array( array( 'home_title' => '  ' ), $default ),
+			'stored'     => array( array( 'home_title' => 'A home page title' ), 'A home page title' ),
+			'a template' => array( array( 'home_title' => '%%sitename%% %%sep%% %%page%%' ), '%%sitename%% %%sep%% %%page%%' ),
+		);
+	}
+
+	/**
+	 * Test the home page title is sanitized as a title template.
+	 *
+	 * Titles are a single line, and the percent encoded characters of a
+	 * placeholder survive.
+	 *
+	 * @dataProvider data_home_title_sanitized
+	 *
+	 * @param mixed  $value    The home page title submitted.
+	 * @param string $expected Expected stored value.
+	 */
+	public function test_home_title_sanitized( $value, $expected ) {
+		update_option( 'very_basic_seo', array( 'home_title' => $value ) );
+
+		$this->assertSame( $expected, get_option( 'very_basic_seo' )['home_title'] );
+	}
+
+	/**
+	 * Data provider for test_home_title_sanitized.
+	 *
+	 * @return array[] Test data.
+	 */
+	public function data_home_title_sanitized() {
+		return array(
+			'plain text'    => array( 'A home page title', 'A home page title' ),
+			'placeholders'  => array( '%%sitename%% %%sep%% %%sitedesc%%', '%%sitename%% %%sep%% %%sitedesc%%' ),
+			'HTML removed'  => array( '<em>A</em> title', 'A title' ),
+			'a single line' => array( "Line one.\nLine two.", 'Line one. Line two.' ),
+			'trimmed'       => array( '  A title  ', 'A title' ),
+			'a non-string'  => array( array( 'value' ), '' ),
+		);
+	}
+
+	/**
 	 * Test getting an unknown setting returns null.
 	 */
 	public function test_get_unknown_setting() {

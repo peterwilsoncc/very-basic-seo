@@ -80,20 +80,24 @@ class Test_Placeholders extends Test_Case {
 	 * @return array[] Test data.
 	 */
 	public function data_context_placeholders() {
-		$every_context = array( 'sitename', 'sep', 'page', 'page_x_of_y' );
+		$every_context = array( 'sitename', 'sitedesc', 'sep', 'page', 'page_x_of_y' );
 
 		return array(
-			'home'     => array( 'home', $every_context ),
-			'post'     => array(
+			'home'        => array( 'home', $every_context ),
+			'post'        => array(
 				'post',
 				array_merge( $every_context, array( 'title', 'excerpt', 'primary_category', 'pt_single', 'pt_plural' ) ),
 			),
-			'taxonomy' => array(
+			'taxonomy'    => array(
 				'taxonomy',
 				array_merge( $every_context, array( 'term_title', 'term_hierarchy', 'term_description' ) ),
 			),
-			'author'   => array( 'author', array_merge( $every_context, array( 'author', 'author_bio' ) ) ),
-			'date'     => array( 'date', array_merge( $every_context, array( 'date' ) ) ),
+			'author'      => array( 'author', array_merge( $every_context, array( 'author', 'author_bio' ) ) ),
+			'date'        => array( 'date', array_merge( $every_context, array( 'date' ) ) ),
+			'post format' => array(
+				'post_format',
+				array_merge( $every_context, array( 'term_title', 'term_description', 'pf_single', 'pf_plural' ) ),
+			),
 		);
 	}
 
@@ -156,14 +160,82 @@ class Test_Placeholders extends Test_Case {
 	}
 
 	/**
+	 * Test the post format placeholders are replaced.
+	 *
+	 * The format's name is the one WordPress gives it, rather than the name of
+	 * the term it is stored as, which is the format's slug.
+	 *
+	 * @dataProvider data_replace_post_format_placeholders
+	 *
+	 * @param string $template The template.
+	 * @param string $expected Expected result.
+	 */
+	public function test_replace_post_format_placeholders( $template, $expected ) {
+		$post_id = self::factory()->post->create();
+		set_post_format( $post_id, 'gallery' );
+
+		$term = get_term_by( 'slug', 'post-format-gallery', 'post_format' );
+
+		$this->assertSame( $expected, Placeholders\replace( $template, 'post_format', $term ) );
+	}
+
+	/**
+	 * Data provider for test_replace_post_format_placeholders.
+	 *
+	 * @return array[] Test data.
+	 */
+	public function data_replace_post_format_placeholders() {
+		return array(
+			'singular' => array( '%%pf_single%%', 'Gallery' ),
+			'plural'   => array( '%%pf_plural%%', 'Galleries' ),
+		);
+	}
+
+	/**
+	 * Test the post format placeholders are empty without a post format term.
+	 *
+	 * @dataProvider data_post_format_placeholders_without_a_format
+	 *
+	 * @param string $template The template.
+	 */
+	public function test_post_format_placeholders_without_a_format( $template ) {
+		$term = get_term( self::$ids['child_category'] );
+
+		$this->assertSame( '', Placeholders\replace( $template, 'post_format', $term ) );
+	}
+
+	/**
+	 * Data provider for test_post_format_placeholders_without_a_format.
+	 *
+	 * @return array[] Test data.
+	 */
+	public function data_post_format_placeholders_without_a_format() {
+		return array(
+			'singular' => array( '%%pf_single%%' ),
+			'plural'   => array( '%%pf_plural%%' ),
+		);
+	}
+
+	/**
 	 * Test the site placeholders are replaced.
 	 */
 	public function test_replace_site_placeholders() {
 		update_option( 'blogname', 'A test site' );
+		update_option( 'blogdescription', 'A test tagline' );
 		update_option( 'very_basic_seo', array( 'title_separator' => '|' ) );
 
 		$this->assertSame( 'A test site', Placeholders\replace( '%%sitename%%', 'home' ), 'The site title should be replaced.' );
+		$this->assertSame( 'A test tagline', Placeholders\replace( '%%sitedesc%%', 'home' ), 'The site tagline should be replaced.' );
 		$this->assertSame( 'A test site | A test site', Placeholders\replace( '%%sitename%% %%sep%% %%sitename%%', 'home' ), 'The separator should be replaced.' );
+	}
+
+	/**
+	 * Test the site tagline placeholder is empty when the site has no tagline.
+	 */
+	public function test_replace_empty_site_description() {
+		update_option( 'blogdescription', '' );
+
+		$this->assertSame( '', Placeholders\replace( '%%sitedesc%%', 'home' ) );
 	}
 
 	/**

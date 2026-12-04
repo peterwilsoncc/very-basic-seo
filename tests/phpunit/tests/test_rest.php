@@ -10,6 +10,7 @@ namespace PWCC\VeryBasicSEO\Tests;
 use PWCC\VeryBasicSEO\MetaDescription;
 use PWCC\VeryBasicSEO\Rest;
 use PWCC\VeryBasicSEO\Robots;
+use PWCC\VeryBasicSEO\Titles;
 use WP_REST_Request;
 
 /**
@@ -67,8 +68,9 @@ class Test_Rest extends Test_Case {
 			)
 		);
 
-		// The description meta is registered on init, before the test post types.
+		// The meta is registered on init, before the test post types.
 		MetaDescription\register_description_meta();
+		Titles\register_title_meta();
 	}
 
 	/**
@@ -113,6 +115,16 @@ class Test_Rest extends Test_Case {
 	 */
 	public function has_stored_description( $post_id ) {
 		return metadata_exists( 'post', $post_id, MetaDescription\META_KEY );
+	}
+
+	/**
+	 * Whether a post has a title template stored.
+	 *
+	 * @param int $post_id Post ID.
+	 * @return bool Whether the meta exists.
+	 */
+	public function has_stored_title( $post_id ) {
+		return metadata_exists( 'post', $post_id, Titles\META_KEY );
 	}
 
 	/**
@@ -812,6 +824,9 @@ class Test_Rest extends Test_Case {
 		$this->assertSameSets( array( 'edit' ), $field['properties']['description']['properties']['raw']['context'], 'The template should be in the edit context alone.' );
 		$this->assertSameSets( array( 'view', 'edit' ), $field['properties']['description']['properties']['rendered']['context'], 'The rendered description should be in the view and edit contexts.' );
 		$this->assertTrue( $field['properties']['description']['properties']['rendered']['readonly'], 'The rendered description should be read only.' );
+		$this->assertSameSets( array( 'edit' ), $field['properties']['title']['properties']['raw']['context'], 'The title template should be in the edit context alone.' );
+		$this->assertSameSets( array( 'view', 'edit' ), $field['properties']['title']['properties']['rendered']['context'], 'The rendered title should be in the view and edit contexts.' );
+		$this->assertTrue( $field['properties']['title']['properties']['rendered']['readonly'], 'The rendered title should be read only.' );
 		$raw = $field['properties']['robots']['properties']['raw'];
 
 		$this->assertSameSets( array( 'edit' ), $raw['context'], 'The directives a post sets should be in the edit context alone.' );
@@ -823,6 +838,241 @@ class Test_Rest extends Test_Case {
 		$this->assertTrue( $field['properties']['robots']['properties']['rendered']['readonly'], 'The rendered directives should be read only.' );
 		$this->assertSameSets( array( 'edit' ), $field['properties']['generated_excerpt']['context'], 'The generated excerpt should be in the edit context alone.' );
 		$this->assertTrue( $field['properties']['generated_excerpt']['readonly'], 'The generated excerpt should be read only.' );
+	}
+
+	/**
+	 * Test the rendered title is sent in the view context.
+	 */
+	public function test_rendered_title_in_view_context() {
+		$post_id = self::factory()->post->create( array( 'post_title' => 'A titled post' ) );
+		update_post_meta( $post_id, Titles\META_KEY, '%%title%% %%sep%% %%sitename%%' );
+
+		$data = $this->get_post_via_rest( $post_id );
+
+		$this->assertSame(
+			'A titled post - ' . get_bloginfo( 'name' ),
+			$data[ Rest\FIELD_NAME ]['title']['rendered'],
+			'The title should be sent with its placeholders replaced.'
+		);
+	}
+
+	/**
+	 * Test the rendered title of a post without a template of its own.
+	 *
+	 * The title is the one the post type's template gives it, which is the
+	 * title the post is rendered with.
+	 */
+	public function test_rendered_title_without_a_template() {
+		$post_id = self::factory()->post->create( array( 'post_title' => 'A titled post' ) );
+
+		$data = $this->get_post_via_rest( $post_id );
+
+		$this->assertSame(
+			'A titled post - ' . get_bloginfo( 'name' ),
+			$data[ Rest\FIELD_NAME ]['title']['rendered']
+		);
+	}
+
+	/**
+	 * Test the raw title template is not sent in the view context.
+	 */
+	public function test_raw_title_not_in_view_context() {
+		$post_id = self::factory()->post->create();
+		update_post_meta( $post_id, Titles\META_KEY, '%%title%% %%sep%% %%sitename%%' );
+
+		$data = $this->get_post_via_rest( $post_id );
+
+		$this->assertArrayNotHasKey( 'raw', $data[ Rest\FIELD_NAME ]['title'], 'The template should not be sent.' );
+	}
+
+	/**
+	 * Test the title template is not sent as post meta.
+	 *
+	 * @dataProvider data_description_not_in_meta
+	 *
+	 * @param string $context Request context.
+	 */
+	public function test_title_not_in_meta( $context ) {
+		$user_id = self::factory()->user->create( array( 'role' => 'editor' ) );
+		$post_id = self::factory()->post->create( array( 'post_author' => $user_id ) );
+		update_post_meta( $post_id, Titles\META_KEY, '%%title%% %%sep%% %%sitename%%' );
+
+		$data = $this->get_post_via_rest( $post_id, $context, $user_id );
+
+		$this->assertArrayNotHasKey( Titles\META_KEY, $data['meta'] );
+	}
+
+	/**
+	 * Test the raw title template is sent to a user editing the post.
+	 */
+	public function test_raw_title_in_edit_context() {
+		$user_id = self::factory()->user->create( array( 'role' => 'editor' ) );
+		$post_id = self::factory()->post->create(
+			array(
+				'post_author' => $user_id,
+				'post_title'  => 'A titled post',
+			)
+		);
+		update_post_meta( $post_id, Titles\META_KEY, '%%title%% %%sep%% %%sitename%%' );
+
+		$data = $this->get_post_via_rest( $post_id, 'edit', $user_id );
+
+		$this->assertSame(
+			'%%title%% %%sep%% %%sitename%%',
+			$data[ Rest\FIELD_NAME ]['title']['raw'],
+			'The template should be sent as it is written.'
+		);
+		$this->assertSame(
+			'A titled post - ' . get_bloginfo( 'name' ),
+			$data[ Rest\FIELD_NAME ]['title']['rendered'],
+			'The rendered title should be sent too.'
+		);
+	}
+
+	/**
+	 * Test a post without a title template sends an empty template.
+	 */
+	public function test_raw_title_empty_without_a_template() {
+		$user_id = self::factory()->user->create( array( 'role' => 'editor' ) );
+		$post_id = self::factory()->post->create( array( 'post_author' => $user_id ) );
+
+		$data = $this->get_post_via_rest( $post_id, 'edit', $user_id );
+
+		$this->assertSame( '', $data[ Rest\FIELD_NAME ]['title']['raw'] );
+	}
+
+	/**
+	 * Test the rendered title is the title the post is rendered with.
+	 */
+	public function test_rendered_title_matches_the_document_title() {
+		$post_id = self::factory()->post->create( array( 'post_title' => 'A titled post' ) );
+		update_post_meta( $post_id, Titles\META_KEY, '%%title%% %%sep%% %%sitename%%' );
+
+		$data = $this->get_post_via_rest( $post_id );
+
+		$this->go_to( get_permalink( $post_id ) );
+
+		$this->assertSame( wp_get_document_title(), $data[ Rest\FIELD_NAME ]['title']['rendered'] );
+	}
+
+	/**
+	 * Test a title template is saved through the plugin's field.
+	 *
+	 * @dataProvider data_title_saved_via_rest
+	 *
+	 * @param mixed  $value    The value of the plugin's field.
+	 * @param string $expected Expected stored template.
+	 */
+	public function test_title_saved_via_rest( $value, $expected ) {
+		$user_id = self::factory()->user->create( array( 'role' => 'editor' ) );
+		$post_id = self::factory()->post->create( array( 'post_author' => $user_id ) );
+
+		$response = $this->update_post_via_rest( $post_id, $value, $user_id );
+
+		$this->assertSame( 200, $response->get_status(), 'The request should succeed.' );
+		$this->assertSame( $expected, Titles\get_post_title_template( $post_id ) );
+	}
+
+	/**
+	 * Data provider for test_title_saved_via_rest.
+	 *
+	 * @return array[] Test data.
+	 */
+	public function data_title_saved_via_rest() {
+		return array(
+			'an object'           => array( array( 'title' => array( 'raw' => 'The SEO title' ) ), 'The SEO title' ),
+			'the raw value alone' => array( array( 'title' => 'The SEO title' ), 'The SEO title' ),
+			'a template'          => array( array( 'title' => array( 'raw' => '%%title%% %%sep%% %%sitename%%' ) ), '%%title%% %%sep%% %%sitename%%' ),
+			'an empty template'   => array( array( 'title' => array( 'raw' => '' ) ), '' ),
+			'a null template'     => array( array( 'title' => array( 'raw' => null ) ), '' ),
+			'with a description'  => array(
+				array(
+					'title'       => array( 'raw' => 'The SEO title' ),
+					'description' => array( 'raw' => 'The description' ),
+				),
+				'The SEO title',
+			),
+		);
+	}
+
+	/**
+	 * Test a title template that is the post type's is not stored.
+	 */
+	public function test_default_title_not_stored_via_rest() {
+		$user_id = self::factory()->user->create( array( 'role' => 'editor' ) );
+		$post_id = self::factory()->post->create( array( 'post_author' => $user_id ) );
+		update_option( 'very_basic_seo', array( 'post_type_titles' => array( 'post' => 'The post type title' ) ) );
+
+		$response = $this->update_post_via_rest(
+			$post_id,
+			array( 'title' => array( 'raw' => 'The post type title' ) ),
+			$user_id
+		);
+
+		$this->assertSame( 200, $response->get_status(), 'The request should succeed.' );
+		$this->assertFalse( $this->has_stored_title( $post_id ), 'Nothing should be stored.' );
+	}
+
+	/**
+	 * Test a title template is deleted by saving an empty one.
+	 */
+	public function test_title_deleted_via_rest() {
+		$user_id = self::factory()->user->create( array( 'role' => 'editor' ) );
+		$post_id = self::factory()->post->create( array( 'post_author' => $user_id ) );
+		update_post_meta( $post_id, Titles\META_KEY, 'The SEO title' );
+
+		$response = $this->update_post_via_rest( $post_id, array( 'title' => array( 'raw' => '' ) ), $user_id );
+
+		$this->assertSame( 200, $response->get_status(), 'The request should succeed.' );
+		$this->assertFalse( $this->has_stored_title( $post_id ), 'The stored template should be deleted.' );
+	}
+
+	/**
+	 * Test the rendered title is read only.
+	 */
+	public function test_rendered_title_not_saved() {
+		$user_id = self::factory()->user->create( array( 'role' => 'editor' ) );
+		$post_id = self::factory()->post->create( array( 'post_author' => $user_id ) );
+
+		$response = $this->update_post_via_rest(
+			$post_id,
+			array( 'title' => array( 'rendered' => 'Written to the rendered value.' ) ),
+			$user_id
+		);
+
+		$this->assertSame( 200, $response->get_status(), 'The request should succeed.' );
+		$this->assertFalse( $this->has_stored_title( $post_id ), 'Nothing should be stored.' );
+	}
+
+	/**
+	 * Test a title that is not a string is rejected.
+	 */
+	public function test_invalid_title_rejected() {
+		$user_id = self::factory()->user->create( array( 'role' => 'editor' ) );
+		$post_id = self::factory()->post->create( array( 'post_author' => $user_id ) );
+
+		$response = $this->update_post_via_rest( $post_id, array( 'title' => array( 'raw' => array( 'An array' ) ) ), $user_id );
+
+		$this->assertSame( 400, $response->get_status(), 'The request should be rejected.' );
+		$this->assertFalse( $this->has_stored_title( $post_id ), 'Nothing should be stored.' );
+	}
+
+	/**
+	 * Test a user who can not edit the post can not save a title.
+	 */
+	public function test_title_not_saved_without_edit_capability() {
+		$author_id = self::factory()->user->create( array( 'role' => 'author' ) );
+		$other_id  = self::factory()->user->create( array( 'role' => 'author' ) );
+		$post_id   = self::factory()->post->create( array( 'post_author' => $author_id ) );
+
+		$response = $this->update_post_via_rest(
+			$post_id,
+			array( 'title' => array( 'raw' => 'Not mine to write.' ) ),
+			$other_id
+		);
+
+		$this->assertGreaterThanOrEqual( 400, $response->get_status(), 'The request should fail.' );
+		$this->assertFalse( $this->has_stored_title( $post_id ), 'The title should not be stored.' );
 	}
 
 	/**
