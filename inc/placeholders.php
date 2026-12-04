@@ -34,7 +34,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * @return string[] Context names.
  */
 function get_contexts() {
-	return array( 'home', 'post', 'taxonomy', 'author', 'date' );
+	return array( 'home', 'post', 'taxonomy', 'author', 'date', 'post_format' );
 }
 
 /**
@@ -53,6 +53,10 @@ function get_placeholders() {
 	return array(
 		'sitename'         => array(
 			'label'    => __( 'Site title', 'very-basic-seo' ),
+			'contexts' => $every_context,
+		),
+		'sitedesc'         => array(
+			'label'    => __( 'Site tagline', 'very-basic-seo' ),
 			'contexts' => $every_context,
 		),
 		'sep'              => array(
@@ -89,7 +93,7 @@ function get_placeholders() {
 		),
 		'term_title'       => array(
 			'label'    => __( 'Term title', 'very-basic-seo' ),
-			'contexts' => array( 'taxonomy' ),
+			'contexts' => array( 'taxonomy', 'post_format' ),
 		),
 		'term_hierarchy'   => array(
 			'label'    => __( 'Term hierarchy', 'very-basic-seo' ),
@@ -97,7 +101,15 @@ function get_placeholders() {
 		),
 		'term_description' => array(
 			'label'    => __( 'Term description', 'very-basic-seo' ),
-			'contexts' => array( 'taxonomy' ),
+			'contexts' => array( 'taxonomy', 'post_format' ),
+		),
+		'pf_single'        => array(
+			'label'    => __( 'Post format, singular', 'very-basic-seo' ),
+			'contexts' => array( 'post_format' ),
+		),
+		'pf_plural'        => array(
+			'label'    => __( 'Post format, plural', 'very-basic-seo' ),
+			'contexts' => array( 'post_format' ),
 		),
 		'author'           => array(
 			'label'    => __( 'Author name', 'very-basic-seo' ),
@@ -180,8 +192,14 @@ function get_context_values( $context, $queried_object = null ) {
  * Replace the tokens of a template with the values given.
  *
  * Tokens without a value, whether they are a placeholder of another context
- * or not a placeholder at all, are removed. The result is tidied: whitespace
- * is collapsed and a separator left at either end is removed.
+ * or not a placeholder at all, are removed. Whitespace is collapsed, and a
+ * separator the `%%sep%%` placeholder would leave beside an empty placeholder
+ * is removed, whether it is at an end of the template or between two others.
+ *
+ * Only the separators the template writes are removed. A separator that is
+ * part of a value, eg a post titled "For the love of -", is the value's own
+ * and is kept: the template is divided at its `%%sep%%` tokens before its
+ * values are replaced, so the two can be told apart.
  *
  * The block editor has an implementation of this, which the tests of both
  * check against the same cases. See `src/editor/placeholders.js`.
@@ -196,7 +214,48 @@ function replace_values( $template, $values ) {
 		return '';
 	}
 
-	$replaced = str_replace( array_keys( $values ), array_values( $values ), $template );
+	$separator = array_key_exists( get_token( 'sep' ), $values )
+		? (string) $values[ get_token( 'sep' ) ]
+		: (string) Settings\get_setting( 'title_separator' );
+
+	/*
+	 * The template is divided at its separators before its values are
+	 * replaced, so a separator the template writes is told apart from one
+	 * that is part of a value. The parts that are left empty are dropped,
+	 * with the separators that would have been beside them.
+	 */
+	$parts = array_map(
+		static function ( $part ) use ( $values ) {
+			return replace_part( $part, $values );
+		},
+		explode( get_token( 'sep' ), $template )
+	);
+
+	$parts = array_filter(
+		$parts,
+		static function ( $part ) {
+			return '' !== $part;
+		}
+	);
+
+	$glue = '' === $separator ? ' ' : " {$separator} ";
+
+	return trim( implode( $glue, $parts ) );
+}
+
+/**
+ * Replace the tokens of a part of a template.
+ *
+ * A part is what lies between two of the template's separators, so it has no
+ * separator of its own to replace.
+ *
+ * @param string   $part   The part of the template.
+ * @param string[] $values The values of the placeholders, keyed by token.
+ * @return string The part with its placeholders replaced, an empty string if
+ *                it is replaced by nothing.
+ */
+function replace_part( $part, $values ) {
+	$replaced = str_replace( array_keys( $values ), array_values( $values ), $part );
 
 	// Remove the tokens that have no value.
 	$replaced = (string) preg_replace( '/%%[a-z0-9_]+%%/i', '', $replaced );
@@ -219,23 +278,15 @@ const WHITESPACE = ' \t\n\r\f\v';
 /**
  * Tidy a template with its placeholders replaced.
  *
- * Collapses whitespace and removes a separator left at either end by an empty
- * placeholder.
+ * Collapses whitespace and trims the text. The separators of a template are
+ * removed by `replace_values()`, which knows which of them the template
+ * wrote.
  *
  * @param string $text The text.
  * @return string The tidied text.
  */
 function tidy( $text ) {
 	$text = (string) preg_replace( '/[' . WHITESPACE . ']+/u', ' ', $text );
-	$text = trim( $text );
-
-	$separator = (string) Settings\get_setting( 'title_separator' );
-
-	if ( '' !== $separator ) {
-		$quoted = preg_quote( $separator, '/' );
-		$space  = '[' . WHITESPACE . ']*';
-		$text   = (string) preg_replace( "/^(?:{$quoted}{$space})+|(?:{$space}{$quoted})+$/u", '', $text );
-	}
 
 	return trim( $text );
 }
@@ -251,6 +302,9 @@ function get_value( $name, $queried_object = null ) {
 	switch ( $name ) {
 		case 'sitename':
 			return (string) get_bloginfo( 'name' );
+
+		case 'sitedesc':
+			return (string) get_bloginfo( 'description' );
 
 		case 'sep':
 			return (string) Settings\get_setting( 'title_separator' );
@@ -279,6 +333,10 @@ function get_value( $name, $queried_object = null ) {
 
 		case 'term_hierarchy':
 			return get_term_hierarchy( $queried_object );
+
+		case 'pf_single':
+		case 'pf_plural':
+			return get_post_format_name( $queried_object, $name );
 
 		case 'term_description':
 			return $queried_object instanceof WP_Term ? MetaDescription\clean_description( $queried_object->description ) : '';
@@ -425,6 +483,84 @@ function get_post_type_label( $queried_object, $name ) {
 	return 'pt_single' === $name
 		? (string) $post_type->labels->singular_name
 		: (string) $post_type->labels->name;
+}
+
+/**
+ * Get the names of the post formats, in the singular and the plural.
+ *
+ * WordPress names a post format in the singular alone, in
+ * `get_post_format_string()`, and names the term it stores a format as after
+ * the format's slug, eg `post-format-aside`. An archive is of every post of
+ * the format, so the plural is the name it needs.
+ *
+ * @return array[] {
+ *     Names, keyed by format slug.
+ *
+ *     @type string $single The format's name.
+ *     @type string $plural The format's name in the plural.
+ * }
+ */
+function get_post_format_names() {
+	return array(
+		'aside'   => array(
+			'single' => _x( 'Aside', 'Post format', 'very-basic-seo' ),
+			'plural' => _x( 'Asides', 'Post format', 'very-basic-seo' ),
+		),
+		'chat'    => array(
+			'single' => _x( 'Chat', 'Post format', 'very-basic-seo' ),
+			'plural' => _x( 'Chats', 'Post format', 'very-basic-seo' ),
+		),
+		'gallery' => array(
+			'single' => _x( 'Gallery', 'Post format', 'very-basic-seo' ),
+			'plural' => _x( 'Galleries', 'Post format', 'very-basic-seo' ),
+		),
+		'link'    => array(
+			'single' => _x( 'Link', 'Post format', 'very-basic-seo' ),
+			'plural' => _x( 'Links', 'Post format', 'very-basic-seo' ),
+		),
+		'image'   => array(
+			'single' => _x( 'Image', 'Post format', 'very-basic-seo' ),
+			'plural' => _x( 'Images', 'Post format', 'very-basic-seo' ),
+		),
+		'quote'   => array(
+			'single' => _x( 'Quote', 'Post format', 'very-basic-seo' ),
+			'plural' => _x( 'Quotes', 'Post format', 'very-basic-seo' ),
+		),
+		'status'  => array(
+			'single' => _x( 'Status', 'Post format', 'very-basic-seo' ),
+			'plural' => _x( 'Statuses', 'Post format', 'very-basic-seo' ),
+		),
+		'video'   => array(
+			'single' => _x( 'Video', 'Post format', 'very-basic-seo' ),
+			'plural' => _x( 'Videos', 'Post format', 'very-basic-seo' ),
+		),
+		'audio'   => array(
+			'single' => _x( 'Audio', 'Post format', 'very-basic-seo' ),
+			'plural' => _x( 'Audio', 'Post format', 'very-basic-seo' ),
+		),
+	);
+}
+
+/**
+ * Get the name of a post format archive's format.
+ *
+ * @param mixed  $queried_object The queried object.
+ * @param string $name           Placeholder name, pf_single or pf_plural.
+ * @return string The format's name, an empty string if there is no format.
+ */
+function get_post_format_name( $queried_object, $name ) {
+	if ( ! $queried_object instanceof WP_Term || 'post_format' !== $queried_object->taxonomy ) {
+		return '';
+	}
+
+	$slug  = str_replace( 'post-format-', '', $queried_object->slug );
+	$names = get_post_format_names();
+
+	if ( ! isset( $names[ $slug ] ) ) {
+		return '';
+	}
+
+	return 'pf_single' === $name ? $names[ $slug ]['single'] : $names[ $slug ]['plural'];
 }
 
 /**

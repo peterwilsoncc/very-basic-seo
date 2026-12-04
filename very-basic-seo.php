@@ -30,6 +30,7 @@ require_once __DIR__ . '/inc/canonical.php';
 require_once __DIR__ . '/inc/rel-navigation.php';
 require_once __DIR__ . '/inc/placeholders.php';
 require_once __DIR__ . '/inc/meta-description.php';
+require_once __DIR__ . '/inc/titles.php';
 require_once __DIR__ . '/inc/robots.php';
 require_once __DIR__ . '/inc/sitemaps.php';
 require_once __DIR__ . '/inc/settings.php';

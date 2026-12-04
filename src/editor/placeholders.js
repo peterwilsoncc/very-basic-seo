@@ -18,6 +18,10 @@
  * JavaScript's own classes, which are not the same: `\s` matches a no-break
  * space in JavaScript and not in PHP, and `String.trim()` removes one where
  * PHP's `trim()` does not.
+ *
+ * Only the separators a template writes are removed. A separator that is part
+ * of a value, eg a post titled "For the love of -", is the value's own and is
+ * kept.
  */
 
 /**
@@ -61,46 +65,43 @@ function trim( text ) {
 }
 
 /**
- * Escape a string for use in a regular expression.
+ * The separator's token, which divides a template into its parts.
  *
- * PHP's `preg_quote()` escapes more than this, a hyphen among them, but a
- * JavaScript expression in unicode mode only allows an escape of a character
- * that needs one. The characters escaped here are the ones that mean
- * something outside a character class, which is where the separator is used.
- *
- * @param {string} text The text.
- * @return {string} The escaped text.
+ * @type {string}
  */
-function escapeRegExp( text ) {
-	return text.replace( /[.*+?^${}()|[\]\\/]/gu, '\\$&' );
-}
+const SEP_TOKEN = '%%sep%%';
 
 /**
  * Tidy a template with its placeholders replaced.
  *
- * Collapses whitespace and removes a separator left at either end by an empty
- * placeholder.
+ * Collapses whitespace and trims the text. The separators of a template are
+ * removed by `replaceValues()`, which knows which of them the template wrote.
  *
- * @param {string} text      The text.
- * @param {string} separator The title separator.
+ * @param {string} text The text.
  * @return {string} The tidied text.
  */
-export function tidy( text, separator ) {
-	let tidied = trim( text.replace( WHITESPACE, ' ' ) );
+export function tidy( text ) {
+	return trim( text.replace( WHITESPACE, ' ' ) );
+}
 
-	if ( separator !== '' ) {
-		const quoted = escapeRegExp( separator );
+/**
+ * Replace the tokens of a part of a template.
+ *
+ * A part is what lies between two of the template's separators, so it has no
+ * separator of its own to replace.
+ *
+ * @param {string} part   The part of the template.
+ * @param {Object} values The values of the placeholders, keyed by token.
+ * @return {string} The part with its placeholders replaced.
+ */
+function replacePart( part, values ) {
+	// Replaced one after another, as PHP's str_replace() does.
+	const replaced = Object.keys( values ).reduce(
+		( text, token ) => text.split( token ).join( values[ token ] ),
+		part
+	);
 
-		tidied = tidied.replace(
-			new RegExp(
-				`^(?:${ quoted }[ \t\n\r\f\v]*)+|(?:[ \t\n\r\f\v]*${ quoted })+$`,
-				'gu'
-			),
-			''
-		);
-	}
-
-	return trim( tidied );
+	return tidy( replaced.replace( TOKEN, '' ) );
 }
 
 /**
@@ -120,13 +121,20 @@ export function replaceValues( template, values, separator ) {
 		return '';
 	}
 
-	// Replaced one after another, as PHP's str_replace() does.
-	const replaced = Object.keys( values ).reduce(
-		( text, token ) => text.split( token ).join( values[ token ] ),
-		template
-	);
+	const sep = SEP_TOKEN in values ? String( values[ SEP_TOKEN ] ) : separator;
 
-	return tidy( replaced.replace( TOKEN, '' ), separator );
+	/*
+	 * The template is divided at its separators before its values are
+	 * replaced, so a separator the template writes is told apart from one
+	 * that is part of a value. The parts that are left empty are dropped,
+	 * with the separators that would have been beside them.
+	 */
+	const parts = template
+		.split( SEP_TOKEN )
+		.map( ( part ) => replacePart( part, values ) )
+		.filter( ( part ) => part !== '' );
+
+	return trim( parts.join( sep === '' ? ' ' : ` ${ sep } ` ) );
 }
 
 /**

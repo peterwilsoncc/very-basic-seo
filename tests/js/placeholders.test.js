@@ -49,11 +49,11 @@ describe( 'replaceValues', () => {
 
 describe( 'tidy', () => {
 	it( 'collapses whitespace', () => {
-		expect( tidy( ' A \t post \n\n here ', '-' ) ).toBe( 'A post here' );
+		expect( tidy( ' A \t post \n\n here ' ) ).toBe( 'A post here' );
 	} );
 
-	it( 'leaves a separator in the middle alone', () => {
-		expect( tidy( 'A post - A site', '-' ) ).toBe( 'A post - A site' );
+	it( 'leaves the separators of the text alone', () => {
+		expect( tidy( 'A post - A site -' ) ).toBe( 'A post - A site -' );
 	} );
 } );
 

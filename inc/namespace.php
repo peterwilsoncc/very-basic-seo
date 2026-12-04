@@ -20,6 +20,7 @@ function bootstrap() {
 	Canonical\bootstrap();
 	RelNavigation\bootstrap();
 	MetaDescription\bootstrap();
+	Titles\bootstrap();
 	Robots\bootstrap();
 	Sitemaps\bootstrap();
 	Settings\bootstrap();

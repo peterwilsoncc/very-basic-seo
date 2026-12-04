@@ -7,10 +7,14 @@
  *
  * The settings are templates: they hold `%%placeholder%%` tokens, which are
  * replaced with the data of the request when the post is rendered. A template
- * is the plugin's working, not the post's description, so it follows Core's
- * pattern for the fields that are rendered before they are shown:
+ * is the plugin's working, not the post's title or description, so it follows
+ * Core's pattern for the fields that are rendered before they are shown:
  *
  *     "very_basic_seo": {
+ *         "title": {
+ *             "raw": "%%title%% %%sep%% %%sitename%%",
+ *             "rendered": "A post - A site"
+ *         },
  *         "description": {
  *             "raw": "%%excerpt%% %%sep%% %%sitename%%",
  *             "rendered": "An excerpt - A site"
@@ -46,6 +50,7 @@ namespace PWCC\VeryBasicSEO\Rest;
 
 use PWCC\VeryBasicSEO\MetaDescription;
 use PWCC\VeryBasicSEO\Robots;
+use PWCC\VeryBasicSEO\Titles;
 use WP_Error;
 use WP_Post;
 use WP_REST_Request;
@@ -112,6 +117,24 @@ function get_post_field_schema() {
 			'sanitize_callback' => null,
 		),
 		'properties'  => array(
+			'title'             => array(
+				'description' => __( 'The post\'s SEO title.', 'very-basic-seo' ),
+				'type'        => 'object',
+				'context'     => $public,
+				'properties'  => array(
+					'raw'      => array(
+						'description' => __( 'The title template of the post, as it is written, with its placeholders intact. An empty string for the post type\'s title.', 'very-basic-seo' ),
+						'type'        => 'string',
+						'context'     => array( 'edit' ),
+					),
+					'rendered' => array(
+						'description' => __( 'The document title rendered for the post, with its placeholders replaced.', 'very-basic-seo' ),
+						'type'        => 'string',
+						'context'     => $public,
+						'readonly'    => true,
+					),
+				),
+			),
 			'description'       => array(
 				'description' => __( 'The post\'s meta description.', 'very-basic-seo' ),
 				'type'        => 'object',
@@ -165,6 +188,9 @@ function get_post_field_schema() {
 function get_post_field( $post, $field_name, $request = null ) {
 	$post_id = isset( $post['id'] ) ? (int) $post['id'] : 0;
 	$data    = array(
+		'title'       => array(
+			'rendered' => Titles\get_rendered_title( $post_id ),
+		),
 		'description' => array(
 			'rendered' => MetaDescription\get_rendered_description( $post_id ),
 		),
@@ -177,6 +203,7 @@ function get_post_field( $post, $field_name, $request = null ) {
 		return $data;
 	}
 
+	$data['title']['raw']       = Titles\get_post_title_template( $post_id );
 	$data['description']['raw'] = MetaDescription\get_post_description_template( $post_id );
 	$data['robots']['raw']      = Robots\get_post_robots_settings( $post_id );
 	$data['generated_excerpt']  = MetaDescription\get_generated_excerpt( $post_id );
@@ -324,10 +351,11 @@ function get_written_directives( $raw ) {
  * @return true|WP_Error True on success, an error if the request can not be saved.
  */
 function update_post_field( $value, $post ) {
+	$title       = get_written_value( $value, 'title' );
 	$description = get_written_value( $value, 'description' );
 	$robots      = get_written_value( $value, 'robots' );
 
-	if ( ! $description && ! $robots ) {
+	if ( ! $title && ! $description && ! $robots ) {
 		return true;
 	}
 
@@ -340,8 +368,20 @@ function update_post_field( $value, $post ) {
 	}
 
 	// Null is the setting's default, as it is for post meta.
+	if ( $title && null === $title[0] ) {
+		$title[0] = '';
+	}
+
 	if ( $description && null === $description[0] ) {
 		$description[0] = '';
+	}
+
+	if ( $title && ! is_string( $title[0] ) ) {
+		return new WP_Error(
+			'very_basic_seo_invalid_title',
+			__( 'The SEO title must be a string.', 'very-basic-seo' ),
+			array( 'status' => 400 )
+		);
 	}
 
 	if ( $description && ! is_string( $description[0] ) ) {
@@ -362,6 +402,10 @@ function update_post_field( $value, $post ) {
 	 * A setting the post already has is not stored, so a value that is not
 	 * stored is not a failure: see each setting's `prevent_storing_default()`.
 	 */
+	if ( $title ) {
+		update_post_meta( $post->ID, Titles\META_KEY, $title[0] );
+	}
+
 	if ( $description ) {
 		update_post_meta( $post->ID, MetaDescription\META_KEY, $description[0] );
 	}

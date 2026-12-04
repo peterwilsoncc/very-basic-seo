@@ -114,9 +114,22 @@ class Test_Titles extends Test_Case {
 			)
 		);
 
+		/*
+		 * Enough posts for the category and author archives to have a second
+		 * page, as the test case sets two posts per page.
+		 */
+		$factory->post->create_many(
+			3,
+			array(
+				'post_date'     => $date,
+				'post_author'   => self::$ids['author'],
+				'post_category' => array( self::$ids['category'] ),
+			)
+		);
+
 		self::$ids['separator_post'] = $factory->post->create(
 			array(
-				'post_title' => 'For the love of -',
+				'post_title' => 'For the love of |',
 				'post_name'  => 'tt-separator-post',
 				'post_date'  => $date,
 			)
@@ -157,6 +170,16 @@ class Test_Titles extends Test_Case {
 	}
 
 	/**
+	 * Register post types used by the test class.
+	 *
+	 * The title meta is registered on init, and the test suite unregisters
+	 * every meta key as each test sets up.
+	 */
+	public function register_post_types() {
+		Titles\register_title_meta();
+	}
+
+	/**
 	 * Set up each test.
 	 *
 	 * The date format is set so the dates of a date archive's title do not
@@ -189,6 +212,24 @@ class Test_Titles extends Test_Case {
 	 */
 	public function replace_sitename( $title ) {
 		return str_replace( '{sitename}', (string) get_bloginfo( 'name' ), $title );
+	}
+
+	/**
+	 * Get an expected title, with the tokens of the test suite replaced.
+	 *
+	 * `{sitename}` is the site's title. `{core}` is the title Core gives the
+	 * request, which is what a request the plugin has no title for is left
+	 * with.
+	 *
+	 * @param string $expected The expected title.
+	 * @return string The expected title, with its tokens in place.
+	 */
+	public function expected_title( $expected ) {
+		if ( '{core}' === $expected ) {
+			return $this->get_core_document_title();
+		}
+
+		return $this->replace_sitename( $expected );
 	}
 
 	/**
@@ -436,7 +477,7 @@ class Test_Titles extends Test_Case {
 
 		$this->go_to( home_url( '/' ) );
 
-		$this->assertSame( $this->replace_sitename( $expected ), $this->get_current_document_title() );
+		$this->assertSame( $this->expected_title( $expected ), $this->get_current_document_title() );
 	}
 
 	/**
@@ -452,7 +493,7 @@ class Test_Titles extends Test_Case {
 			'the default template'          => array( '%%sitename%% %%sep%% %%page%% %%sep%% %%sitedesc%%', '{sitename} - The site tagline.', false ),
 			'an empty setting defaults'     => array( '', '{sitename} - The site tagline.', false ),
 			'a setting with the page'       => array( '%%sitename%% %%sep%% %%page%%', '{sitename}', false ),
-			'a setting replaced by nothing' => array( '%%page%%', '', false ),
+			'a setting replaced by nothing' => array( '%%page%%', '{core}', false ),
 		);
 	}
 
@@ -518,9 +559,13 @@ class Test_Titles extends Test_Case {
 	/**
 	 * Test a separator that is part of a value is kept.
 	 *
-	 * A post titled "For the love of -" ends with the separator. The separator
+	 * A post titled "For the love of |" ends with the separator. The separator
 	 * is the title's, not one the template left behind, so it stays whether it
 	 * is at the end of the document title or not.
+	 *
+	 * The separator is a pipe rather than the default hyphen: WordPress
+	 * texturizes a post's title, and a hyphen at the end of one becomes an en
+	 * dash before the plugin sees it.
 	 *
 	 * @dataProvider data_document_title_separator_in_a_value
 	 *
@@ -528,7 +573,12 @@ class Test_Titles extends Test_Case {
 	 * @param string $expected Expected document title, `{sitename}` for the site's title.
 	 */
 	public function test_document_title_separator_in_a_value( $template, $expected ) {
-		$this->set_settings( array( 'post_type_titles' => array( 'post' => $template ) ) );
+		$this->set_settings(
+			array(
+				'title_separator'  => '|',
+				'post_type_titles' => array( 'post' => $template ),
+			)
+		);
 		$this->go_to( get_permalink( self::$ids['separator_post'] ) );
 
 		$this->assertSame( $this->replace_sitename( $expected ), $this->get_current_document_title() );
@@ -543,23 +593,23 @@ class Test_Titles extends Test_Case {
 		return array(
 			'the default template'        => array(
 				'%%title%% %%sep%% %%page%% %%sep%% %%sitename%%',
-				'For the love of - - {sitename}',
+				'For the love of | | {sitename}',
 			),
 			'a separator after the value' => array(
 				'%%title%% %%sep%% %%sitename%%',
-				'For the love of - - {sitename}',
+				'For the love of | | {sitename}',
 			),
 			'the value at the end'        => array(
 				'%%sitename%% %%sep%% %%title%%',
-				'{sitename} - For the love of -',
+				'{sitename} | For the love of |',
 			),
 			'the value on its own'        => array(
 				'%%title%%',
-				'For the love of -',
+				'For the love of |',
 			),
 			'the value and an empty page' => array(
 				'%%title%% %%sep%% %%page%%',
-				'For the love of -',
+				'For the love of |',
 			),
 		);
 	}
@@ -621,7 +671,7 @@ class Test_Titles extends Test_Case {
 		$this->set_settings( array( 'post_type_titles' => array( 'post' => $template ) ) );
 		$this->go_to( get_permalink( self::$ids['post'] ) );
 
-		$this->assertSame( $this->replace_sitename( $expected ), $this->get_current_document_title() );
+		$this->assertSame( $this->expected_title( $expected ), $this->get_current_document_title() );
 	}
 
 	/**
@@ -657,11 +707,11 @@ class Test_Titles extends Test_Case {
 			),
 			'a template of a separator'  => array(
 				'%%sep%% %%page%% %%sep%%',
-				'',
+				'{core}',
 			),
 			'a template without a value' => array(
 				'%%page%%',
-				'',
+				'{core}',
 			),
 		);
 	}
@@ -707,7 +757,12 @@ class Test_Titles extends Test_Case {
 	 * The title is rendered by Core's `wp_head` callback, which escapes it.
 	 */
 	public function test_document_title_rendered_in_head() {
-		add_theme_support( 'title-tag' );
+		/*
+		 * Set rather than added: `add_theme_support()` is for a theme loading,
+		 * and notices that it is called after `wp_loaded`.
+		 */
+		// phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Simulating a theme that supports the title tag.
+		$GLOBALS['_wp_theme_features']['title-tag'] = true;
 
 		$this->set_settings( array( 'post_type_titles' => array( 'post' => '%%title%% %%sep%% %%sitename%%' ) ) );
 		$this->go_to( get_permalink( self::$ids['post'] ) );

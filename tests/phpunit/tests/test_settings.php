@@ -925,7 +925,8 @@ class Test_Settings extends Test_Case {
 			'taxonomy title'          => array( 'very_basic_seo_taxonomy_titles_category', 'taxonomy' ),
 			'date archive title'      => array( 'very_basic_seo_archive_titles_date', 'date' ),
 			'author archive title'    => array( 'very_basic_seo_archive_titles_author', 'author' ),
-			'post format description' => array( 'very_basic_seo_archive_descriptions_post_format', 'taxonomy' ),
+			'post format title'       => array( 'very_basic_seo_archive_titles_post_format', 'post_format' ),
+			'post format description' => array( 'very_basic_seo_archive_descriptions_post_format', 'post_format' ),
 		);
 	}
 
@@ -1155,7 +1156,7 @@ class Test_Settings extends Test_Case {
 	 */
 	public function test_default_taxonomy_title() {
 		$this->assertSame(
-			'%%term_title%% %%sep%% %%sitename%%',
+			'%%term_title%% %%sep%% %%page%% %%sep%% %%sitename%%',
 			Settings\get_default_taxonomy_title()
 		);
 	}
@@ -1310,9 +1311,9 @@ class Test_Settings extends Test_Case {
 	 */
 	public function data_default_archive_title() {
 		return array(
-			'date'           => array( 'date', '%%date%% %%sep%% %%sitename%%' ),
-			'author'         => array( 'author', '%%author%% %%sep%% %%sitename%%' ),
-			'post format'    => array( 'post_format', '%%term_title%% %%sep%% %%sitename%%' ),
+			'date'           => array( 'date', '%%date%% %%sep%% %%page%% %%sep%% %%sitename%%' ),
+			'author'         => array( 'author', '%%author%% %%sep%% %%page%% %%sep%% %%sitename%%' ),
+			'post format'    => array( 'post_format', '%%pf_plural%% %%sep%% %%page%% %%sep%% %%sitename%%' ),
 			'not an archive' => array( 'nonsense', '' ),
 		);
 	}

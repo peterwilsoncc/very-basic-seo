@@ -77,6 +77,7 @@ function bootstrap() {
 function get_default_settings() {
 	return array(
 		'title_separator'                    => '-',
+		'home_title'                         => '',
 		'home_description'                   => '',
 		'organization_name'                  => '',
 		'organization_logo'                  => 0,
@@ -201,7 +202,7 @@ function get_archive_settings() {
 		),
 		'noindex_post_format_archives' => array(
 			'key'     => 'post_format',
-			'context' => 'taxonomy',
+			'context' => 'post_format',
 			'title'   => __( 'Post format archives', 'very-basic-seo' ),
 			'label'   => __( 'Hide post format archives from search engines', 'very-basic-seo' ),
 		),
@@ -265,6 +266,43 @@ function get_setting( $name ) {
 }
 
 /**
+ * Get the title the front page has when it has none of its own.
+ *
+ * The site's title, the page of the front page being viewed, and the site's
+ * tagline, each kept apart by the title separator. The page is only there
+ * after the first: %%page%% is empty on it.
+ *
+ * @return string The default title template.
+ */
+function get_default_home_title() {
+	return implode(
+		' ',
+		array(
+			Placeholders\get_token( 'sitename' ),
+			Placeholders\get_token( 'sep' ),
+			Placeholders\get_token( 'page' ),
+			Placeholders\get_token( 'sep' ),
+			Placeholders\get_token( 'sitedesc' ),
+		)
+	);
+}
+
+/**
+ * Get the front page's title template.
+ *
+ * The setting is used whichever page the front page displays, the latest
+ * posts or a static page: the front page is the front page.
+ *
+ * @return string The title template.
+ */
+function get_home_title() {
+	$template = get_setting( 'home_title' );
+	$template = is_string( $template ) ? trim( $template ) : '';
+
+	return '' === $template ? get_default_home_title() : $template;
+}
+
+/**
  * Get the title a post type's posts have when it has none of its own.
  *
  * The parts are the post's title, the page it is on, and the site's title,
@@ -301,7 +339,9 @@ function get_default_post_type_description() {
 /**
  * Get the title a taxonomy's terms have when it has none of its own.
  *
- * The term's own title and the site's, kept apart by the title separator.
+ * The term's own title, the page of the archive being viewed, and the site's
+ * title, each kept apart by the title separator. The page is only there after
+ * the first: %%page%% is empty on it.
  *
  * @return string The default title template.
  */
@@ -310,6 +350,8 @@ function get_default_taxonomy_title() {
 		' ',
 		array(
 			Placeholders\get_token( 'term_title' ),
+			Placeholders\get_token( 'sep' ),
+			Placeholders\get_token( 'page' ),
 			Placeholders\get_token( 'sep' ),
 			Placeholders\get_token( 'sitename' ),
 		)
@@ -328,10 +370,10 @@ function get_default_taxonomy_description() {
 /**
  * Get the title an archive has when it has none of its own.
  *
- * What the archive is of and the site's title, kept apart by the title
- * separator. The archive's subject is the date of a date archive, the
- * author's name of an author archive, and the format's name of a post format
- * archive.
+ * What the archive is of, the page being viewed, and the site's title, each
+ * kept apart by the title separator. The archive's subject is the date of a
+ * date archive, the author's name of an author archive, and the format's name
+ * in the plural of a post format archive.
  *
  * @param string $key Archive key: date, author or post_format.
  * @return string The default title template, an empty string for an archive
@@ -341,7 +383,7 @@ function get_default_archive_title( $key ) {
 	$subjects = array(
 		'date'        => 'date',
 		'author'      => 'author',
-		'post_format' => 'term_title',
+		'post_format' => 'pf_plural',
 	);
 
 	if ( ! isset( $subjects[ $key ] ) ) {
@@ -352,6 +394,8 @@ function get_default_archive_title( $key ) {
 		' ',
 		array(
 			Placeholders\get_token( $subjects[ $key ] ),
+			Placeholders\get_token( 'sep' ),
+			Placeholders\get_token( 'page' ),
 			Placeholders\get_token( 'sep' ),
 			Placeholders\get_token( 'sitename' ),
 		)
@@ -566,6 +610,7 @@ function get_rest_schema_properties() {
 			'type' => 'string',
 			'enum' => get_title_separators(),
 		),
+		'home_title'                         => $string,
 		'home_description'                   => $string,
 		'organization_name'                  => $string,
 		'organization_logo'                  => $integer,
@@ -610,6 +655,15 @@ function sanitize_settings( $settings ) {
 
 	if ( ! is_array( $settings ) ) {
 		return $sanitized;
+	}
+
+	if ( isset( $settings['home_title'] ) ) {
+		$sanitized['home_title'] = sanitize_title_template( $settings['home_title'] );
+
+		// The default is what the front page has without a title of its own.
+		if ( get_default_home_title() === $sanitized['home_title'] ) {
+			$sanitized['home_title'] = '';
+		}
 	}
 
 	if ( isset( $settings['home_description'] ) ) {
@@ -914,13 +968,25 @@ function register_general_fields() {
 		__NAMESPACE__ . '\\render_radio_field',
 		$page,
 		'very_basic_seo_titles',
-		unimplemented(
-			array(
-				'setting'     => 'title_separator',
-				'options'     => array_combine( get_title_separators(), get_title_separators() ),
-				'legend'      => __( 'Title separator', 'very-basic-seo' ),
-				'description' => __( 'The symbol the %%sep%% variable is replaced with. Titles are not implemented, but the variable can be used in a description.', 'very-basic-seo' ),
-			)
+		array(
+			'setting'     => 'title_separator',
+			'options'     => array_combine( get_title_separators(), get_title_separators() ),
+			'legend'      => __( 'Title separator', 'very-basic-seo' ),
+			'description' => __( 'The symbol the %%sep%% variable is replaced with.', 'very-basic-seo' ),
+		)
+	);
+
+	add_settings_field(
+		'very_basic_seo_home_title',
+		__( 'Home page title', 'very-basic-seo' ),
+		__NAMESPACE__ . '\\render_text_field',
+		$page,
+		'very_basic_seo_titles',
+		array(
+			'label_for'    => 'very_basic_seo_home_title',
+			'setting'      => 'home_title',
+			'placeholders' => 'home',
+			'description'  => __( 'The title of the front page, whether it displays the latest posts or a static page.', 'very-basic-seo' ),
 		)
 	);
 
@@ -1076,13 +1142,11 @@ function register_post_types_fields() {
 			__NAMESPACE__ . '\\render_text_field',
 			$page,
 			$section,
-			unimplemented(
-				array(
-					'label_for'    => "very_basic_seo_post_type_titles_{$post_type}",
-					'setting'      => 'post_type_titles',
-					'key'          => $post_type,
-					'placeholders' => 'post',
-				)
+			array(
+				'label_for'    => "very_basic_seo_post_type_titles_{$post_type}",
+				'setting'      => 'post_type_titles',
+				'key'          => $post_type,
+				'placeholders' => 'post',
 			)
 		);
 
@@ -1152,13 +1216,11 @@ function register_taxonomies_fields() {
 			__NAMESPACE__ . '\\render_text_field',
 			$page,
 			$section,
-			unimplemented(
-				array(
-					'label_for'    => "very_basic_seo_taxonomy_titles_{$taxonomy}",
-					'setting'      => 'taxonomy_titles',
-					'key'          => $taxonomy,
-					'placeholders' => 'taxonomy',
-				)
+			array(
+				'label_for'    => "very_basic_seo_taxonomy_titles_{$taxonomy}",
+				'setting'      => 'taxonomy_titles',
+				'key'          => $taxonomy,
+				'placeholders' => 'taxonomy',
 			)
 		);
 
@@ -1222,13 +1284,11 @@ function register_archives_fields() {
 			__NAMESPACE__ . '\\render_text_field',
 			$page,
 			$section,
-			unimplemented(
-				array(
-					'label_for'    => "very_basic_seo_archive_titles_{$key}",
-					'setting'      => 'archive_titles',
-					'key'          => $key,
-					'placeholders' => $archive_setting['context'],
-				)
+			array(
+				'label_for'    => "very_basic_seo_archive_titles_{$key}",
+				'setting'      => 'archive_titles',
+				'key'          => $key,
+				'placeholders' => $archive_setting['context'],
 			)
 		);
 
