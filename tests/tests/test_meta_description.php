@@ -213,29 +213,6 @@ class Test_Meta_Description extends Test_Case {
 	}
 
 	/**
-	 * Get the meta descriptions rendered in the head of the current request.
-	 *
-	 * @return string[] The meta descriptions, decoded.
-	 */
-	public function get_rendered_meta_descriptions() {
-		$meta = $this->get_rendered_meta_tags();
-
-		return isset( $meta['description'] ) ? $meta['description'] : array();
-	}
-
-	/**
-	 * Get the meta description rendered in the head of the current request.
-	 *
-	 * @return string|false The meta description, false if there is none.
-	 */
-	public function get_current_meta_description() {
-		$descriptions = $this->get_rendered_meta_descriptions();
-		$this->assertLessThanOrEqual( 1, count( $descriptions ), 'There should be no more than one meta description.' );
-
-		return $descriptions ? $descriptions[0] : false;
-	}
-
-	/**
 	 * Test the meta description with the latest posts shown on the front page.
 	 *
 	 * @dataProvider data_meta_description

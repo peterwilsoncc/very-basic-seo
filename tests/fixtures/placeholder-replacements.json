@@ -1,0 +1,154 @@
+[
+	{
+		"name": "a value replaces its token",
+		"template": "Read %%title%% on %%sitename%%.",
+		"values": { "%%title%%": "A post", "%%sitename%%": "A site" },
+		"separator": "-",
+		"expected": "Read A post on A site."
+	},
+	{
+		"name": "a token with no value is removed",
+		"template": "Read %%title%% by %%author%%.",
+		"values": { "%%title%%": "A post" },
+		"separator": "-",
+		"expected": "Read A post by ."
+	},
+	{
+		"name": "a token that is not a placeholder is removed",
+		"template": "%%title%% %%not_a_placeholder%%",
+		"values": { "%%title%%": "A post" },
+		"separator": "-",
+		"expected": "A post"
+	},
+	{
+		"name": "a token of the wrong case is removed",
+		"template": "%%TITLE%% %%Sitename%%",
+		"values": { "%%title%%": "A post", "%%sitename%%": "A site" },
+		"separator": "-",
+		"expected": ""
+	},
+	{
+		"name": "values are replaced one after another",
+		"template": "%%title%%",
+		"values": { "%%title%%": "A %%sitename%% post", "%%sitename%%": "nested" },
+		"separator": "-",
+		"expected": "A nested post"
+	},
+	{
+		"name": "a value is not replaced by a token replaced before it",
+		"template": "%%sitename%% %%title%%",
+		"values": { "%%sitename%%": "A site", "%%title%%": "A %%sitename%% post" },
+		"separator": "-",
+		"expected": "A site A post"
+	},
+	{
+		"name": "whitespace is collapsed",
+		"template": "A  post \t with \n\n space",
+		"values": {},
+		"separator": "-",
+		"expected": "A post with space"
+	},
+	{
+		"name": "a no-break space is left alone",
+		"template": " A post ",
+		"values": {},
+		"separator": "-",
+		"expected": " A post "
+	},
+	{
+		"name": "a separator left at the start is removed",
+		"template": "%%page%% %%sep%% %%title%%",
+		"values": { "%%page%%": "", "%%sep%%": "-", "%%title%%": "A post" },
+		"separator": "-",
+		"expected": "A post"
+	},
+	{
+		"name": "a separator left at the end is removed",
+		"template": "%%title%% %%sep%% %%page%%",
+		"values": { "%%title%%": "A post", "%%sep%%": "-", "%%page%%": "" },
+		"separator": "-",
+		"expected": "A post"
+	},
+	{
+		"name": "separators left at both ends are removed",
+		"template": "%%sep%% %%title%% %%sep%%",
+		"values": { "%%sep%%": "-", "%%title%%": "A post" },
+		"separator": "-",
+		"expected": "A post"
+	},
+	{
+		"name": "repeated separators at an end are removed",
+		"template": "%%sep%% %%sep%% %%title%%",
+		"values": { "%%sep%%": "-", "%%title%%": "A post" },
+		"separator": "-",
+		"expected": "A post"
+	},
+	{
+		"name": "a separator left in the middle is kept",
+		"template": "%%title%% %%sep%% %%page%% %%sep%% %%sitename%%",
+		"values": {
+			"%%title%%": "A post",
+			"%%sep%%": "-",
+			"%%page%%": "",
+			"%%sitename%%": "A site"
+		},
+		"separator": "-",
+		"expected": "A post - - A site"
+	},
+	{
+		"name": "a separator of regular expression characters is matched literally",
+		"template": "%%sep%% %%title%% %%sep%%",
+		"values": { "%%sep%%": "|", "%%title%%": "A post" },
+		"separator": "|",
+		"expected": "A post"
+	},
+	{
+		"name": "a multibyte separator is removed",
+		"template": "%%sep%% %%title%% %%sep%%",
+		"values": { "%%sep%%": "—", "%%title%%": "A post" },
+		"separator": "—",
+		"expected": "A post"
+	},
+	{
+		"name": "a separator is not removed from the middle of a word",
+		"template": "%%title%%",
+		"values": { "%%title%%": "Mother-in-law" },
+		"separator": "-",
+		"expected": "Mother-in-law"
+	},
+	{
+		"name": "no separator leaves the text alone",
+		"template": "%%sep%% %%title%% %%sep%%",
+		"values": { "%%sep%%": "", "%%title%%": "- A post -" },
+		"separator": "",
+		"expected": "- A post -"
+	},
+	{
+		"name": "an empty template has no description",
+		"template": "",
+		"values": { "%%title%%": "A post" },
+		"separator": "-",
+		"expected": ""
+	},
+	{
+		"name": "a template of whitespace has no description",
+		"template": "  \n ",
+		"values": { "%%title%%": "A post" },
+		"separator": "-",
+		"expected": ""
+	},
+	{
+		"name": "a template replaced by nothing has no description",
+		"template": "%%title%% %%sep%%",
+		"values": { "%%title%%": "", "%%sep%%": "-" },
+		"separator": "-",
+		"expected": ""
+	},
+	{
+		"name": "a value of whitespace is collapsed away",
+		"template": "%%title%%",
+		"values": { "%%title%%": "   " },
+		"separator": "-",
+		"expected": ""
+	}
+]

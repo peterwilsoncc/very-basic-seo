@@ -9,10 +9,13 @@
 		"build": "wp-scripts build src/editor.js",
 		"start": "wp-scripts start src/editor.js",
 		"lint:js": "wp-scripts lint-js",
+		"test:unit": "wp-scripts test-unit-js",
 		"format": "wp-scripts format src",
 		"packages-update": "wp-scripts packages-update"
 	},
 	"devDependencies": {
-		"@wordpress/scripts": "^37.2.0"
+		"@wordpress/scripts": "^37.2.0",
+		"vite": "^8.4.1",
+		"vitest": "^5.1.2"
 	}
 }

@@ -14,6 +14,15 @@
  *
  * Titles are not implemented, so the preview shows what WordPress outputs
  * today: the post title, the core title separator and the site name.
+ *
+ * The description follows PHP: the post's own description, then its excerpt,
+ * then the post type's description, then the description generated from its
+ * content. The descriptions are templates, so their placeholders are replaced
+ * here as PHP replaces them. See placeholders.js.
+ *
+ * The generated description is made by PHP and read from the post's REST
+ * response, so it is as fresh as the last request the editor made: it catches
+ * up on a save or an autosave, and is stale in between.
  */
 
 /**
@@ -29,7 +38,9 @@ import { __ } from '@wordpress/i18n';
 /**
  * Internal dependencies
  */
+import { GENERATED_EXCERPT_FIELD, getPostTypeDescription } from './description';
 import { cutToWidth } from './measure';
+import { replace } from './placeholders';
 import { getPostTypeRobots } from './robots';
 
 /**
@@ -72,23 +83,29 @@ export function getBreadcrumb( url ) {
 /**
  * The post as a Google search result.
  *
- * @param {Object} props          Component props.
- * @param {string} props.postType Post type name.
- * @param {string} props.robots   The post's robots setting.
+ * @param {Object} props             Component props.
+ * @param {string} props.postType    Post type name.
+ * @param {string} props.robots      The post's robots setting.
+ * @param {string} props.description The post's description.
  * @return {Element} The preview.
  */
-export default function GooglePreview( { postType, robots } ) {
+export default function GooglePreview( { postType, robots, description } ) {
 	const [ device, setDevice ] = useState( 'mobile' );
-	const { title, excerpt, permalink, site } = useSelect( ( select ) => {
-		const editor = select( editorStore );
+	const { title, excerpt, generatedExcerpt, permalink, site } = useSelect(
+		( select ) => {
+			const editor = select( editorStore );
 
-		return {
-			title: editor.getEditedPostAttribute( 'title' ),
-			excerpt: editor.getEditedPostAttribute( 'excerpt' ),
-			permalink: editor.getPermalink(),
-			site: select( coreStore ).getEntityRecord( 'root', 'site' ),
-		};
-	}, [] );
+			return {
+				title: editor.getEditedPostAttribute( 'title' ),
+				excerpt: editor.getEditedPostAttribute( 'excerpt' ),
+				generatedExcerpt:
+					editor.getCurrentPost()?.[ GENERATED_EXCERPT_FIELD ],
+				permalink: editor.getPermalink(),
+				site: select( coreStore ).getEntityRecord( 'root', 'site' ),
+			};
+		},
+		[]
+	);
 
 	const siteName = site?.title || '';
 	const url = permalink || site?.url || '';
@@ -99,8 +116,19 @@ export default function GooglePreview( { postType, robots } ) {
 	const fullTitle = [ title || __( '(no title)', 'very-basic-seo' ) ]
 		.concat( siteName ? [ siteName ] : [] )
 		.join( ' - ' );
-	const description =
-		excerpt ||
+	/*
+	 * The values of the post being edited. The rest are PHP's, as they were
+	 * when the editor was loaded.
+	 */
+	const edited = {
+		'%%title%%': title || '',
+		'%%excerpt%%': excerpt?.trim() || generatedExcerpt || '',
+	};
+	const shown =
+		replace( description, edited ) ||
+		excerpt?.trim() ||
+		replace( getPostTypeDescription( postType ), edited ) ||
+		generatedExcerpt?.trim() ||
 		__(
 			'A description is generated from the content of this post.',
 			'very-basic-seo'
@@ -112,8 +140,8 @@ export default function GooglePreview( { postType, robots } ) {
 		[ fullTitle, device ]
 	);
 	const shownDescription = useMemo(
-		() => cutToWidth( description, 'description', device ),
-		[ description, device ]
+		() => cutToWidth( shown, 'description', device ),
+		[ shown, device ]
 	);
 
 	return (

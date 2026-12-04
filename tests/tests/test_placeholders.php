@@ -339,4 +339,65 @@ class Test_Placeholders extends Test_Case {
 			'separator only'     => array( '%%sep%%', '' ),
 		);
 	}
+
+	/**
+	 * Test the replacements the block editor's implementation is tested against.
+	 *
+	 * The block editor replaces placeholders of its own, so a description can
+	 * be previewed as it will be rendered. The two implementations are tested
+	 * against the same cases, in tests/fixtures/placeholder-replacements.json.
+	 * The editor's test is src/editor/test/placeholders.js.
+	 *
+	 * @dataProvider data_shared_replacements
+	 *
+	 * @param string   $template  The template.
+	 * @param string[] $values    The values of the placeholders, keyed by token.
+	 * @param string   $separator The title separator.
+	 * @param string   $expected  Expected result.
+	 */
+	public function test_shared_replacements( $template, $values, $separator, $expected ) {
+		$this->set_option( 'very_basic_seo', array( 'title_separator' => $separator ) );
+
+		$this->assertSame( $expected, Placeholders\replace_values( $template, $values ) );
+	}
+
+	/**
+	 * Data provider for test_shared_replacements.
+	 *
+	 * @return array[] Test data.
+	 */
+	public function data_shared_replacements() {
+		$cases = array();
+
+		foreach ( self::get_shared_replacement_cases() as $case ) {
+			$cases[ $case['name'] ] = array(
+				$case['template'],
+				$case['values'],
+				$case['separator'],
+				$case['expected'],
+			);
+		}
+
+		return $cases;
+	}
+
+	/**
+	 * Get the cases both implementations are tested against.
+	 *
+	 * @throws \RuntimeException If the cases can not be read.
+	 *
+	 * @return array[] The cases.
+	 */
+	public static function get_shared_replacement_cases() {
+		$path = dirname( __DIR__ ) . '/fixtures/placeholder-replacements.json';
+
+		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Reading a test fixture.
+		$cases = json_decode( (string) file_get_contents( $path ), true );
+
+		if ( ! is_array( $cases ) ) {
+			throw new \RuntimeException( 'The shared replacement cases could not be read.' );
+		}
+
+		return $cases;
+	}
 }

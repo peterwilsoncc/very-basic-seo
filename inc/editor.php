@@ -10,7 +10,9 @@
 
 namespace PWCC\VeryBasicSEO\Editor;
 
+use PWCC\VeryBasicSEO\Placeholders;
 use PWCC\VeryBasicSEO\Robots;
+use PWCC\VeryBasicSEO\Settings;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit; // Exit if accessed directly.
@@ -52,18 +54,26 @@ function get_build_dir() {
  * @return array {
  *     Editor data.
  *
- *     @type string[] $postTypeRobots Default robots setting, index or noindex, keyed by post type.
+ *     @type string[] $postTypeRobots       Default robots setting, index or noindex, keyed by post type.
+ *     @type string[] $postTypeDescriptions Description template of the post type, keyed by post type.
+ *     @type string   $separator            The title separator, the value of the `%%sep%%` placeholder.
+ *     @type string[] $placeholders         Value of every placeholder of the post context, keyed by token.
  * }
  */
 function get_editor_data() {
-	$post_type_robots = array();
+	$post_type_robots       = array();
+	$post_type_descriptions = array();
 
 	foreach ( Robots\get_supported_post_types() as $post_type ) {
-		$post_type_robots[ $post_type ] = Robots\get_post_type_robots( $post_type );
+		$post_type_robots[ $post_type ]       = Robots\get_post_type_robots( $post_type );
+		$post_type_descriptions[ $post_type ] = Settings\get_post_type_description( $post_type );
 	}
 
 	return array(
-		'postTypeRobots' => $post_type_robots,
+		'postTypeRobots'       => $post_type_robots,
+		'postTypeDescriptions' => $post_type_descriptions,
+		'separator'            => (string) Settings\get_setting( 'title_separator' ),
+		'placeholders'         => Placeholders\get_context_values( 'post', get_post() ),
 	);
 }
 

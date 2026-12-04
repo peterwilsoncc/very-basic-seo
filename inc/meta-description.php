@@ -5,10 +5,10 @@
  * Renders a `<meta name="description">` tag based on data WordPress already
  * stores:
  *
- * - Posts and pages: the excerpt, falling back to the post type's description
- *   setting, then to an excerpt generated from the content. Password
- *   protected posts have no description. Pages are given excerpt support, as
- *   WordPress does not support them by default.
+ * - Posts and pages: the post's own description, falling back to the excerpt,
+ *   then to the post type's description setting, then to an excerpt generated
+ *   from the content. Password protected posts have no description. Pages are
+ *   given excerpt support, as WordPress does not support them by default.
  * - Posts page: the page's excerpt.
  * - Terms: the term description, falling back to the taxonomy's setting.
  * - Authors: the author's biographical info, falling back to the author
@@ -19,8 +19,12 @@
  * The home page description setting takes priority on the front page,
  * whether it displays the latest posts or a static page.
  *
- * The settings are templates: their placeholders are replaced with the data
- * of the request being rendered.
+ * A post's own description is stored in post meta, written in the block
+ * editor and saved with the post via the REST API. A description matching the
+ * post type's setting is not stored: it is what the post already has.
+ *
+ * The settings and the post's own description are templates: their
+ * placeholders are replaced with the data of the request being rendered.
  *
  * Descriptions have HTML removed and whitespace collapsed. No tag is rendered
  * if the description is empty.
@@ -31,6 +35,7 @@
 namespace PWCC\VeryBasicSEO\MetaDescription;
 
 use PWCC\VeryBasicSEO\Placeholders;
+use PWCC\VeryBasicSEO\Robots;
 use PWCC\VeryBasicSEO\Settings;
 use WP_Post;
 use WP_Term;
@@ -41,12 +46,33 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
+ * Meta key storing a post's description.
+ *
+ * @var string
+ */
+const META_KEY = '_very_basic_seo_search_description';
+
+/**
+ * Name of the REST API field holding a post's generated excerpt.
+ *
+ * @var string
+ */
+const REST_FIELD = 'very_basic_seo_generated_excerpt';
+
+/**
  * Bootstrap the meta description functionality.
  */
 function bootstrap() {
 	// Render alongside the title tag, which Core renders at priority 1.
 	add_action( 'wp_head', __NAMESPACE__ . '\\render_meta_description', 1 );
 	add_action( 'init', __NAMESPACE__ . '\\add_page_excerpt_support' );
+
+	// Run late so post types registered on init are included.
+	add_action( 'init', __NAMESPACE__ . '\\register_description_meta', 100 );
+	add_action( 'rest_api_init', __NAMESPACE__ . '\\register_rest_fields' );
+
+	add_filter( 'add_post_metadata', __NAMESPACE__ . '\\prevent_storing_default', 10, 4 );
+	add_filter( 'update_post_metadata', __NAMESPACE__ . '\\prevent_storing_default', 10, 4 );
 }
 
 /**
@@ -59,6 +85,168 @@ function bootstrap() {
  */
 function add_page_excerpt_support() {
 	add_post_type_support( 'page', 'excerpt' );
+}
+
+/**
+ * Register the description post meta for the supported post types.
+ *
+ * The meta is available to the REST API, used by the block editor to update
+ * it. Post meta is only included in the REST API for post types supporting
+ * custom fields, so support is added.
+ */
+function register_description_meta() {
+	foreach ( Robots\get_supported_post_types() as $post_type ) {
+		if ( ! post_type_supports( $post_type, 'custom-fields' ) ) {
+			add_post_type_support( $post_type, 'custom-fields' );
+		}
+
+		register_post_meta(
+			$post_type,
+			META_KEY,
+			array(
+				'type'              => 'string',
+				'description'       => __( 'The post\'s meta description, which may contain placeholders. An empty string for the post type\'s description.', 'very-basic-seo' ),
+				'single'            => true,
+				'default'           => '',
+				'sanitize_callback' => __NAMESPACE__ . '\\sanitize_description_meta',
+				'auth_callback'     => __NAMESPACE__ . '\\can_edit_description_meta',
+				'show_in_rest'      => true,
+			)
+		);
+	}
+}
+
+/**
+ * Sanitize the description post meta.
+ *
+ * The description is a template: it is sanitized as the settings holding
+ * templates are, so its placeholders survive.
+ *
+ * @param mixed $value Meta value.
+ * @return string The sanitized description.
+ */
+function sanitize_description_meta( $value ) {
+	return Settings\sanitize_description_template( $value );
+}
+
+/**
+ * Whether the user can edit a post's description meta.
+ *
+ * @param bool   $allowed  Whether the user can edit the meta.
+ * @param string $meta_key The meta key.
+ * @param int    $post_id  The post ID.
+ * @param int    $user_id  The user ID.
+ * @return bool Whether the user can edit the meta.
+ */
+function can_edit_description_meta( $allowed, $meta_key, $post_id, $user_id ) {
+	return user_can( $user_id, 'edit_post', $post_id );
+}
+
+/**
+ * Prevent a post's description being stored when it is the post type's.
+ *
+ * A description matching the post type's description setting, and an empty
+ * description, are what the post has without a description of its own, so the
+ * meta is deleted instead of being stored.
+ *
+ * @param null|bool $check      Whether to short-circuit storing the meta.
+ * @param int       $post_id    The post ID.
+ * @param string    $meta_key   The meta key.
+ * @param mixed     $meta_value The meta value.
+ * @return null|bool Null to store the meta, true if the meta was deleted instead.
+ */
+function prevent_storing_default( $check, $post_id, $meta_key, $meta_value ) {
+	if ( META_KEY !== $meta_key || null !== $check ) {
+		return $check;
+	}
+
+	if ( ! is_default_description( $post_id, $meta_value ) ) {
+		return $check;
+	}
+
+	delete_post_meta( $post_id, META_KEY );
+	return true;
+}
+
+/**
+ * Whether a description is the one the post has without one of its own.
+ *
+ * @param int   $post_id     The post ID.
+ * @param mixed $description The description.
+ * @return bool Whether the description is the post type's.
+ */
+function is_default_description( $post_id, $description ) {
+	if ( ! is_string( $description ) ) {
+		return true;
+	}
+
+	$description = trim( $description );
+
+	if ( '' === $description ) {
+		return true;
+	}
+
+	$post = get_post( $post_id );
+
+	if ( ! $post instanceof WP_Post ) {
+		return false;
+	}
+
+	return Settings\get_post_type_description( $post->post_type ) === $description;
+}
+
+/**
+ * Get a post's own description template.
+ *
+ * @param WP_Post|int $post The post.
+ * @return string The description template, an empty string if the post has none.
+ */
+function get_post_description_template( $post ) {
+	$post = get_post( $post );
+
+	if ( ! $post instanceof WP_Post ) {
+		return '';
+	}
+
+	$template = get_post_meta( $post->ID, META_KEY, true );
+
+	return is_string( $template ) ? trim( $template ) : '';
+}
+
+/**
+ * Register the REST API fields.
+ *
+ * The generated excerpt is the description a post falls back to when it has
+ * no excerpt. The block editor shows it in its preview of the post as a
+ * search result, where it is only as fresh as the last request: it is
+ * generated from the saved content, not the content being edited.
+ */
+function register_rest_fields() {
+	foreach ( Robots\get_supported_post_types() as $post_type ) {
+		register_rest_field(
+			$post_type,
+			REST_FIELD,
+			array(
+				'get_callback' => __NAMESPACE__ . '\\get_rest_generated_excerpt',
+				'schema'       => array(
+					'type'        => 'string',
+					'description' => __( 'The description generated from the post\'s content, used when it has no excerpt.', 'very-basic-seo' ),
+					'context'     => array( 'edit' ),
+					'readonly'    => true,
+				),
+			)
+		);
+	}
+}
+
+/**
+ * Get a post's generated excerpt for the REST API.
+ *
+ * @param array $post The post, as prepared for the response.
+ * @return string The generated excerpt, an empty string if there is none.
+ */
+function get_rest_generated_excerpt( $post ) {
+	return get_generated_excerpt( $post['id'] ?? 0 );
 }
 
 /**
@@ -154,8 +342,9 @@ function get_meta_description() {
 /**
  * Get the meta description of a singular request.
  *
- * The post's own excerpt is used first, then the post type's description
- * setting, then an excerpt generated from the post's content.
+ * The post's own description is used first, then its excerpt, then the post
+ * type's description setting, then an excerpt generated from the post's
+ * content.
  *
  * @param WP_Post|mixed $post The post.
  * @return string The meta description, an empty string if there is none.
@@ -163,6 +352,16 @@ function get_meta_description() {
 function get_singular_description( $post ) {
 	if ( ! $post instanceof WP_Post || '' !== $post->post_password ) {
 		return '';
+	}
+
+	$template = get_post_description_template( $post );
+
+	if ( '' !== $template ) {
+		$description = clean_description( Placeholders\replace( $template, 'post', $post ) );
+
+		if ( '' !== $description ) {
+			return $description;
+		}
 	}
 
 	$excerpt = clean_description( $post->post_excerpt );
@@ -219,11 +418,7 @@ function get_template_description( $setting, $key, $context, $queried_object = n
  * Get the meta description of a post.
  *
  * Uses the post's excerpt, falling back to an excerpt generated from the
- * content. The generated excerpt is limited to the excerpt length used by
- * Core, without Core's "more" text.
- *
- * The content's filters are not applied to avoid other plugins' output, eg
- * sharing links, being included in the description.
+ * content.
  *
  * @param WP_Post|mixed $post The post.
  * @return string The meta description, an empty string if there is none.
@@ -236,6 +431,29 @@ function get_post_description( $post ) {
 	$excerpt = clean_description( $post->post_excerpt );
 	if ( '' !== $excerpt ) {
 		return $excerpt;
+	}
+
+	return get_generated_excerpt( $post );
+}
+
+/**
+ * Get the description generated from a post's content.
+ *
+ * The post's own excerpt is not considered: this is the description a post
+ * falls back to when it has none. The excerpt is limited to the excerpt
+ * length used by Core, without Core's "more" text.
+ *
+ * The content's filters are not applied to avoid other plugins' output, eg
+ * sharing links, being included in the description.
+ *
+ * @param WP_Post|int $post The post.
+ * @return string The generated excerpt, an empty string if there is none.
+ */
+function get_generated_excerpt( $post ) {
+	$post = get_post( $post );
+
+	if ( ! $post instanceof WP_Post || '' !== $post->post_password ) {
+		return '';
 	}
 
 	$content = strip_shortcodes( $post->post_content );

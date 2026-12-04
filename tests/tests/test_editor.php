@@ -8,6 +8,7 @@
 namespace PWCC\VeryBasicSEO\Tests;
 
 use PWCC\VeryBasicSEO\Editor;
+use PWCC\VeryBasicSEO\Placeholders;
 
 /**
  * Test the block editor integration.
@@ -114,6 +115,62 @@ class Test_Editor extends Test_Case {
 		$this->assertSame( 'noindex', $data['postTypeRobots']['page'], 'Pages should be hidden by default.' );
 		$this->assertSame( 'noindex', $data['postTypeRobots']['vbs_editor'], 'The custom post type should be hidden by default.' );
 		$this->assertArrayNotHasKey( 'attachment', $data['postTypeRobots'], 'Attachments should not be included.' );
+	}
+
+	/**
+	 * Test the editor data includes each supported post type's description template.
+	 */
+	public function test_editor_data_post_type_descriptions() {
+		register_post_type( 'vbs_editor', array( 'public' => true ) );
+		$this->set_option(
+			'very_basic_seo',
+			array( 'post_type_descriptions' => array( 'page' => 'The page description.' ) )
+		);
+
+		$data = Editor\get_editor_data();
+
+		$this->assertSame( '%%excerpt%%', $data['postTypeDescriptions']['post'], 'Posts should have the default template.' );
+		$this->assertSame( 'The page description.', $data['postTypeDescriptions']['page'], 'Pages should have their own template.' );
+		$this->assertSame( '%%excerpt%%', $data['postTypeDescriptions']['vbs_editor'], 'The custom post type should have the default template.' );
+		$this->assertArrayNotHasKey( 'attachment', $data['postTypeDescriptions'], 'Attachments should not be included.' );
+	}
+
+	/**
+	 * Test the editor data includes the placeholders of the post context.
+	 *
+	 * The editor replaces the placeholders of a description so it can be
+	 * previewed, using the values PHP gives it rather than a list of its own.
+	 */
+	public function test_editor_data_placeholders() {
+		$this->set_option( 'very_basic_seo', array( 'title_separator' => '|' ) );
+		$post_id = self::factory()->post->create( array( 'post_title' => 'A previewed post' ) );
+
+		// The post being edited is the global post, as it is on the editor screen.
+		$this->go_to( get_permalink( $post_id ) );
+
+		$data = Editor\get_editor_data();
+
+		$this->assertSame( '|', $data['separator'], 'The separator should be the title separator setting.' );
+		$this->assertSame( '|', $data['placeholders']['%%sep%%'], 'The separator placeholder should have the setting as its value.' );
+		$this->assertSame( 'A previewed post', $data['placeholders']['%%title%%'], 'The title placeholder should have the post\'s title.' );
+		$this->assertSame( get_option( 'blogname' ), $data['placeholders']['%%sitename%%'], 'The site name placeholder should have the site\'s title.' );
+		$this->assertArrayNotHasKey( '%%term_title%%', $data['placeholders'], 'Placeholders of other contexts should not be included.' );
+	}
+
+	/**
+	 * Test every placeholder of the post context is passed to the editor.
+	 *
+	 * The editor removes a token it has no value for, so a placeholder left
+	 * out would be dropped from a preview that PHP renders.
+	 */
+	public function test_editor_data_has_every_post_placeholder() {
+		$data   = Editor\get_editor_data();
+		$tokens = array_map(
+			'PWCC\VeryBasicSEO\Placeholders\get_token',
+			array_keys( Placeholders\get_context_placeholders( 'post' ) )
+		);
+
+		$this->assertSameSets( $tokens, array_keys( $data['placeholders'] ) );
 	}
 
 	/**

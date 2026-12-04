@@ -235,6 +235,29 @@ abstract class Test_Case extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Get the meta descriptions rendered in the head of the current request.
+	 *
+	 * @return string[] The meta descriptions, decoded.
+	 */
+	public function get_rendered_meta_descriptions() {
+		$meta = $this->get_rendered_meta_tags();
+
+		return isset( $meta['description'] ) ? $meta['description'] : array();
+	}
+
+	/**
+	 * Get the meta description rendered in the head of the current request.
+	 *
+	 * @return string|false The meta description, false if there is none.
+	 */
+	public function get_current_meta_description() {
+		$descriptions = $this->get_rendered_meta_descriptions();
+		$this->assertLessThanOrEqual( 1, count( $descriptions ), 'There should be no more than one meta description.' );
+
+		return $descriptions ? $descriptions[0] : false;
+	}
+
+	/**
 	 * Capture the response headers of a request via the `wp_headers` filter.
 	 *
 	 * Headers sent by `header()` can not be observed in the test suite as output

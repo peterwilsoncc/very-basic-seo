@@ -2,8 +2,10 @@
  * The settings shown in the post's Very Basic SEO modal.
  *
  * Every setting the plugin plans to offer per post is listed, so the modal
- * doubles as a checklist of what is still to come. Only the robots setting is
- * implemented: the rest are shown as disabled controls, flagged in red.
+ * doubles as a checklist of what is still to come. The settings that are not
+ * implemented are shown as disabled controls, flagged in red; the ones that
+ * are have a type of their own, which the modal renders with the control that
+ * saves them.
  */
 
 /**
@@ -33,7 +35,7 @@ export function getTabs() {
 				},
 				{
 					key: 'description',
-					type: 'textarea',
+					type: 'description',
 					label: __( 'Meta description', 'very-basic-seo' ),
 					help: __(
 						'Overrides the excerpt. Placeholder variables can be used.',

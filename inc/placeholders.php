@@ -153,23 +153,68 @@ function get_token( $name ) {
  *                if the template is empty or replaced by nothing.
  */
 function replace( $template, $context, $queried_object = null ) {
+	return replace_values( $template, get_context_values( $context, $queried_object ) );
+}
+
+/**
+ * Get the value of every placeholder of a context.
+ *
+ * The block editor is given the values of the post context, so it can replace
+ * the placeholders of a description as PHP does. See `Editor\get_editor_data()`.
+ *
+ * @param string $context        Context name.
+ * @param mixed  $queried_object Optional. The queried object: a post, term or user.
+ * @return string[] The values, keyed by token.
+ */
+function get_context_values( $context, $queried_object = null ) {
+	$values = array();
+
+	foreach ( array_keys( get_context_placeholders( $context ) ) as $name ) {
+		$values[ get_token( $name ) ] = get_value( $name, $queried_object );
+	}
+
+	return $values;
+}
+
+/**
+ * Replace the tokens of a template with the values given.
+ *
+ * Tokens without a value, whether they are a placeholder of another context
+ * or not a placeholder at all, are removed. The result is tidied: whitespace
+ * is collapsed and a separator left at either end is removed.
+ *
+ * The block editor has an implementation of this, which the tests of both
+ * check against the same cases. See `src/editor/placeholders.js`.
+ *
+ * @param mixed    $template The template.
+ * @param string[] $values   The values of the placeholders, keyed by token.
+ * @return string The template with its placeholders replaced, an empty string
+ *                if the template is empty or replaced by nothing.
+ */
+function replace_values( $template, $values ) {
 	if ( ! is_string( $template ) || '' === trim( $template ) ) {
 		return '';
 	}
 
-	$replacements = array();
+	$replaced = str_replace( array_keys( $values ), array_values( $values ), $template );
 
-	foreach ( array_keys( get_context_placeholders( $context ) ) as $name ) {
-		$replacements[ get_token( $name ) ] = get_value( $name, $queried_object );
-	}
-
-	$replaced = str_replace( array_keys( $replacements ), array_values( $replacements ), $template );
-
-	// Remove the tokens of placeholders the context does not have.
+	// Remove the tokens that have no value.
 	$replaced = (string) preg_replace( '/%%[a-z0-9_]+%%/i', '', $replaced );
 
 	return tidy( $replaced );
 }
+
+/**
+ * Whitespace, as `trim()` removes it.
+ *
+ * `\s` is not used: what it matches depends on the version of PCRE PHP is
+ * built against, which from 10.43 matches the whitespace of every script
+ * rather than ASCII's alone. The block editor has to collapse whitespace the
+ * same way, so what is collapsed is spelled out here.
+ *
+ * @var string
+ */
+const WHITESPACE = ' \t\n\r\f\v';
 
 /**
  * Tidy a template with its placeholders replaced.
@@ -181,14 +226,15 @@ function replace( $template, $context, $queried_object = null ) {
  * @return string The tidied text.
  */
 function tidy( $text ) {
-	$text = (string) preg_replace( '/\s+/u', ' ', $text );
+	$text = (string) preg_replace( '/[' . WHITESPACE . ']+/u', ' ', $text );
 	$text = trim( $text );
 
 	$separator = (string) Settings\get_setting( 'title_separator' );
 
 	if ( '' !== $separator ) {
 		$quoted = preg_quote( $separator, '/' );
-		$text   = (string) preg_replace( "/^(?:{$quoted}\s*)+|(?:\s*{$quoted})+$/u", '', $text );
+		$space  = '[' . WHITESPACE . ']*';
+		$text   = (string) preg_replace( "/^(?:{$quoted}{$space})+|(?:{$space}{$quoted})+$/u", '', $text );
 	}
 
 	return trim( $text );

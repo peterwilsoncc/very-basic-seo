@@ -23,7 +23,7 @@ import { __ } from '@wordpress/i18n';
 /**
  * Internal dependencies
  */
-import { META_KEY } from './robots';
+import { META_KEY as ROBOTS_META_KEY } from './robots';
 import SeoModal from './seo-modal';
 
 /**
@@ -48,11 +48,12 @@ export default function SeoPanel() {
 	);
 	const [ meta, setMeta ] = useEntityProp( 'postType', postType, 'meta' );
 
-	if ( ! meta || ! Object.prototype.hasOwnProperty.call( meta, META_KEY ) ) {
+	if (
+		! meta ||
+		! Object.prototype.hasOwnProperty.call( meta, ROBOTS_META_KEY )
+	) {
 		return null;
 	}
-
-	const value = meta[ META_KEY ] || '';
 
 	return (
 		<Fill>
@@ -69,9 +70,9 @@ export default function SeoPanel() {
 			{ isOpen && (
 				<SeoModal
 					postType={ postType }
-					value={ value }
-					onChange={ ( robots ) =>
-						setMeta( { ...meta, [ META_KEY ]: robots } )
+					meta={ meta }
+					onChange={ ( key, value ) =>
+						setMeta( { ...meta, [ key ]: value } )
 					}
 					onClose={ () => setOpen( false ) }
 				/>

@@ -23,9 +23,12 @@ import { __ } from '@wordpress/i18n';
 /**
  * Internal dependencies
  */
+import DescriptionControl, {
+	META_KEY as DESCRIPTION_META_KEY,
+} from './description';
 import { getTabs } from './fields';
 import GooglePreview from './preview';
-import RobotsControl from './robots';
+import RobotsControl, { META_KEY as ROBOTS_META_KEY } from './robots';
 
 /**
  * A setting that is yet to be implemented.
@@ -39,7 +42,7 @@ import RobotsControl from './robots';
  */
 function NotImplementedField( { field } ) {
 	const shared = {
-		className: 'very-basic-seo-modal__field',
+		className: 'very-basic-seo-modal__unimplemented',
 		label: field.label,
 		help: field.help,
 		disabled: true,
@@ -66,7 +69,7 @@ function NotImplementedField( { field } ) {
 		return (
 			<BaseControl
 				id={ `very-basic-seo-${ field.key }` }
-				className="very-basic-seo-modal__field"
+				className="very-basic-seo-modal__unimplemented"
 				label={ field.label }
 				help={ field.help }
 				__nextHasNoMarginBottom
@@ -91,14 +94,17 @@ function NotImplementedField( { field } ) {
 /**
  * The post's Very Basic SEO settings.
  *
- * @param {Object}                  props          Component props.
- * @param {string}                  props.postType Post type name.
- * @param {string}                  props.value    The post's robots setting.
- * @param {(value: string) => void} props.onChange Called with the chosen robots setting.
- * @param {() => void}              props.onClose  Called when the modal is closed.
+ * @param {Object}                               props          Component props.
+ * @param {string}                               props.postType Post type name.
+ * @param {Object}                               props.meta     The post's meta.
+ * @param {(key: string, value: string) => void} props.onChange Called with the meta key and the value written.
+ * @param {() => void}                           props.onClose  Called when the modal is closed.
  * @return {Element} The modal.
  */
-export default function SeoModal( { postType, value, onChange, onClose } ) {
+export default function SeoModal( { postType, meta, onChange, onClose } ) {
+	const robots = meta[ ROBOTS_META_KEY ] || '';
+	const description = meta[ DESCRIPTION_META_KEY ] || '';
+
 	return (
 		<Modal
 			title={ __( 'Very Basic SEO', 'very-basic-seo' ) }
@@ -112,24 +118,48 @@ export default function SeoModal( { postType, value, onChange, onClose } ) {
 						{ tab.name === 'seo' && (
 							<GooglePreview
 								postType={ postType }
-								robots={ value }
+								robots={ robots }
+								description={ description }
 							/>
 						) }
-						{ tab.fields.map( ( field ) =>
-							field.type === 'robots' ? (
-								<RobotsControl
-									key={ field.key }
-									postType={ postType }
-									value={ value }
-									onChange={ onChange }
-								/>
-							) : (
+						{ tab.fields.map( ( field ) => {
+							if ( field.type === 'robots' ) {
+								return (
+									<RobotsControl
+										key={ field.key }
+										postType={ postType }
+										value={ robots }
+										onChange={ ( next ) =>
+											onChange( ROBOTS_META_KEY, next )
+										}
+									/>
+								);
+							}
+
+							if ( field.type === 'description' ) {
+								return (
+									<DescriptionControl
+										key={ field.key }
+										field={ field }
+										postType={ postType }
+										value={ description }
+										onChange={ ( next ) =>
+											onChange(
+												DESCRIPTION_META_KEY,
+												next
+											)
+										}
+									/>
+								);
+							}
+
+							return (
 								<NotImplementedField
 									key={ field.key }
 									field={ field }
 								/>
-							)
-						) }
+							);
+						} ) }
 						<p className="very-basic-seo-modal__not-implemented">
 							{ __(
 								'Settings shown in red are not implemented yet.',

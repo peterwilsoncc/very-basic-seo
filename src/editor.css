@@ -16,7 +16,7 @@
  * Settings that are yet to be implemented are flagged in red, as they are on
  * the plugin's settings page.
  */
-.very-basic-seo-modal__field .components-base-control__label,
+.very-basic-seo-modal__unimplemented .components-base-control__label,
 .very-basic-seo-modal__not-implemented {
 	color: #d63638;
 }
