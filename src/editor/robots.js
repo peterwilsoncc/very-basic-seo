@@ -2,11 +2,15 @@
  * The post's robots setting.
  *
  * Read and written through the post's `very_basic_seo` REST API field, which
- * holds the setting as `{ raw, rendered }`: the raw setting is index, noindex
- * or an empty string for the post type's default, and the rendered value is
- * the directives the robots meta tag would hold. The setting is stored in
- * post meta, which the REST API does not expose, and the default is not
- * stored.
+ * holds the setting as `{ raw, rendered }`: the raw value is an object of the
+ * directives the post sets itself, each true, false or null, and the rendered
+ * value is the directives the robots meta tag would hold. The settings are
+ * stored in post meta, which the REST API does not expose, and a directive
+ * the post does not set is not stored.
+ *
+ * The control offers the three states of the `noindex` directive. Other
+ * directives are properties of the same object, so adding one is a control
+ * rather than a change of shape.
  *
  * The post type's setting is passed from PHP in the `veryBasicSeoEditor`
  * global, so the default's label can name what it comes to.
@@ -17,6 +21,46 @@
  */
 import { RadioControl } from '@wordpress/components';
 import { __ } from '@wordpress/i18n';
+
+/**
+ * Get the state of a post's `noindex` directive, as the control shows it.
+ *
+ * @param {Object} raw The directives the post sets, as the REST API sends them.
+ * @return {string} noindex, index, or an empty string for the post type's setting.
+ */
+export function getPostRobots( raw ) {
+	if ( raw?.noindex === true ) {
+		return 'noindex';
+	}
+
+	if ( raw?.noindex === false ) {
+		return 'index';
+	}
+
+	return '';
+}
+
+/**
+ * Set a post's `noindex` directive from the state the control shows.
+ *
+ * The other directives are left as they are: each is the post's to set on its
+ * own.
+ *
+ * @param {Object} raw   The directives the post sets, as the REST API sends them.
+ * @param {string} value noindex, index, or an empty string for the post type's setting.
+ * @return {Object} The directives to write.
+ */
+export function setPostRobots( raw, value ) {
+	let noindex = null;
+
+	if ( value === 'noindex' ) {
+		noindex = true;
+	} else if ( value === 'index' ) {
+		noindex = false;
+	}
+
+	return { ...raw, noindex };
+}
 
 /**
  * Get a post type's default robots setting.

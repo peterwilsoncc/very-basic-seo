@@ -43,6 +43,21 @@ const META_KEY = '_very_basic_seo_robots';
 const META_VALUES = array( 'index', 'noindex' );
 
 /**
+ * The robots directives a post can set.
+ *
+ * Each is set to true to add the directive, to false to override a directive
+ * the post type or the site would add, or to null to follow them. The
+ * directives a post sets are a subset of those the robots meta tag renders:
+ * the rest are Core's and other plugins' to add.
+ *
+ * Adding a directive here means storing it as well: see
+ * get_post_robots_settings() and set_post_robots_setting().
+ *
+ * @var string[]
+ */
+const POST_SETTINGS = array( 'noindex' );
+
+/**
  * Bootstrap the robots functionality.
  */
 function bootstrap() {
@@ -201,6 +216,52 @@ function get_post_robots( $post ) {
 	}
 
 	return sanitize_robots_meta( get_post_meta( $post->ID, META_KEY, true ) );
+}
+
+/**
+ * Get the robots directives a post sets itself.
+ *
+ * The directives of POST_SETTINGS, each true, false or null. They are the
+ * post's own settings, not the directives it renders: see
+ * get_post_robots_directives() for those.
+ *
+ * @param WP_Post|int $post The post.
+ * @return array<string, bool|null> The directives the post sets, keyed by directive.
+ */
+function get_post_robots_settings( $post ) {
+	$robots = get_post_robots( $post );
+
+	return array(
+		'noindex' => '' === $robots ? null : 'noindex' === $robots,
+	);
+}
+
+/**
+ * Set a robots directive of a post.
+ *
+ * A directive the post does not set is deleted rather than stored, as the
+ * settings storing a default are: see prevent_storing_default().
+ *
+ * @param int       $post_id   The post ID.
+ * @param string    $directive The directive, one of POST_SETTINGS.
+ * @param bool|null $set       True to add the directive, false to override an
+ *                             inherited one, null to follow it.
+ * @return bool Whether the directive is one a post can set.
+ */
+function set_post_robots_setting( $post_id, $directive, $set ) {
+	if ( 'noindex' !== $directive ) {
+		return false;
+	}
+
+	if ( null === $set ) {
+		$value = '';
+	} else {
+		$value = $set ? 'noindex' : 'index';
+	}
+
+	update_post_meta( $post_id, META_KEY, $value );
+
+	return true;
 }
 
 /**

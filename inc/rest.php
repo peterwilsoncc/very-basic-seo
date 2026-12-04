@@ -16,14 +16,17 @@
  *             "rendered": "An excerpt - A site"
  *         },
  *         "robots": {
- *             "raw": "",
+ *             "raw": { "noindex": null },
  *             "rendered": "max-image-preview:large"
  *         }
  *     }
  *
  * The robots setting follows the same pattern for a different reason: a post
- * is set to index, to noindex or to neither, and only the rendered directives
- * say what the empty setting comes to.
+ * sets a directive, overrides one it would inherit, or follows what it is
+ * given, and only the rendered directives say what following them comes to.
+ * Its raw value is an object of the directives a post can set, each true,
+ * false or null, so a directive added later is a property rather than a shape
+ * to change.
  *
  * The rendered values are public, as they are rendered in the head of the
  * post. The raw values are only sent to users who can edit the post, who are
@@ -132,12 +135,7 @@ function get_post_field_schema() {
 				'type'        => 'object',
 				'context'     => $public,
 				'properties'  => array(
-					'raw'      => array(
-						'description' => __( 'The post\'s own setting: index, noindex, or an empty string for the post type\'s setting.', 'very-basic-seo' ),
-						'type'        => 'string',
-						'enum'        => array_merge( array( '' ), Robots\META_VALUES ),
-						'context'     => array( 'edit' ),
-					),
+					'raw'      => get_robots_raw_schema(),
 					'rendered' => array(
 						'description' => __( 'The robots directives rendered for the post, as the robots meta tag holds them.', 'very-basic-seo' ),
 						'type'        => 'string',
@@ -180,7 +178,7 @@ function get_post_field( $post, $field_name, $request = null ) {
 	}
 
 	$data['description']['raw'] = MetaDescription\get_post_description_template( $post_id );
-	$data['robots']['raw']      = Robots\get_post_robots( $post_id );
+	$data['robots']['raw']      = Robots\get_post_robots_settings( $post_id );
 	$data['generated_excerpt']  = MetaDescription\get_generated_excerpt( $post_id );
 
 	return $data;
@@ -202,42 +200,124 @@ function is_editing_post( $post_id, $request ) {
 }
 
 /**
+ * Get the schema of the robots directives a post sets itself.
+ *
+ * Only the directives a post can set are accepted, so a request writing one
+ * the plugin does not store is rejected rather than quietly ignored. A
+ * request writes the directives it names and leaves the rest as they are.
+ *
+ * @return array The schema.
+ */
+function get_robots_raw_schema() {
+	$properties = array();
+
+	foreach ( Robots\POST_SETTINGS as $directive ) {
+		$properties[ $directive ] = array(
+			'description' => sprintf(
+				/* translators: %s: Name of a robots directive, eg noindex. */
+				__( 'Whether the post adds the %s directive: true to add it, false to override the directive it would otherwise be given, null to follow it.', 'very-basic-seo' ),
+				$directive
+			),
+			'type'        => array( 'boolean', 'null' ),
+			'context'     => array( 'edit' ),
+		);
+	}
+
+	return array(
+		'description'          => __( 'The robots directives the post sets itself.', 'very-basic-seo' ),
+		'type'                 => 'object',
+		'context'              => array( 'edit' ),
+		'properties'           => $properties,
+		'additionalProperties' => false,
+	);
+}
+
+/**
  * Get the raw value of one of the plugin's settings in a request.
  *
- * The setting is accepted as a string as well as an object holding its raw
- * value, as Core accepts the content and the excerpt of a post. Null is the
- * setting's default, as it is for post meta.
+ * The setting is accepted as its raw value alone as well as an object holding
+ * it, as Core accepts the content and the excerpt of a post. A setting whose
+ * raw value is itself an object, eg the robots directives, is only accepted
+ * in the object: the two can not be told apart.
+ *
+ * The value is returned in an array of its own, as a setting can be written
+ * as null: an empty array is a setting the request does not write, which is
+ * not the same as one it writes as nothing.
  *
  * @param mixed  $value The field's value in the request.
  * @param string $key   Name of the setting.
- * @return string|null The value written, null if the request does not write it.
+ * @return array The value written, in an array, or an empty array if the
+ *               request does not write the setting.
  */
 function get_written_value( $value, $key ) {
 	if ( ! is_array( $value ) || ! array_key_exists( $key, $value ) ) {
-		return null;
+		return array();
 	}
 
 	$written = $value[ $key ];
 
-	if ( is_array( $written ) ) {
-		if ( ! array_key_exists( 'raw', $written ) ) {
-			return null;
+	if ( ! is_array( $written ) ) {
+		return array( $written );
+	}
+
+	return array_key_exists( 'raw', $written ) ? array( $written['raw'] ) : array();
+}
+
+/**
+ * Get the robots directives a request writes.
+ *
+ * @param mixed $raw The raw robots setting in the request.
+ * @return array|WP_Error The directives to write, keyed by directive, or an
+ *                        error if the request writes one the post can not set.
+ */
+function get_written_directives( $raw ) {
+	if ( null === $raw ) {
+		return array();
+	}
+
+	if ( ! is_array( $raw ) ) {
+		return new WP_Error(
+			'very_basic_seo_invalid_robots',
+			__( 'The robots setting must be an object of the directives the post sets.', 'very-basic-seo' ),
+			array( 'status' => 400 )
+		);
+	}
+
+	foreach ( $raw as $directive => $set ) {
+		if ( ! in_array( $directive, Robots\POST_SETTINGS, true ) ) {
+			return new WP_Error(
+				'very_basic_seo_invalid_robots',
+				sprintf(
+					/* translators: %s: Name of a robots directive, eg noindex. */
+					__( 'The %s directive is not one the post can set.', 'very-basic-seo' ),
+					$directive
+				),
+				array( 'status' => 400 )
+			);
 		}
 
-		$written = $written['raw'];
+		if ( null !== $set && ! is_bool( $set ) ) {
+			return new WP_Error(
+				'very_basic_seo_invalid_robots',
+				sprintf(
+					/* translators: %s: Name of a robots directive, eg noindex. */
+					__( 'The %s directive must be true, false or null.', 'very-basic-seo' ),
+					$directive
+				),
+				array( 'status' => 400 )
+			);
+		}
 	}
 
-	if ( null === $written ) {
-		return '';
-	}
-
-	return is_string( $written ) ? $written : null;
+	return $raw;
 }
 
 /**
  * Save the plugin's settings for a post from a REST API request.
  *
- * The rendered values are read only: only the raw values are stored.
+ * The rendered values are read only: only the raw values are stored. The
+ * request is checked before any of it is saved, so an invalid setting does
+ * not leave the post half written.
  *
  * @param mixed  $value The field's value in the request.
  * @param object $post  The post being updated.
@@ -247,7 +327,7 @@ function update_post_field( $value, $post ) {
 	$description = get_written_value( $value, 'description' );
 	$robots      = get_written_value( $value, 'robots' );
 
-	if ( null === $description && null === $robots ) {
+	if ( ! $description && ! $robots ) {
 		return true;
 	}
 
@@ -259,24 +339,35 @@ function update_post_field( $value, $post ) {
 		);
 	}
 
-	if ( null !== $robots && ! in_array( $robots, array_merge( array( '' ), Robots\META_VALUES ), true ) ) {
+	// Null is the setting's default, as it is for post meta.
+	if ( $description && null === $description[0] ) {
+		$description[0] = '';
+	}
+
+	if ( $description && ! is_string( $description[0] ) ) {
 		return new WP_Error(
-			'very_basic_seo_invalid_robots',
-			__( 'The robots setting must be index, noindex, or an empty string for the post type\'s setting.', 'very-basic-seo' ),
+			'very_basic_seo_invalid_description',
+			__( 'The meta description must be a string.', 'very-basic-seo' ),
 			array( 'status' => 400 )
 		);
+	}
+
+	$directives = $robots ? get_written_directives( $robots[0] ) : array();
+
+	if ( is_wp_error( $directives ) ) {
+		return $directives;
 	}
 
 	/*
 	 * A setting the post already has is not stored, so a value that is not
 	 * stored is not a failure: see each setting's `prevent_storing_default()`.
 	 */
-	if ( null !== $description ) {
-		update_post_meta( $post->ID, MetaDescription\META_KEY, $description );
+	if ( $description ) {
+		update_post_meta( $post->ID, MetaDescription\META_KEY, $description[0] );
 	}
 
-	if ( null !== $robots ) {
-		update_post_meta( $post->ID, Robots\META_KEY, $robots );
+	foreach ( $directives as $directive => $set ) {
+		Robots\set_post_robots_setting( $post->ID, $directive, $set );
 	}
 
 	return true;

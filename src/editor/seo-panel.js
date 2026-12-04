@@ -24,6 +24,7 @@ import { __ } from '@wordpress/i18n';
  * Internal dependencies
  */
 import { REST_FIELD } from './rest';
+import { getPostRobots, setPostRobots } from './robots';
 import SeoModal from './seo-modal';
 
 /**
@@ -83,9 +84,14 @@ export default function SeoPanel() {
 			{ isOpen && (
 				<SeoModal
 					postType={ postType }
-					robots={ seo.robots?.raw || '' }
+					robots={ getPostRobots( seo.robots?.raw ) }
 					description={ seo.description?.raw || '' }
-					onChangeRobots={ ( value ) => write( 'robots', value ) }
+					onChangeRobots={ ( value ) =>
+						write(
+							'robots',
+							setPostRobots( seo.robots?.raw, value )
+						)
+					}
 					onChangeDescription={ ( value ) =>
 						write( 'description', value )
 					}

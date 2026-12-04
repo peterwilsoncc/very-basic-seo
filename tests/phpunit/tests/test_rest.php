@@ -26,8 +26,10 @@ use WP_REST_Request;
  * view context, where the raw template would be public.
  *
  * The robots setting is in the same field, in the same shape for a different
- * reason: a post is set to index, to noindex or to neither, and only the
- * rendered directives say what the empty setting comes to.
+ * reason: a post sets a directive, overrides one it would inherit, or follows
+ * what it is given, and only the rendered directives say what following them
+ * comes to. Its raw value is an object of directives, so a directive added
+ * later is a property rather than a shape to change.
  */
 class Test_Rest extends Test_Case {
 
@@ -509,13 +511,14 @@ class Test_Rest extends Test_Case {
 	}
 
 	/**
-	 * Test the post's own robots setting is sent to a user editing the post.
+	 * Test the directives a post sets are sent to a user editing the post.
 	 *
 	 * @dataProvider data_raw_robots_in_edit_context
 	 *
-	 * @param string $setting The post's robots setting.
+	 * @param string    $setting  The post's robots setting, as it is stored.
+	 * @param bool|null $expected Expected value of the post's noindex directive.
 	 */
-	public function test_raw_robots_in_edit_context( $setting ) {
+	public function test_raw_robots_in_edit_context( $setting, $expected ) {
 		$user_id = self::factory()->user->create( array( 'role' => 'editor' ) );
 		$post_id = self::factory()->post->create( array( 'post_author' => $user_id ) );
 
@@ -525,7 +528,11 @@ class Test_Rest extends Test_Case {
 
 		$data = $this->get_post_via_rest( $post_id, 'edit', $user_id );
 
-		$this->assertSame( $setting, $data[ Rest\FIELD_NAME ]['robots']['raw'] );
+		$this->assertSame(
+			array( 'noindex' => $expected ),
+			$data[ Rest\FIELD_NAME ]['robots']['raw'],
+			'The post should send every directive it can set.'
+		);
 	}
 
 	/**
@@ -535,9 +542,9 @@ class Test_Rest extends Test_Case {
 	 */
 	public function data_raw_robots_in_edit_context() {
 		return array(
-			'default' => array( '' ),
-			'index'   => array( 'index' ),
-			'noindex' => array( 'noindex' ),
+			'default' => array( '', null ),
+			'index'   => array( 'index', false ),
+			'noindex' => array( 'noindex', true ),
 		);
 	}
 
@@ -613,13 +620,13 @@ class Test_Rest extends Test_Case {
 	}
 
 	/**
-	 * Test a post's robots setting is saved via the REST API.
+	 * Test a post's robots directives are saved via the REST API.
 	 *
 	 * @dataProvider data_robots_saved_via_rest
 	 *
 	 * @param string|null $initial  Initial robots setting, null for the default.
 	 * @param mixed       $value    The value of the robots setting in the request.
-	 * @param string      $expected Expected robots setting.
+	 * @param string      $expected Expected robots setting, as it is stored.
 	 */
 	public function test_robots_saved_via_rest( $initial, $value, $expected ) {
 		$user_id = self::factory()->user->create( array( 'role' => 'editor' ) );
@@ -633,8 +640,12 @@ class Test_Rest extends Test_Case {
 
 		$this->assertSame( 200, $response->get_status(), 'The request should succeed.' );
 		$this->assertSame( $expected, Robots\get_post_robots( $post_id ), 'The setting should be saved.' );
-		$this->assertSame( '' !== $expected, $this->has_stored_robots( $post_id ), 'Only index and noindex should be stored.' );
-		$this->assertSame( $expected, $response->get_data()[ Rest\FIELD_NAME ]['robots']['raw'], 'The response should send the setting back.' );
+		$this->assertSame( '' !== $expected, $this->has_stored_robots( $post_id ), 'A directive the post does not set should not be stored.' );
+		$this->assertSame(
+			Robots\get_post_robots_settings( $post_id ),
+			$response->get_data()[ Rest\FIELD_NAME ]['robots']['raw'],
+			'The response should send the directives back.'
+		);
 	}
 
 	/**
@@ -644,32 +655,103 @@ class Test_Rest extends Test_Case {
 	 */
 	public function data_robots_saved_via_rest() {
 		return array(
-			'set noindex'        => array( null, array( 'raw' => 'noindex' ), 'noindex' ),
-			'set index'          => array( null, array( 'raw' => 'index' ), 'index' ),
-			'set default'        => array( null, array( 'raw' => '' ), '' ),
-			'noindex to index'   => array( 'noindex', array( 'raw' => 'index' ), 'index' ),
-			'noindex to default' => array( 'noindex', array( 'raw' => '' ), '' ),
-			'index to default'   => array( 'index', array( 'raw' => '' ), '' ),
-			'default as null'    => array( 'noindex', array( 'raw' => null ), '' ),
-			'as a string'        => array( null, 'noindex', 'noindex' ),
+			'set noindex'        => array( null, array( 'raw' => array( 'noindex' => true ) ), 'noindex' ),
+			'override noindex'   => array( null, array( 'raw' => array( 'noindex' => false ) ), 'index' ),
+			'follow the default' => array( null, array( 'raw' => array( 'noindex' => null ) ), '' ),
+			'noindex to index'   => array( 'noindex', array( 'raw' => array( 'noindex' => false ) ), 'index' ),
+			'noindex to default' => array( 'noindex', array( 'raw' => array( 'noindex' => null ) ), '' ),
+			'index to default'   => array( 'index', array( 'raw' => array( 'noindex' => null ) ), '' ),
+			'raw as null'        => array( 'noindex', array( 'raw' => null ), 'noindex' ),
 		);
 	}
 
 	/**
-	 * Test the REST API rejects an invalid robots setting.
+	 * Test a request only writes the directives it names.
+	 *
+	 * The directives are the post's to set one at a time, so a request
+	 * writing one leaves the rest as they are.
 	 */
-	public function test_invalid_robots_rejected() {
+	public function test_robots_directives_left_alone_by_a_save() {
+		$user_id = self::factory()->user->create( array( 'role' => 'editor' ) );
+		$post_id = self::factory()->post->create( array( 'post_author' => $user_id ) );
+		update_post_meta( $post_id, Robots\META_KEY, 'noindex' );
+
+		$response = $this->update_post_via_rest(
+			$post_id,
+			array( 'robots' => array( 'raw' => array() ) ),
+			$user_id
+		);
+
+		$this->assertSame( 200, $response->get_status(), 'The request should succeed.' );
+		$this->assertSame( 'noindex', Robots\get_post_robots( $post_id ), 'The directive should be left as it is.' );
+	}
+
+	/**
+	 * Test the REST API rejects an invalid robots setting.
+	 *
+	 * @dataProvider data_invalid_robots_rejected
+	 *
+	 * @param mixed $value The value of the robots setting in the request.
+	 */
+	public function test_invalid_robots_rejected( $value ) {
+		$user_id = self::factory()->user->create( array( 'role' => 'editor' ) );
+		$post_id = self::factory()->post->create( array( 'post_author' => $user_id ) );
+
+		$response = $this->update_post_via_rest( $post_id, array( 'robots' => $value ), $user_id );
+
+		$this->assertSame( 400, $response->get_status(), 'The request should be rejected.' );
+		$this->assertFalse( $this->has_stored_robots( $post_id ), 'Nothing should be stored.' );
+	}
+
+	/**
+	 * Data provider for test_invalid_robots_rejected.
+	 *
+	 * @return array[] Test data.
+	 */
+	public function data_invalid_robots_rejected() {
+		return array(
+			'a directive the post can not set' => array( array( 'raw' => array( 'nofollow' => true ) ) ),
+			'a directive that is not boolean'  => array( array( 'raw' => array( 'noindex' => 'noindex' ) ) ),
+			'a string'                         => array( array( 'raw' => 'noindex' ) ),
+			'a string without the object'      => array( 'noindex' ),
+		);
+	}
+
+	/**
+	 * Test a setting is not saved when another in the same request is invalid.
+	 */
+	public function test_nothing_saved_when_a_setting_is_invalid() {
 		$user_id = self::factory()->user->create( array( 'role' => 'editor' ) );
 		$post_id = self::factory()->post->create( array( 'post_author' => $user_id ) );
 
 		$response = $this->update_post_via_rest(
 			$post_id,
-			array( 'robots' => array( 'raw' => 'nofollow' ) ),
+			array(
+				'description' => array( 'raw' => 'Saved from the editor.' ),
+				'robots'      => array( 'raw' => array( 'noindex' => 'noindex' ) ),
+			),
 			$user_id
 		);
 
 		$this->assertSame( 400, $response->get_status(), 'The request should be rejected.' );
-		$this->assertFalse( $this->has_stored_robots( $post_id ), 'Nothing should be stored.' );
+		$this->assertFalse( $this->has_stored_description( $post_id ), 'The description should not be stored.' );
+	}
+
+	/**
+	 * Test the REST API rejects a description that is not a string.
+	 */
+	public function test_invalid_description_rejected() {
+		$user_id = self::factory()->user->create( array( 'role' => 'editor' ) );
+		$post_id = self::factory()->post->create( array( 'post_author' => $user_id ) );
+
+		$response = $this->update_post_via_rest(
+			$post_id,
+			array( 'description' => array( 'raw' => array( 'Not a string.' ) ) ),
+			$user_id
+		);
+
+		$this->assertSame( 400, $response->get_status(), 'The request should be rejected.' );
+		$this->assertFalse( $this->has_stored_description( $post_id ), 'Nothing should be stored.' );
 	}
 
 	/**
@@ -682,7 +764,7 @@ class Test_Rest extends Test_Case {
 
 		$response = $this->update_post_via_rest(
 			$post_id,
-			array( 'robots' => array( 'raw' => 'noindex' ) ),
+			array( 'robots' => array( 'raw' => array( 'noindex' => true ) ) ),
 			$other_id
 		);
 
@@ -701,7 +783,7 @@ class Test_Rest extends Test_Case {
 			$post_id,
 			array(
 				'description' => array( 'raw' => 'Saved from the editor.' ),
-				'robots'      => array( 'raw' => 'noindex' ),
+				'robots'      => array( 'raw' => array( 'noindex' => true ) ),
 			),
 			$user_id
 		);
@@ -730,8 +812,13 @@ class Test_Rest extends Test_Case {
 		$this->assertSameSets( array( 'edit' ), $field['properties']['description']['properties']['raw']['context'], 'The template should be in the edit context alone.' );
 		$this->assertSameSets( array( 'view', 'edit' ), $field['properties']['description']['properties']['rendered']['context'], 'The rendered description should be in the view and edit contexts.' );
 		$this->assertTrue( $field['properties']['description']['properties']['rendered']['readonly'], 'The rendered description should be read only.' );
-		$this->assertSameSets( array( 'edit' ), $field['properties']['robots']['properties']['raw']['context'], 'The robots setting should be in the edit context alone.' );
-		$this->assertSame( array( '', 'index', 'noindex' ), $field['properties']['robots']['properties']['raw']['enum'], 'The robots setting should be the default, index or noindex.' );
+		$raw = $field['properties']['robots']['properties']['raw'];
+
+		$this->assertSameSets( array( 'edit' ), $raw['context'], 'The directives a post sets should be in the edit context alone.' );
+		$this->assertSame( 'object', $raw['type'], 'The directives a post sets should be an object.' );
+		$this->assertFalse( $raw['additionalProperties'], 'A directive the post can not set should be rejected.' );
+		$this->assertSameSets( Robots\POST_SETTINGS, array_keys( $raw['properties'] ), 'Every directive a post can set should be in the schema.' );
+		$this->assertSame( array( 'boolean', 'null' ), $raw['properties']['noindex']['type'], 'A directive should be true, false or null.' );
 		$this->assertSameSets( array( 'view', 'edit' ), $field['properties']['robots']['properties']['rendered']['context'], 'The rendered directives should be in the view and edit contexts.' );
 		$this->assertTrue( $field['properties']['robots']['properties']['rendered']['readonly'], 'The rendered directives should be read only.' );
 		$this->assertSameSets( array( 'edit' ), $field['properties']['generated_excerpt']['context'], 'The generated excerpt should be in the edit context alone.' );
