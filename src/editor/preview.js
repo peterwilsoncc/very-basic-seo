@@ -38,7 +38,7 @@ import { __ } from '@wordpress/i18n';
 /**
  * Internal dependencies
  */
-import { GENERATED_EXCERPT_FIELD, getPostTypeDescription } from './description';
+import { getPostTypeDescription, REST_FIELD } from './description';
 import { cutToWidth } from './measure';
 import { replace } from './placeholders';
 import { getPostTypeRobots } from './robots';
@@ -99,7 +99,7 @@ export default function GooglePreview( { postType, robots, description } ) {
 				title: editor.getEditedPostAttribute( 'title' ),
 				excerpt: editor.getEditedPostAttribute( 'excerpt' ),
 				generatedExcerpt:
-					editor.getCurrentPost()?.[ GENERATED_EXCERPT_FIELD ],
+					editor.getCurrentPost()?.[ REST_FIELD ]?.generated_excerpt,
 				permalink: editor.getPermalink(),
 				site: select( coreStore ).getEntityRecord( 'root', 'site' ),
 			};

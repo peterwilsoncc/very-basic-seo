@@ -23,12 +23,10 @@ import { __ } from '@wordpress/i18n';
 /**
  * Internal dependencies
  */
-import DescriptionControl, {
-	META_KEY as DESCRIPTION_META_KEY,
-} from './description';
+import DescriptionControl from './description';
 import { getTabs } from './fields';
 import GooglePreview from './preview';
-import RobotsControl, { META_KEY as ROBOTS_META_KEY } from './robots';
+import RobotsControl from './robots';
 
 /**
  * A setting that is yet to be implemented.
@@ -94,17 +92,23 @@ function NotImplementedField( { field } ) {
 /**
  * The post's Very Basic SEO settings.
  *
- * @param {Object}                               props          Component props.
- * @param {string}                               props.postType Post type name.
- * @param {Object}                               props.meta     The post's meta.
- * @param {(key: string, value: string) => void} props.onChange Called with the meta key and the value written.
- * @param {() => void}                           props.onClose  Called when the modal is closed.
+ * @param {Object}                  props                     Component props.
+ * @param {string}                  props.postType            Post type name.
+ * @param {string}                  props.robots              The post's robots setting.
+ * @param {string}                  props.description         The post's description template.
+ * @param {(value: string) => void} props.onChangeRobots      Called with the robots setting written.
+ * @param {(value: string) => void} props.onChangeDescription Called with the description written.
+ * @param {() => void}              props.onClose             Called when the modal is closed.
  * @return {Element} The modal.
  */
-export default function SeoModal( { postType, meta, onChange, onClose } ) {
-	const robots = meta[ ROBOTS_META_KEY ] || '';
-	const description = meta[ DESCRIPTION_META_KEY ] || '';
-
+export default function SeoModal( {
+	postType,
+	robots,
+	description,
+	onChangeRobots,
+	onChangeDescription,
+	onClose,
+} ) {
 	return (
 		<Modal
 			title={ __( 'Very Basic SEO', 'very-basic-seo' ) }
@@ -129,9 +133,7 @@ export default function SeoModal( { postType, meta, onChange, onClose } ) {
 										key={ field.key }
 										postType={ postType }
 										value={ robots }
-										onChange={ ( next ) =>
-											onChange( ROBOTS_META_KEY, next )
-										}
+										onChange={ onChangeRobots }
 									/>
 								);
 							}
@@ -143,12 +145,7 @@ export default function SeoModal( { postType, meta, onChange, onClose } ) {
 										field={ field }
 										postType={ postType }
 										value={ description }
-										onChange={ ( next ) =>
-											onChange(
-												DESCRIPTION_META_KEY,
-												next
-											)
-										}
+										onChange={ onChangeDescription }
 									/>
 								);
 							}

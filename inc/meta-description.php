@@ -20,8 +20,9 @@
  * whether it displays the latest posts or a static page.
  *
  * A post's own description is stored in post meta, written in the block
- * editor and saved with the post via the REST API. A description matching the
- * post type's setting is not stored: it is what the post already has.
+ * editor and saved with the post through the plugin's REST API field, see
+ * `inc/rest.php`. A description matching the post type's setting is not
+ * stored: it is what the post already has.
  *
  * The settings and the post's own description are templates: their
  * placeholders are replaced with the data of the request being rendered.
@@ -53,13 +54,6 @@ if ( ! defined( 'ABSPATH' ) ) {
 const META_KEY = '_very_basic_seo_search_description';
 
 /**
- * Name of the REST API field holding a post's generated excerpt.
- *
- * @var string
- */
-const REST_FIELD = 'very_basic_seo_generated_excerpt';
-
-/**
  * Bootstrap the meta description functionality.
  */
 function bootstrap() {
@@ -69,7 +63,6 @@ function bootstrap() {
 
 	// Run late so post types registered on init are included.
 	add_action( 'init', __NAMESPACE__ . '\\register_description_meta', 100 );
-	add_action( 'rest_api_init', __NAMESPACE__ . '\\register_rest_fields' );
 
 	add_filter( 'add_post_metadata', __NAMESPACE__ . '\\prevent_storing_default', 10, 4 );
 	add_filter( 'update_post_metadata', __NAMESPACE__ . '\\prevent_storing_default', 10, 4 );
@@ -90,16 +83,13 @@ function add_page_excerpt_support() {
 /**
  * Register the description post meta for the supported post types.
  *
- * The meta is available to the REST API, used by the block editor to update
- * it. Post meta is only included in the REST API for post types supporting
- * custom fields, so support is added.
+ * The meta is not available to the REST API: it holds a template, which is
+ * the plugin's working rather than the post's description, and is only sent
+ * to users who can edit the post. The block editor reads and writes it
+ * through the plugin's own REST API field instead, see `inc/rest.php`.
  */
 function register_description_meta() {
 	foreach ( Robots\get_supported_post_types() as $post_type ) {
-		if ( ! post_type_supports( $post_type, 'custom-fields' ) ) {
-			add_post_type_support( $post_type, 'custom-fields' );
-		}
-
 		register_post_meta(
 			$post_type,
 			META_KEY,
@@ -110,7 +100,7 @@ function register_description_meta() {
 				'default'           => '',
 				'sanitize_callback' => __NAMESPACE__ . '\\sanitize_description_meta',
 				'auth_callback'     => __NAMESPACE__ . '\\can_edit_description_meta',
-				'show_in_rest'      => true,
+				'show_in_rest'      => false,
 			)
 		);
 	}
@@ -214,39 +204,17 @@ function get_post_description_template( $post ) {
 }
 
 /**
- * Register the REST API fields.
+ * Get the meta description rendered for a post.
  *
- * The generated excerpt is the description a post falls back to when it has
- * no excerpt. The block editor shows it in its preview of the post as a
- * search result, where it is only as fresh as the last request: it is
- * generated from the saved content, not the content being edited.
- */
-function register_rest_fields() {
-	foreach ( Robots\get_supported_post_types() as $post_type ) {
-		register_rest_field(
-			$post_type,
-			REST_FIELD,
-			array(
-				'get_callback' => __NAMESPACE__ . '\\get_rest_generated_excerpt',
-				'schema'       => array(
-					'type'        => 'string',
-					'description' => __( 'The description generated from the post\'s content, used when it has no excerpt.', 'very-basic-seo' ),
-					'context'     => array( 'edit' ),
-					'readonly'    => true,
-				),
-			)
-		);
-	}
-}
-
-/**
- * Get a post's generated excerpt for the REST API.
+ * The description the post is given when it is viewed on its own, with its
+ * placeholders replaced. The `very_basic_seo_meta_description` filter is not
+ * applied: it is given the request being rendered, which this is not.
  *
- * @param array $post The post, as prepared for the response.
- * @return string The generated excerpt, an empty string if there is none.
+ * @param WP_Post|int $post The post.
+ * @return string The meta description, an empty string if there is none.
  */
-function get_rest_generated_excerpt( $post ) {
-	return get_generated_excerpt( $post['id'] ?? 0 );
+function get_rendered_description( $post ) {
+	return get_singular_description( get_post( $post ) );
 }
 
 /**

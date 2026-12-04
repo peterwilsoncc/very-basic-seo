@@ -293,15 +293,13 @@
 	 */
 	function serialize( editor ) {
 		let value = '';
-		let afterPill = false;
 
 		editor.childNodes.forEach( function ( node ) {
-			const isPill = node.nodeType === node.ELEMENT_NODE;
 			let part;
 
 			if ( node.nodeType === node.TEXT_NODE ) {
 				part = node.textContent;
-			} else if ( isPill ) {
+			} else if ( node.nodeType === node.ELEMENT_NODE ) {
 				part =
 					node.getAttribute( 'data-very-basic-seo-variable' ) ||
 					node.textContent;
@@ -309,30 +307,42 @@
 				return;
 			}
 
-			part = part.split( BOUNDARY ).join( '' );
-
-			if ( ! part ) {
-				return;
-			}
-
 			/*
-			 * A variable is its own word: keep it apart from what is beside
-			 * it, which the pills show as a gap but the text would not.
+			 * Nothing is added: a title read back out of the editor is the
+			 * one that was shown in it. Keeping a variable apart from the
+			 * text beside it is insert()'s job, as only it knows a variable
+			 * was added rather than written. A title ending `%%sitename%%.`
+			 * would otherwise gain a space before the full stop.
 			 */
-			if (
-				value &&
-				( isPill || afterPill ) &&
-				! /\s$/.test( value ) &&
-				! /^\s/.test( part )
-			) {
-				value += ' ';
-			}
-
-			value += part;
-			afterPill = isPill;
+			value += part.split( BOUNDARY ).join( '' );
 		} );
 
 		return value;
+	}
+
+	/**
+	 * Get the text on one side of a range, with the boundaries removed.
+	 *
+	 * A pill counts as its label: all this is asked is whether there is
+	 * anything there, and whether it ends or starts with a space.
+	 *
+	 * @param {HTMLElement} editor The editor.
+	 * @param {Range}       range  The range.
+	 * @param {boolean}     before Whether to read the text before the range.
+	 * @return {string} The text.
+	 */
+	function getTextBeside( editor, range, before ) {
+		const side = editor.ownerDocument.createRange();
+
+		side.selectNodeContents( editor );
+
+		if ( before ) {
+			side.setEnd( range.startContainer, range.startOffset );
+		} else {
+			side.setStart( range.endContainer, range.endOffset );
+		}
+
+		return side.toString().split( BOUNDARY ).join( '' );
 	}
 
 	/**
@@ -490,12 +500,21 @@
 			/**
 			 * Add a variable where the cursor is.
 			 *
+			 * A variable is its own word, so it is kept apart from the words
+			 * beside it. The pills show the gap either way, but the title
+			 * would run them together.
+			 *
 			 * @param {string} variable The variable.
 			 */
 			insert( variable ) {
 				const range = getRange( editor );
 				const fragment = document.createDocumentFragment();
-				const after = document.createTextNode( BOUNDARY );
+				const textBefore = getTextBeside( editor, range, true );
+				const textAfter = getTextBeside( editor, range, false );
+
+				if ( textBefore && ! /\s$/.test( textBefore ) ) {
+					fragment.appendChild( document.createTextNode( ' ' ) );
+				}
 
 				fragment.appendChild( document.createTextNode( BOUNDARY ) );
 				fragment.appendChild(
@@ -504,6 +523,18 @@
 						labels[ variable.toLowerCase() ] || variable
 					)
 				);
+
+				/*
+				 * The cursor is left in a space after the variable, so what
+				 * is written next is a word of its own. The space is there to
+				 * be deleted when it is not wanted: a pill shows a gap
+				 * whether the title has one or not, so one that was added as
+				 * the title was read back could never be seen or removed.
+				 */
+				const after = document.createTextNode(
+					/^\s/.test( textAfter ) ? BOUNDARY : ' '
+				);
+
 				fragment.appendChild( after );
 
 				range.deleteContents();

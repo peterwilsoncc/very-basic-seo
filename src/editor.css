@@ -173,3 +173,90 @@
 .very-basic-seo-preview__noindex.is-hidden {
 	visibility: hidden;
 }
+
+/*
+ * A description's variables, shown as pills.
+ *
+ * The same look as the settings page, in assets/settings.css, taken from the
+ * editor's own fields rather than the admin's: the colours and the radius are
+ * the ones @wordpress/components gives a textarea.
+ */
+.very-basic-seo-tokenizer {
+	box-sizing: border-box;
+	width: 100%;
+	min-height: 72px;
+	padding: 6px 8px;
+	border: 1px solid #949494;
+	border-radius: 2px;
+	background: #fff;
+	color: #1e1e1e;
+	font-family: inherit;
+	font-size: 13px;
+	line-height: 2;
+	white-space: pre-wrap;
+}
+
+/* The focus style the editor gives a field, from the properties it uses. */
+.very-basic-seo-tokenizer:focus {
+	border-color: var( --wp-admin-theme-color, #3858e9 );
+	box-shadow: 0 0 0 0.5px var( --wp-admin-theme-color, #3858e9 );
+	outline: 2px solid transparent;
+}
+
+/*
+ * The template the description falls back to, shown while it is empty.
+ *
+ * A contenteditable element has no placeholder of its own, and the template
+ * can not be put inside the field: it is not the field's to edit or to save.
+ * It is laid over the field instead, from the same box, so its words and its
+ * pills sit where the writer's own would.
+ */
+.very-basic-seo-tokenizer__wrap {
+	position: relative;
+}
+
+.very-basic-seo-tokenizer__placeholder {
+	position: absolute;
+	inset: 0;
+	box-sizing: border-box;
+	padding: 6px 8px;
+	border: 1px solid transparent;
+	color: #757575;
+	font-size: 13px;
+	line-height: 2;
+	white-space: pre-wrap;
+	pointer-events: none;
+
+	/* Faded, so it reads as what the description would be, not what it is. */
+	opacity: 0.6;
+}
+
+/*
+ * A pill takes the colours of a primary button, which every admin colour
+ * scheme sets from --wp-admin-theme-color with white text. The fallback is
+ * the colour of the default scheme's primary button.
+ */
+.very-basic-seo-token {
+	display: inline-block;
+	margin: 0 5px 5px 0;
+	padding: 2px 12px;
+	border: 1px solid transparent;
+	border-radius: 9999px;
+	background: var( --wp-admin-theme-color, #3858e9 );
+	color: #fff;
+	font-size: 13px;
+	line-height: 1.6;
+	cursor: default;
+	user-select: none;
+}
+
+.very-basic-seo-token-field__insert {
+	margin-top: 8px;
+}
+
+/* The menu names a placeholder, then shows the token it stands for. */
+.very-basic-seo-token-field__token {
+	margin-left: 8px;
+	color: #757575;
+	font-size: 11px;
+}

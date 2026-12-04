@@ -24,6 +24,7 @@ function bootstrap() {
 	Sitemaps\bootstrap();
 	Settings\bootstrap();
 	Editor\bootstrap();
+	Rest\bootstrap();
 	Redirects\bootstrap();
 }
 

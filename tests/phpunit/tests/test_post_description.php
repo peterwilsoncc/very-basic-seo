@@ -8,22 +8,20 @@
 namespace PWCC\VeryBasicSEO\Tests;
 
 use PWCC\VeryBasicSEO\MetaDescription;
-use WP_REST_Request;
 
 /**
  * Test a post's own meta description.
  *
- * The description is written in the block editor, stored in post meta and
- * saved with the post via the REST API. It is a template: its placeholders
- * are replaced when the post is rendered.
+ * The description is written in the block editor and stored in post meta. It
+ * is a template: its placeholders are replaced when the post is rendered.
  *
  * A description matching the post type's description setting is what the post
  * has without one of its own, so it is not stored, and a stored description
  * is deleted when it is changed to the post type's.
  *
- * The description generated from a post's content is in the REST API as a
- * read only field, which the editor shows in its preview of the post as a
- * search result.
+ * The REST API is tested in Test_Rest: the meta holds a template, which is
+ * not sent to users who can not edit the post, so it is read and written
+ * through the plugin's own field rather than through `meta`.
  */
 class Test_Post_Description extends Test_Case {
 
@@ -70,23 +68,6 @@ class Test_Post_Description extends Test_Case {
 	}
 
 	/**
-	 * Make a REST API request to update a post's description.
-	 *
-	 * @param int   $post_id Post ID.
-	 * @param mixed $value   The description.
-	 * @param int   $user_id User making the request.
-	 * @return \WP_REST_Response The response.
-	 */
-	public function update_description_via_rest( $post_id, $value, $user_id ) {
-		wp_set_current_user( $user_id );
-
-		$request = new WP_REST_Request( 'POST', "/wp/v2/posts/{$post_id}" );
-		$request->set_body_params( array( 'meta' => array( MetaDescription\META_KEY => $value ) ) );
-
-		return rest_get_server()->dispatch( $request );
-	}
-
-	/**
 	 * Test the description meta is registered for public post types.
 	 *
 	 * @dataProvider data_description_meta_registered
@@ -99,8 +80,7 @@ class Test_Post_Description extends Test_Case {
 		$this->assertArrayHasKey( MetaDescription\META_KEY, $registered, 'The description meta should be registered.' );
 		$this->assertTrue( $registered[ MetaDescription\META_KEY ]['single'], 'The description meta should be single.' );
 		$this->assertSame( '', $registered[ MetaDescription\META_KEY ]['default'], 'The default should be an empty string.' );
-		$this->assertTrue( $registered[ MetaDescription\META_KEY ]['show_in_rest'], 'The description should be in the REST API.' );
-		$this->assertTrue( post_type_supports( $post_type, 'custom-fields' ), 'The post type should support custom fields so the meta is in the REST API.' );
+		$this->assertFalse( $registered[ MetaDescription\META_KEY ]['show_in_rest'], 'The description template should not be in the REST API as meta.' );
 	}
 
 	/**
@@ -254,47 +234,6 @@ class Test_Post_Description extends Test_Case {
 	}
 
 	/**
-	 * Test a post's description is saved via the REST API.
-	 */
-	public function test_description_saved_via_rest() {
-		$user_id = self::factory()->user->create( array( 'role' => 'editor' ) );
-		$post_id = self::factory()->post->create( array( 'post_author' => $user_id ) );
-
-		$response = $this->update_description_via_rest( $post_id, 'Saved from the editor.', $user_id );
-
-		$this->assertSame( 200, $response->get_status(), 'The request should succeed.' );
-		$this->assertSame( 'Saved from the editor.', get_post_meta( $post_id, MetaDescription\META_KEY, true ) );
-	}
-
-	/**
-	 * Test a description the post already has is deleted via the REST API.
-	 */
-	public function test_default_description_deleted_via_rest() {
-		$user_id = self::factory()->user->create( array( 'role' => 'editor' ) );
-		$post_id = self::factory()->post->create( array( 'post_author' => $user_id ) );
-		update_post_meta( $post_id, MetaDescription\META_KEY, 'Saved from the editor.' );
-
-		$response = $this->update_description_via_rest( $post_id, self::DEFAULT_TEMPLATE, $user_id );
-
-		$this->assertSame( 200, $response->get_status(), 'The request should succeed.' );
-		$this->assertFalse( $this->has_stored_description( $post_id ), 'The stored description should be deleted.' );
-	}
-
-	/**
-	 * Test a user who can not edit the post can not save a description.
-	 */
-	public function test_description_not_saved_without_edit_capability() {
-		$author_id = self::factory()->user->create( array( 'role' => 'author' ) );
-		$other_id  = self::factory()->user->create( array( 'role' => 'author' ) );
-		$post_id   = self::factory()->post->create( array( 'post_author' => $author_id ) );
-
-		$response = $this->update_description_via_rest( $post_id, 'Not mine to write.', $other_id );
-
-		$this->assertGreaterThanOrEqual( 400, $response->get_status(), 'The request should fail.' );
-		$this->assertFalse( $this->has_stored_description( $post_id ), 'The description should not be stored.' );
-	}
-
-	/**
 	 * Test a post's description is its meta description.
 	 */
 	public function test_description_is_the_meta_description() {
@@ -381,40 +320,5 @@ class Test_Post_Description extends Test_Case {
 			'Content that becomes the generated excerpt.',
 			MetaDescription\get_generated_excerpt( $post_id )
 		);
-	}
-
-	/**
-	 * Test the generated excerpt is in the REST API.
-	 */
-	public function test_generated_excerpt_in_rest_response() {
-		$user_id = self::factory()->user->create( array( 'role' => 'editor' ) );
-		$post_id = self::factory()->post->create(
-			array(
-				'post_author'  => $user_id,
-				'post_excerpt' => '',
-				'post_content' => 'Content that becomes the generated excerpt.',
-			)
-		);
-
-		wp_set_current_user( $user_id );
-		$request = new WP_REST_Request( 'GET', "/wp/v2/posts/{$post_id}" );
-		$request->set_param( 'context', 'edit' );
-		$data = rest_get_server()->dispatch( $request )->get_data();
-
-		$this->assertArrayHasKey( MetaDescription\REST_FIELD, $data, 'The generated excerpt should be in the response.' );
-		$this->assertSame( 'Content that becomes the generated excerpt.', $data[ MetaDescription\REST_FIELD ] );
-	}
-
-	/**
-	 * Test the generated excerpt is only sent to users editing the post.
-	 */
-	public function test_generated_excerpt_not_in_view_context() {
-		$post_id = self::factory()->post->create();
-
-		wp_set_current_user( 0 );
-		$request = new WP_REST_Request( 'GET', "/wp/v2/posts/{$post_id}" );
-		$data    = rest_get_server()->dispatch( $request )->get_data();
-
-		$this->assertArrayNotHasKey( MetaDescription\REST_FIELD, $data );
 	}
 }

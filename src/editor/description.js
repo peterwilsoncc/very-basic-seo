@@ -1,37 +1,31 @@
 /**
  * The post's meta description.
  *
- * Stored in the `_very_basic_seo_search_description` post meta, saved with
- * the post via the REST API. The description is a template: the
- * `%%placeholder%%` tokens in it are replaced when the post is rendered.
+ * Read and written through the post's `very_basic_seo` REST API field, which
+ * holds the description as `{ raw, rendered }`: the raw template is what the
+ * field edits, and is only sent to users who can edit the post. The template
+ * is stored in post meta, which the REST API does not expose.
  *
  * A description matching the post type's is not stored. The post type's own
  * template is passed from PHP in the `veryBasicSeoEditor` global, so it can
  * be shown as the field's placeholder: an empty field and a field holding the
  * post type's template describe the post the same way.
+ *
+ * The tokens are shown as pills, as they are on the settings page, and are
+ * added from a menu of the placeholders a post can use. See token-field.js.
  */
 
 /**
- * WordPress dependencies
+ * Internal dependencies
  */
-import { TextareaControl } from '@wordpress/components';
+import TokenField from './token-field';
 
 /**
- * Post meta key storing the description.
+ * The post's REST API field holding the plugin's settings for it.
  *
  * @type {string}
  */
-export const META_KEY = '_very_basic_seo_search_description';
-
-/**
- * REST API field holding the description generated from the post's content.
- *
- * Read only, and only as fresh as the last REST request: it is generated from
- * the saved content, not the content being edited.
- *
- * @type {string}
- */
-export const GENERATED_EXCERPT_FIELD = 'very_basic_seo_generated_excerpt';
+export const REST_FIELD = 'very_basic_seo';
 
 /**
  * Get a post type's description template.
@@ -62,14 +56,12 @@ export default function DescriptionControl( {
 	onChange,
 } ) {
 	return (
-		<TextareaControl
+		<TokenField
 			label={ field.label }
 			help={ field.help }
 			placeholder={ getPostTypeDescription( postType ) }
-			rows={ 3 }
 			value={ value }
 			onChange={ onChange }
-			__nextHasNoMarginBottom
 		/>
 	);
 }

@@ -174,6 +174,41 @@ class Test_Editor extends Test_Case {
 	}
 
 	/**
+	 * Test the editor data includes the label of every post placeholder.
+	 *
+	 * The editor shows a placeholder as a pill carrying its label, and offers
+	 * the labels in the menu that inserts one.
+	 */
+	public function test_editor_data_placeholder_labels() {
+		$labels = Editor\get_placeholder_labels();
+		$tokens = array_map(
+			'PWCC\VeryBasicSEO\Placeholders\get_token',
+			array_keys( Placeholders\get_context_placeholders( 'post' ) )
+		);
+
+		$this->assertSame( $tokens, wp_list_pluck( $labels, 'token' ), 'The placeholders should be in the order they are registered.' );
+
+		foreach ( $labels as $label ) {
+			$this->assertNotEmpty( $label['label'], "The {$label['token']} placeholder should have a label." );
+		}
+	}
+
+	/**
+	 * Test the labels and the values cover the same placeholders.
+	 *
+	 * A placeholder with no value would be removed from a preview; one with
+	 * no label would be shown as its token rather than as a pill.
+	 */
+	public function test_editor_data_labels_match_values() {
+		$data = Editor\get_editor_data();
+
+		$this->assertSameSets(
+			array_keys( $data['placeholders'] ),
+			wp_list_pluck( $data['placeholderLabels'], 'token' )
+		);
+	}
+
+	/**
 	 * Test the editor script is not enqueued when it has not been built.
 	 */
 	public function test_editor_script_not_enqueued_when_not_built() {

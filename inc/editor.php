@@ -58,6 +58,7 @@ function get_build_dir() {
  *     @type string[] $postTypeDescriptions Description template of the post type, keyed by post type.
  *     @type string   $separator            The title separator, the value of the `%%sep%%` placeholder.
  *     @type string[] $placeholders         Value of every placeholder of the post context, keyed by token.
+ *     @type array[]  $placeholderLabels    Token and label of every placeholder of the post context, in order.
  * }
  */
 function get_editor_data() {
@@ -74,7 +75,34 @@ function get_editor_data() {
 		'postTypeDescriptions' => $post_type_descriptions,
 		'separator'            => (string) Settings\get_setting( 'title_separator' ),
 		'placeholders'         => Placeholders\get_context_values( 'post', get_post() ),
+		'placeholderLabels'    => get_placeholder_labels(),
 	);
+}
+
+/**
+ * Get the placeholders a post's description can use, with their labels.
+ *
+ * The editor shows a placeholder as a pill carrying its label, and offers
+ * the same labels in the menu that inserts one, as the settings page does.
+ *
+ * @return array[] {
+ *     The placeholders, in the order they are offered.
+ *
+ *     @type string $token Token of the placeholder, eg `%%title%%`.
+ *     @type string $label Label of the placeholder, eg `Title`.
+ * }
+ */
+function get_placeholder_labels() {
+	$labels = array();
+
+	foreach ( Placeholders\get_context_placeholders( 'post' ) as $name => $placeholder ) {
+		$labels[] = array(
+			'token' => Placeholders\get_token( $name ),
+			'label' => $placeholder['label'],
+		);
+	}
+
+	return $labels;
 }
 
 /**

@@ -23,6 +23,7 @@ import { __ } from '@wordpress/i18n';
 /**
  * Internal dependencies
  */
+import { REST_FIELD } from './description';
 import { META_KEY as ROBOTS_META_KEY } from './robots';
 import SeoModal from './seo-modal';
 
@@ -48,6 +49,13 @@ export default function SeoPanel() {
 	);
 	const [ meta, setMeta ] = useEntityProp( 'postType', postType, 'meta' );
 
+	/*
+	 * The plugin's own field of the post, which holds the settings that are
+	 * not kept in meta: a description is a template, and the REST API only
+	 * sends a template to the users who can write it.
+	 */
+	const [ seo, setSeo ] = useEntityProp( 'postType', postType, REST_FIELD );
+
 	if (
 		! meta ||
 		! Object.prototype.hasOwnProperty.call( meta, ROBOTS_META_KEY )
@@ -70,9 +78,16 @@ export default function SeoPanel() {
 			{ isOpen && (
 				<SeoModal
 					postType={ postType }
-					meta={ meta }
-					onChange={ ( key, value ) =>
-						setMeta( { ...meta, [ key ]: value } )
+					robots={ meta[ ROBOTS_META_KEY ] || '' }
+					description={ seo?.description?.raw || '' }
+					onChangeRobots={ ( value ) =>
+						setMeta( { ...meta, [ ROBOTS_META_KEY ]: value } )
+					}
+					onChangeDescription={ ( value ) =>
+						setSeo( {
+							...seo,
+							description: { ...seo?.description, raw: value },
+						} )
 					}
 					onClose={ () => setOpen( false ) }
 				/>

@@ -34,6 +34,7 @@ require_once __DIR__ . '/inc/robots.php';
 require_once __DIR__ . '/inc/sitemaps.php';
 require_once __DIR__ . '/inc/settings.php';
 require_once __DIR__ . '/inc/editor.php';
+require_once __DIR__ . '/inc/rest.php';
 require_once __DIR__ . '/inc/redirects/namespace.php';
 require_once __DIR__ . '/inc/redirects/out-of-range.php';
 require_once __DIR__ . '/inc/redirects/file-not-found-guesses.php';
