@@ -44,7 +44,7 @@ import { getPostTypeDescription } from './description';
 import { cutToWidth } from './measure';
 import { replace } from './placeholders';
 import { getTemplateTitle } from './result-title';
-import { getPostTypeRobots } from './robots';
+import { getPostTypeRobots, doesSiteDiscourageSearchIndexing } from './robots';
 import { REST_FIELD } from './rest';
 
 /**
@@ -211,9 +211,27 @@ export default function GooglePreview( {
 
 	const siteName = site?.title || '';
 	const url = permalink || site?.url || '';
-	const isNoindex =
+	const isPostNoindex =
 		robots === 'noindex' ||
 		( ! robots && getPostTypeRobots( postType ) === 'noindex' );
+	const isDiscouraged = doesSiteDiscourageSearchIndexing();
+	const isNoindex = isDiscouraged || isPostNoindex;
+
+	/*
+	 * A page set to be indexed on a site discouraging search engines is only
+	 * hidden while the site is: say so, rather than name a setting the post
+	 * does not have.
+	 */
+	const noindexNotice =
+		isDiscouraged && ! isPostNoindex
+			? __(
+					'This site is discouraging search engines: this is how the result will look once they are permitted to index the site.',
+					'very-basic-seo'
+				)
+			: __(
+					'Hidden from search results: this is how the result would look if it were shown.',
+					'very-basic-seo'
+				);
 
 	// Cut as Google does, by the width of the text rather than its length.
 	const shownTitle = useMemo(
@@ -280,10 +298,7 @@ export default function GooglePreview( {
 					isNoindex ? '' : ' is-hidden'
 				}` }
 			>
-				{ __(
-					'Hidden from search results: this is how the result would look if it were shown.',
-					'very-basic-seo'
-				) }
+				{ noindexNotice }
 			</p>
 		</div>
 	);

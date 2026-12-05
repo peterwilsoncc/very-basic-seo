@@ -63,6 +63,20 @@ export function setPostRobots( raw, value ) {
 }
 
 /**
+ * Whether the site is discouraging search engines.
+ *
+ * The site-wide "Discourage search engines from indexing this site" setting
+ * of Settings > Reading. It overrides the settings below: while it is on,
+ * every page is hidden from search results, whatever a post type's default or
+ * a post's own setting says. PHP's is in `Robots\does_site_discourage_search_indexing()`.
+ *
+ * @return {boolean} Whether the site is discouraging search engines.
+ */
+export function doesSiteDiscourageSearchIndexing() {
+	return !! window.veryBasicSeoEditor?.siteDiscouraged;
+}
+
+/**
  * Get a post type's default robots setting.
  *
  * @param {string} postType Post type name.
@@ -125,6 +139,14 @@ export default function RobotsControl( { postType, value, onChange } ) {
 			selected={ value || '' }
 			options={ getRobotsOptions( postType ) }
 			onChange={ onChange }
+			help={
+				doesSiteDiscourageSearchIndexing()
+					? __(
+							'This site is discouraging search engines, so every page is hidden from search results whatever this is set to.',
+							'very-basic-seo'
+						)
+					: undefined
+			}
 		/>
 	);
 }

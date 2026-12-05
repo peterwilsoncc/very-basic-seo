@@ -614,9 +614,103 @@ class Test_Robots extends Test_Case {
 	 */
 	public function data_discourage_search_engines() {
 		return array(
-			'post, index'   => array( '/2025/06/15/robots-post-index/' ),
-			'post, noindex' => array( '/2025/06/15/robots-post-noindex/' ),
+			'post, index'           => array( '/2025/06/15/robots-post-index/' ),
+			'post, noindex'         => array( '/2025/06/15/robots-post-noindex/' ),
+			'page, index'           => array( '/robots-page-index/' ),
+			'the front page'        => array( '/' ),
+			'a date archive'        => array( '/2025/06/15/' ),
+			'an author archive'     => array( '/author/robots-author/' ),
+			'a post format archive' => array( '/type/aside/' ),
 		);
+	}
+
+	/**
+	 * Test the site is only discouraged while the setting says so.
+	 *
+	 * @dataProvider data_does_site_discourage_search_indexing
+	 *
+	 * @param mixed $blog_public The blog_public option.
+	 * @param bool  $expected    Whether the site should be discouraged.
+	 */
+	public function test_does_site_discourage_search_indexing( $blog_public, $expected ) {
+		$this->set_option( 'blog_public', $blog_public );
+
+		$this->assertSame( $expected, Robots\does_site_discourage_search_indexing() );
+	}
+
+	/**
+	 * Data provider for test_does_site_discourage_search_indexing.
+	 *
+	 * @return array[] Test data.
+	 */
+	public function data_does_site_discourage_search_indexing() {
+		return array(
+			'discouraged' => array( '0', true ),
+			'public'      => array( '1', false ),
+		);
+	}
+
+	/**
+	 * Test a discouraged site reports every post as noindexed.
+	 *
+	 * The setting overrides the post's own setting and its post type's, so the
+	 * state the plugin reports, eg to the block editor, is the state the post
+	 * is rendered in.
+	 *
+	 * @dataProvider data_discouraged_site_noindexes_every_post
+	 *
+	 * @param string $name Name of the post fixture.
+	 */
+	public function test_discouraged_site_noindexes_every_post( $name ) {
+		$this->set_option( 'blog_public', '0' );
+
+		$post = get_post( self::$ids[ $name ] );
+
+		$this->assertTrue( Robots\is_post_noindexed( $post ), 'The post should be noindexed.' );
+		$this->assertStringContainsString( 'noindex', Robots\get_rendered_robots( $post ), 'The rendered directives should hold noindex.' );
+	}
+
+	/**
+	 * Data provider for test_discouraged_site_noindexes_every_post.
+	 *
+	 * @return array[] Test data.
+	 */
+	public function data_discouraged_site_noindexes_every_post() {
+		return array(
+			'post, default' => array( 'post_default' ),
+			'post, index'   => array( 'post_index' ),
+			'post, noindex' => array( 'post_noindex' ),
+			'page, index'   => array( 'page_index' ),
+		);
+	}
+
+	/**
+	 * Test a discouraged site reports the current request as noindexed.
+	 */
+	public function test_discouraged_site_noindexes_the_request() {
+		$this->set_option( 'blog_public', '0' );
+		$this->go_to( home_url( '/2025/06/15/robots-post-index/' ) );
+
+		$this->assertTrue( Robots\is_noindexed() );
+	}
+
+	/**
+	 * Test a discouraged site keeps the settings it is given.
+	 *
+	 * The settings stay editable while the site is discouraged, so turning the
+	 * setting off gives back the indexing the posts were set to.
+	 */
+	public function test_discouraged_site_keeps_the_settings() {
+		$this->set_option( 'blog_public', '0' );
+
+		$post = get_post( self::$ids['post_index'] );
+
+		$this->assertSame( 'index', get_post_meta( $post->ID, self::NOINDEX_META_KEY, true ), 'The setting should be stored as it was.' );
+		$this->assertFalse( Robots\get_post_robots_setting( $post, 'noindex' ), 'The post should still be set to index.' );
+
+		$this->set_option( 'blog_public', '1' );
+
+		$this->assertFalse( Robots\is_post_noindexed( $post ), 'The post should be indexed once the site is public again.' );
 	}
 
 	/**

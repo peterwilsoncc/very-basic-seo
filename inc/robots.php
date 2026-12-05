@@ -13,8 +13,12 @@
  *   indexed unless set otherwise.
  * - Date, author and post format archives: site-wide settings, off by default.
  *
- * Directives are only added, never removed, so Core's directives such as the
- * site-wide "Discourage search engines" setting take priority.
+ * Directives are only added, never removed, so Core's directives take
+ * priority. The site-wide "Discourage search engines" setting of Settings >
+ * Reading overrides the settings here outright: while it is on, every page is
+ * reported and rendered as noindex, whatever the settings say. The settings
+ * stay editable, and are given back as they were when it is turned off. See
+ * does_site_discourage_search_indexing().
  *
  * @package VeryBasicSEO
  */
@@ -169,8 +173,10 @@ function get_post_type_robots( $post_type ) {
 /**
  * Whether a post should not be indexed by search engines.
  *
- * The post's own setting takes priority, posts using the default follow
- * their post type's setting.
+ * The site-wide "Discourage search engines from indexing this site" setting
+ * takes priority over everything, see
+ * does_site_discourage_search_indexing(). Otherwise the post's own setting
+ * takes priority, posts using the default follow their post type's setting.
  *
  * @param WP_Post|int $post The post.
  * @return bool Whether the post should not be indexed.
@@ -180,6 +186,10 @@ function is_post_noindexed( $post ) {
 
 	if ( ! $post instanceof WP_Post ) {
 		return false;
+	}
+
+	if ( does_site_discourage_search_indexing() ) {
+		return true;
 	}
 
 	$noindex = get_post_robots_setting( $post, 'noindex' );
@@ -378,13 +388,35 @@ function set_post_robots_setting( $post_id, $directive, $set ) {
 }
 
 /**
+ * Whether the site is discouraging search engines.
+ *
+ * The site-wide "Discourage search engines from indexing this site" setting
+ * of Settings > Reading. It overrides the plugin's settings wherever they are
+ * reported or rendered: a site asking not to be indexed is not indexed,
+ * whatever a post type's default or a post's own setting says.
+ *
+ * The settings stay editable, so a site taken off the discouraged setting
+ * keeps the indexing it was given.
+ *
+ * @return bool Whether the site is discouraging search engines.
+ */
+function does_site_discourage_search_indexing() {
+	return ! get_option( 'blog_public' );
+}
+
+/**
  * Whether the current request should not be indexed by search engines.
  *
- * Only considers the plugin's settings, not Core's directives.
+ * Only considers the plugin's settings and the site-wide "Discourage search
+ * engines" setting, not Core's other directives.
  *
  * @return bool Whether the request should not be indexed.
  */
 function is_noindexed() {
+	if ( does_site_discourage_search_indexing() ) {
+		return true;
+	}
+
 	$object = get_queried_object();
 
 	// Posts, pages and the posts page.
