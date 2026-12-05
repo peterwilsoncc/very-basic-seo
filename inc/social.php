@@ -23,7 +23,7 @@
  * rendered when the post overrides them for a card, and when the Open Graph
  * tags are turned off, which leaves nothing for a card to fall back to.
  *
- * The social profiles of the settings are rendered too: the Facebook page as
+ * The social profiles are rendered too: the Facebook page as
  * `article:publisher`, the X account as `twitter:site` and, on a post, as
  * `twitter:creator`, the Mastodon account as `fediverse:creator`, and every
  * profile as a `rel="me"` link on the front page, which is where a service
@@ -31,11 +31,11 @@
  * there is structured data to carry them.
  *
  * `fediverse:creator` and `twitter:creator` name the author of a page rather
- * than the site, and the plugin has one account of each for the whole site:
- * a site whose posts are written by several people credits them all to the
- * one account until there is a profile per author. Mastodon only shows the
- * credit for the domains the account has allowed, so a wrong account is not
- * shown rather than shown wrongly.
+ * than the site, so they are read from the post author's own profiles, see
+ * `inc/social-profiles.php`, and fall back to the site's where the author has
+ * none: a single author site credits itself without every user filling their
+ * profile in. Mastodon only shows the credit for the domains the account has
+ * allowed, so a wrong account is not shown rather than shown wrongly.
  *
  * The X tags follow the card tags, which are the tags X reads them beside.
  * The fediverse tag does not: Mastodon builds its card from the Open Graph
@@ -60,6 +60,7 @@ use PWCC\VeryBasicSEO\MetaDescription;
 use PWCC\VeryBasicSEO\Placeholders;
 use PWCC\VeryBasicSEO\Robots;
 use PWCC\VeryBasicSEO\Settings;
+use PWCC\VeryBasicSEO\SocialProfiles;
 use PWCC\VeryBasicSEO\Titles;
 use WP_Post;
 
@@ -468,7 +469,7 @@ function get_profile_urls() {
 		return $urls;
 	}
 
-	foreach ( array_keys( Settings\get_social_profiles() ) as $profile ) {
+	foreach ( SocialProfiles\get_profile_names() as $profile ) {
 		$url = isset( $profiles[ $profile ] ) ? prepare_output_url( $profiles[ $profile ] ) : false;
 
 		if ( $url ) {
@@ -480,76 +481,61 @@ function get_profile_urls() {
 }
 
 /**
+ * Get the site's account on a network, as a tag names it.
+ *
+ * The settings hold an account as the URL of the profile, which is what the
+ * other profiles are; some tags name it as a handle instead. The profile's
+ * own pattern reads the handle, see `SocialProfiles\get_handle()`.
+ *
+ * @param string $profile Name of the profile.
+ * @return string The handle, eg `@example`, an empty string if the settings
+ *                have no profile of that name or its URL holds no handle.
+ */
+function get_site_handle( $profile ) {
+	return SocialProfiles\get_handle( $profile, get_profile_urls()[ $profile ] ?? '' );
+}
+
+/**
+ * Get the account crediting the author of a post, as a tag names it.
+ *
+ * The author's own profile is named where they have one, and the site's
+ * stands in where they do not: a single author site credits itself without
+ * every user filling their profile in, and a site of many authors credits
+ * each of them.
+ *
+ * @param WP_Post|null $post    The post, null for a request that renders none.
+ * @param string       $profile Name of the profile.
+ * @return string The handle, eg `@example`, an empty string if neither the
+ *                author nor the settings name an account.
+ */
+function get_author_handle( $post, $profile ) {
+	if ( ! $post instanceof WP_Post ) {
+		return '';
+	}
+
+	$handle = SocialProfiles\get_handle( $profile, SocialProfiles\get_user_url( (int) $post->post_author, $profile ) );
+
+	return '' !== $handle ? $handle : get_site_handle( $profile );
+}
+
+/**
  * Get the site's X account, as a card names it.
- *
- * The settings hold the account as the URL of the profile, which is what the
- * other profiles are; a card names it as the handle.
- *
- * A profile is the handle and nothing else, so a URL of several parts, eg
- * one of X's own pages, is not one to name.
  *
  * @return string The handle, eg `@example`, an empty string if the settings
  *                have no X profile or its URL holds no handle.
  */
 function get_card_site() {
-	$urls = get_profile_urls();
-
-	if ( ! isset( $urls['x'] ) ) {
-		return '';
-	}
-
-	$path     = (string) wp_parse_url( $urls['x'], PHP_URL_PATH );
-	$segments = array_values( array_filter( explode( '/', $path ), 'strlen' ) );
-
-	if ( 1 !== count( $segments ) ) {
-		return '';
-	}
-
-	$handle = ltrim( $segments[0], '@' );
-
-	return preg_match( '/^[A-Za-z0-9_]{1,15}$/', $handle ) ? '@' . $handle : '';
+	return get_site_handle( 'x' );
 }
 
 /**
- * Get the site's Mastodon account, as a preview card names it.
- *
- * The settings hold the account as the URL of the profile, which is what the
- * other profiles are; a card names it as the handle. Both the handle in a
- * profile URL and the username in an actor URL are read.
+ * Get the Mastodon account crediting the author of the current request.
  *
  * @return string The handle, eg `@example@mastodon.example`, an empty string
- *                if the settings have no Mastodon profile or its URL holds no
- *                account.
+ *                if neither the author nor the settings name an account.
  */
 function get_fediverse_creator() {
-	$urls = get_profile_urls();
-
-	if ( ! isset( $urls['mastodon'] ) ) {
-		return '';
-	}
-
-	$host     = (string) wp_parse_url( $urls['mastodon'], PHP_URL_HOST );
-	$path     = (string) wp_parse_url( $urls['mastodon'], PHP_URL_PATH );
-	$segments = array_values( array_filter( explode( '/', $path ), 'strlen' ) );
-
-	if ( '' === $host || ! $segments ) {
-		return '';
-	}
-
-	// `/@username`, as a profile is linked, or `/users/username`, as it is served.
-	if ( 1 === count( $segments ) ) {
-		$username = ltrim( $segments[0], '@' );
-	} elseif ( 2 === count( $segments ) && 'users' === $segments[0] ) {
-		$username = $segments[1];
-	} else {
-		return '';
-	}
-
-	if ( ! preg_match( '/^[A-Za-z0-9_]{1,30}$/', $username ) ) {
-		return '';
-	}
-
-	return '@' . $username . '@' . $host;
+	return get_author_handle( get_queried_post(), 'mastodon' );
 }
 
 /**
@@ -558,6 +544,9 @@ function get_fediverse_creator() {
  * The tags say who wrote a page rather than how it is shared, so they follow
  * the social profiles rather than the switches of the sharing tags: a site
  * rendering the Open Graph tags from its theme is credited all the same.
+ *
+ * The author's own profiles are named where they have them, the site's where
+ * they do not.
  *
  * @return array The tags, keyed by name. Empty when the request is not one
  *               the plugin shares, or does not render a post.
@@ -588,10 +577,12 @@ function get_author_tags() {
  *
  * The links say the site and the profiles are the same person or
  * organization. A service checking that looks at the site's front page, so
- * they are rendered there alone rather than on every page of the site.
+ * they are rendered there alone rather than on every page of the site. The
+ * second page of the front page is not it: `is_front_page()` is true of every
+ * page of a site showing its posts there.
  */
 function render_profile_links() {
-	if ( ! is_front_page() || is_feed() || is_embed() ) {
+	if ( ! is_front_page() || is_paged() || is_feed() || is_embed() ) {
 		return;
 	}
 
@@ -668,9 +659,7 @@ function get_card_tags() {
 		$tags = array(
 			'twitter:card'    => get_card_type(),
 			'twitter:site'    => get_card_site(),
-
-			// The site's account stands in for the author until there is one per author.
-			'twitter:creator' => $post instanceof WP_Post ? get_card_site() : '',
+			'twitter:creator' => get_author_handle( $post, 'x' ),
 		);
 
 		$title       = $post instanceof WP_Post ? get_post_template_value( $post, 'twitter_title' ) : '';

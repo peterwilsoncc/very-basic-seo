@@ -17,6 +17,7 @@ namespace PWCC\VeryBasicSEO\Settings;
 use PWCC\VeryBasicSEO\Placeholders;
 use PWCC\VeryBasicSEO\Robots;
 use PWCC\VeryBasicSEO\Social;
+use PWCC\VeryBasicSEO\SocialProfiles;
 
 use const PWCC\VeryBasicSEO\PLUGIN_VERSION;
 
@@ -140,24 +141,6 @@ function get_twitter_card_types() {
 	return array(
 		'summary'             => __( 'Summary', 'very-basic-seo' ),
 		'summary_large_image' => __( 'Summary with large image', 'very-basic-seo' ),
-	);
-}
-
-/**
- * Get the social profiles a URL can be stored for.
- *
- * @return string[] Labels, keyed by profile name.
- */
-function get_social_profiles() {
-	return array(
-		'facebook'  => __( 'Facebook URL', 'very-basic-seo' ),
-		'x'         => __( 'X URL', 'very-basic-seo' ),
-		'mastodon'  => __( 'Mastodon URL', 'very-basic-seo' ),
-		'bluesky'   => __( 'Bluesky URL', 'very-basic-seo' ),
-		'instagram' => __( 'Instagram URL', 'very-basic-seo' ),
-		'linkedin'  => __( 'LinkedIn URL', 'very-basic-seo' ),
-		'youtube'   => __( 'YouTube URL', 'very-basic-seo' ),
-		'wikipedia' => __( 'Wikipedia URL', 'very-basic-seo' ),
 	);
 }
 
@@ -689,7 +672,7 @@ function sanitize_settings( $settings ) {
 		'taxonomy_descriptions'  => array( get_supported_taxonomies(), $description ),
 		'archive_titles'         => array( get_archive_keys(), $title ),
 		'archive_descriptions'   => array( get_archive_keys(), $description ),
-		'social_profiles'        => array( array_keys( get_social_profiles() ), 'sanitize_url' ),
+		'social_profiles'        => array( SocialProfiles\get_profile_names(), 'sanitize_url' ),
 	);
 
 	foreach ( $text_maps as $name => $map ) {
@@ -1372,7 +1355,7 @@ function register_social_fields() {
 		$page
 	);
 
-	foreach ( get_social_profiles() as $profile => $label ) {
+	foreach ( SocialProfiles\get_profile_labels() as $profile => $label ) {
 		add_settings_field(
 			"very_basic_seo_social_profiles_{$profile}",
 			$label,
@@ -1786,6 +1769,7 @@ function render_archives_section() {
 function render_social_profiles_section() {
 	?>
 	<p><?php esc_html_e( 'The profiles of the organisation or person the site represents. They are linked from the front page, the Facebook page is named as the publisher of a post, the X account is named on a card, and the Mastodon account is credited as the author of a post.', 'very-basic-seo' ); ?></p>
+	<p><?php esc_html_e( 'The X and Mastodon accounts credit the author of a post, so a user with profiles of their own is credited instead. Those are on the user\'s profile screen.', 'very-basic-seo' ); ?></p>
 	<p><?php esc_html_e( 'Mastodon only shows the credit once the account has allowed this site\'s domain, under Profile, then Verification, then Author attribution.', 'very-basic-seo' ); ?></p>
 	<?php
 }

@@ -8,6 +8,7 @@
 namespace PWCC\VeryBasicSEO\Tests;
 
 use PWCC\VeryBasicSEO\Social;
+use PWCC\VeryBasicSEO\SocialProfiles;
 
 /**
  * Test the Open Graph and card tags.
@@ -74,6 +75,17 @@ class Test_Social extends Test_Case {
 				'post_date'     => $date,
 				'post_modified' => $date,
 				'post_category' => array( self::$ids['category'] ),
+			)
+		);
+
+		self::$ids['author'] = $factory->user->create( array( 'role' => 'author' ) );
+
+		self::$ids['authored_post'] = $factory->post->create(
+			array(
+				'post_title'  => 'A post by an author',
+				'post_name'   => 'ts-authored-post',
+				'post_date'   => $date,
+				'post_author' => self::$ids['author'],
 			)
 		);
 
@@ -173,6 +185,7 @@ class Test_Social extends Test_Case {
 	 */
 	public function register_post_types() {
 		Social\register_social_meta();
+		SocialProfiles\register_user_meta();
 	}
 
 	/**
@@ -910,9 +923,9 @@ class Test_Social extends Test_Case {
 	 */
 	public function data_profile_links_elsewhere() {
 		return array(
-			'a post'             => array( '/2025/06/15/ts-post/' ),
-			'a category archive' => array( '/category/ts-category/' ),
-			'the second page'    => array( '/page/2/' ),
+			'a post'                      => array( '/2025/06/15/ts-post/' ),
+			'a category archive'          => array( '/category/ts-category/' ),
+			'the second page of the home' => array( '/page/2/' ),
 		);
 	}
 
@@ -1051,10 +1064,10 @@ class Test_Social extends Test_Case {
 
 
 	/**
-	 * Test the X account is credited as the author of a post.
+	 * Test the site's X account is credited as the author of a post.
 	 *
-	 * The site's account stands in for the author until there is an account
-	 * per author, so the two tags carry the same handle.
+	 * The post's author has no account of their own, so the site's stands in
+	 * and the two tags carry the same handle.
 	 */
 	public function test_card_creator() {
 		$this->set_settings(
@@ -1107,6 +1120,92 @@ class Test_Social extends Test_Case {
 			'a category archive' => array( '/category/ts-category/', false ),
 			'the front page'     => array( '/', false ),
 		);
+	}
+
+	/**
+	 * Test the author's own X account is credited on their post.
+	 */
+	public function test_card_creator_of_an_author() {
+		$this->set_settings(
+			array(
+				'twitter_cards'   => true,
+				'social_profiles' => array( 'x' => 'https://x.com/example' ),
+			)
+		);
+
+		update_user_meta( self::$ids['author'], SocialProfiles\get_user_meta_key( 'x' ), 'https://x.com/writer' );
+
+		$tags = $this->get_social_tags( '/2025/06/15/ts-authored-post/' );
+
+		$this->assertSame( '@example', $tags['twitter:site'], 'The site is named.' );
+		$this->assertSame( '@writer', $tags['twitter:creator'], 'The author is named.' );
+	}
+
+	/**
+	 * Test the site's X account stands in for an author without one.
+	 */
+	public function test_card_creator_of_an_author_without_an_account() {
+		$this->set_settings(
+			array(
+				'twitter_cards'   => true,
+				'social_profiles' => array( 'x' => 'https://x.com/example' ),
+			)
+		);
+
+		update_user_meta( self::$ids['author'], SocialProfiles\get_user_meta_key( 'mastodon' ), 'https://mastodon.example/@writer' );
+
+		$tags = $this->get_social_tags( '/2025/06/15/ts-authored-post/' );
+
+		$this->assertSame( '@example', $tags['twitter:creator'] );
+	}
+
+	/**
+	 * Test the author's own Mastodon account is credited on their post.
+	 */
+	public function test_fediverse_creator_of_an_author() {
+		$this->set_settings(
+			array( 'social_profiles' => array( 'mastodon' => 'https://mastodon.example/@example' ) )
+		);
+
+		update_user_meta( self::$ids['author'], SocialProfiles\get_user_meta_key( 'mastodon' ), 'https://social.example.org/@writer' );
+
+		$tags = $this->get_social_tags( '/2025/06/15/ts-authored-post/' );
+
+		$this->assertSame( '@writer@social.example.org', $tags['fediverse:creator'] );
+	}
+
+	/**
+	 * Test the site's Mastodon account stands in for an author without one.
+	 */
+	public function test_fediverse_creator_of_an_author_without_an_account() {
+		$this->set_settings(
+			array( 'social_profiles' => array( 'mastodon' => 'https://mastodon.example/@example' ) )
+		);
+
+		$tags = $this->get_social_tags( '/2025/06/15/ts-authored-post/' );
+
+		$this->assertSame( '@example@mastodon.example', $tags['fediverse:creator'] );
+	}
+
+	/**
+	 * Test an author's account is not credited where the URL holds none.
+	 *
+	 * The site's account stands in: a profile that names no handle is the
+	 * same as no profile at all.
+	 */
+	public function test_card_creator_of_an_unreadable_account() {
+		$this->set_settings(
+			array(
+				'twitter_cards'   => true,
+				'social_profiles' => array( 'x' => 'https://x.com/example' ),
+			)
+		);
+
+		update_user_meta( self::$ids['author'], SocialProfiles\get_user_meta_key( 'x' ), 'https://x.com/i/communities/123' );
+
+		$tags = $this->get_social_tags( '/2025/06/15/ts-authored-post/' );
+
+		$this->assertSame( '@example', $tags['twitter:creator'] );
 	}
 
 	/**

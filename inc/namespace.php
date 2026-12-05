@@ -22,6 +22,7 @@ function bootstrap() {
 	MetaDescription\bootstrap();
 	Titles\bootstrap();
 	Robots\bootstrap();
+	SocialProfiles\bootstrap();
 	Social\bootstrap();
 	Sitemaps\bootstrap();
 	Settings\bootstrap();
