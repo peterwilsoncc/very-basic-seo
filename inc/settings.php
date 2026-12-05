@@ -1830,7 +1830,8 @@ function render_archives_section() {
  */
 function render_social_profiles_section() {
 	?>
-	<p><?php esc_html_e( 'The profiles of the organisation or person the site represents. They are linked from the front page, the Facebook page is named as the publisher of a post, and the X account is named on a card.', 'very-basic-seo' ); ?></p>
+	<p><?php esc_html_e( 'The profiles of the organisation or person the site represents. They are linked from the front page, the Facebook page is named as the publisher of a post, the X account is named on a card, and the Mastodon account is credited as the author of a post.', 'very-basic-seo' ); ?></p>
+	<p><?php esc_html_e( 'Mastodon only shows the credit once the account has allowed this site\'s domain, under Profile, then Verification, then Author attribution.', 'very-basic-seo' ); ?></p>
 	<?php
 }
 

@@ -24,10 +24,22 @@
  * tags are turned off, which leaves nothing for a card to fall back to.
  *
  * The social profiles of the settings are rendered too: the Facebook page as
- * `article:publisher`, the X account as `twitter:site`, and every profile as
- * a `rel="me"` link on the front page, which is where a service checking a
- * site owns an account looks for one. The rest of the profiles reach a page
- * through those links alone until there is structured data to carry them.
+ * `article:publisher`, the X account as `twitter:site` and, on a post, as
+ * `twitter:creator`, the Mastodon account as `fediverse:creator`, and every
+ * profile as a `rel="me"` link on the front page, which is where a service
+ * checking a site owns an account looks for one. The rest of the profiles reach a page through those links alone until
+ * there is structured data to carry them.
+ *
+ * `fediverse:creator` and `twitter:creator` name the author of a page rather
+ * than the site, and the plugin has one account of each for the whole site:
+ * a site whose posts are written by several people credits them all to the
+ * one account until there is a profile per author. Mastodon only shows the
+ * credit for the domains the account has allowed, so a wrong account is not
+ * shown rather than shown wrongly.
+ *
+ * The X tags follow the card tags, which are the tags X reads them beside.
+ * The fediverse tag does not: Mastodon builds its card from the Open Graph
+ * tags, which a site may render itself.
  *
  * Both sets of tags are off by default: a site already rendering them from
  * its theme or another plugin is left as it is. The profile links follow the
@@ -414,6 +426,7 @@ function clean_value( $value ) {
 function render_social_tags() {
 	render_tags( get_open_graph_tags(), 'property' );
 	render_tags( get_card_tags(), 'name' );
+	render_tags( get_author_tags(), 'name' );
 }
 
 /**
@@ -498,6 +511,79 @@ function get_card_site() {
 }
 
 /**
+ * Get the site's Mastodon account, as a preview card names it.
+ *
+ * The settings hold the account as the URL of the profile, which is what the
+ * other profiles are; a card names it as the handle. Both the handle in a
+ * profile URL and the username in an actor URL are read.
+ *
+ * @return string The handle, eg `@example@mastodon.example`, an empty string
+ *                if the settings have no Mastodon profile or its URL holds no
+ *                account.
+ */
+function get_fediverse_creator() {
+	$urls = get_profile_urls();
+
+	if ( ! isset( $urls['mastodon'] ) ) {
+		return '';
+	}
+
+	$host     = (string) wp_parse_url( $urls['mastodon'], PHP_URL_HOST );
+	$path     = (string) wp_parse_url( $urls['mastodon'], PHP_URL_PATH );
+	$segments = array_values( array_filter( explode( '/', $path ), 'strlen' ) );
+
+	if ( '' === $host || ! $segments ) {
+		return '';
+	}
+
+	// `/@username`, as a profile is linked, or `/users/username`, as it is served.
+	if ( 1 === count( $segments ) ) {
+		$username = ltrim( $segments[0], '@' );
+	} elseif ( 2 === count( $segments ) && 'users' === $segments[0] ) {
+		$username = $segments[1];
+	} else {
+		return '';
+	}
+
+	if ( ! preg_match( '/^[A-Za-z0-9_]{1,30}$/', $username ) ) {
+		return '';
+	}
+
+	return '@' . $username . '@' . $host;
+}
+
+/**
+ * Get the tags naming the author of the current request.
+ *
+ * The tags say who wrote a page rather than how it is shared, so they follow
+ * the social profiles rather than the switches of the sharing tags: a site
+ * rendering the Open Graph tags from its theme is credited all the same.
+ *
+ * @return array The tags, keyed by name. Empty when the request is not one
+ *               the plugin shares, or does not render a post.
+ */
+function get_author_tags() {
+	$tags = array();
+
+	if ( is_shared_request() && get_queried_post() instanceof WP_Post ) {
+		$tags['fediverse:creator'] = get_fediverse_creator();
+	}
+
+	/**
+	 * Filters the tags naming the author of the current request.
+	 *
+	 * Runs on every front end request, including those the plugin names no
+	 * author for. The array is keyed by the name of each tag, eg
+	 * `fediverse:creator`, and a tag whose content is empty is not rendered.
+	 *
+	 * @param array $tags The tags, keyed by name.
+	 */
+	$tags = apply_filters( 'very_basic_seo_author_tags', $tags );
+
+	return is_array( $tags ) ? $tags : array();
+}
+
+/**
  * Render the site's social profiles as `rel="me"` links.
  *
  * The links say the site and the profiles are the same person or
@@ -577,12 +663,16 @@ function get_card_tags() {
 	$tags = array();
 
 	if ( Settings\get_setting( 'twitter_cards' ) && is_shared_request() ) {
+		$post = get_queried_post();
+
 		$tags = array(
-			'twitter:card' => get_card_type(),
-			'twitter:site' => get_card_site(),
+			'twitter:card'    => get_card_type(),
+			'twitter:site'    => get_card_site(),
+
+			// The site's account stands in for the author until there is one per author.
+			'twitter:creator' => $post instanceof WP_Post ? get_card_site() : '',
 		);
 
-		$post        = get_queried_post();
 		$title       = $post instanceof WP_Post ? get_post_template_value( $post, 'twitter_title' ) : '';
 		$description = $post instanceof WP_Post ? get_post_template_value( $post, 'twitter_description' ) : '';
 		$image_id    = $post instanceof WP_Post ? (int) get_post_setting( $post, 'twitter_image' ) : 0;

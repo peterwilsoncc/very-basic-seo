@@ -209,7 +209,7 @@ class Test_Social extends Test_Case {
 		$tags = array();
 
 		foreach ( $this->get_rendered_meta_tags() as $name => $contents ) {
-			if ( 0 === strpos( $name, 'og:' ) || 0 === strpos( $name, 'twitter:' ) || 0 === strpos( $name, 'article:' ) ) {
+			if ( 0 === strpos( $name, 'og:' ) || 0 === strpos( $name, 'twitter:' ) || 0 === strpos( $name, 'article:' ) || 0 === strpos( $name, 'fediverse:' ) ) {
 				$tags[ $name ] = $contents[0];
 			}
 		}
@@ -605,7 +605,8 @@ class Test_Social extends Test_Case {
 				'twitter:image'       => $this->get_image_url( 'featured' ),
 				'twitter:image:alt'   => 'The featured image.',
 			),
-			$tags
+			$tags,
+			'The card carries the page itself.'
 		);
 	}
 
@@ -803,13 +804,13 @@ class Test_Social extends Test_Case {
 		$facebook = array( 'facebook' => 'https://www.facebook.com/example' );
 
 		return array(
-			'a post'              => array( '/2025/06/15/ts-post/', $facebook, 'https://www.facebook.com/example' ),
-			'no Facebook page'    => array( '/2025/06/15/ts-post/', array( 'x' => 'https://x.com/example' ), null ),
-			'no profiles at all'  => array( '/2025/06/15/ts-post/', array(), null ),
+			'a post'             => array( '/2025/06/15/ts-post/', $facebook, 'https://www.facebook.com/example' ),
+			'no Facebook page'   => array( '/2025/06/15/ts-post/', array( 'x' => 'https://x.com/example' ), null ),
+			'no profiles at all' => array( '/2025/06/15/ts-post/', array(), null ),
 
 			// An archive is a website rather than an article.
-			'a category archive'  => array( '/category/ts-category/', $facebook, null ),
-			'the front page'      => array( '/', $facebook, null ),
+			'a category archive' => array( '/category/ts-category/', $facebook, null ),
+			'the front page'     => array( '/', $facebook, null ),
 		);
 	}
 
@@ -947,5 +948,184 @@ class Test_Social extends Test_Case {
 		$this->go_to( home_url( '/' ) );
 
 		$this->assertSame( array( 'https://x.com/example' ), $this->get_rendered_links()['me'] );
+	}
+
+	/**
+	 * Test the Mastodon account is credited as the author of a post.
+	 *
+	 * @dataProvider data_fediverse_creator
+	 *
+	 * @param string      $url      The Mastodon profile URL of the settings.
+	 * @param string|null $expected The expected `fediverse:creator`, null for no tag.
+	 */
+	public function test_fediverse_creator( $url, $expected ) {
+		$this->set_settings(
+			array( 'social_profiles' => array( 'mastodon' => $url ) )
+		);
+
+		$tags = $this->get_social_tags( '/2025/06/15/ts-post/' );
+
+		if ( null === $expected ) {
+			$this->assertArrayNotHasKey( 'fediverse:creator', $tags );
+			return;
+		}
+
+		$this->assertSame( $expected, $tags['fediverse:creator'] );
+	}
+
+	/**
+	 * Data provider for test_fediverse_creator.
+	 *
+	 * @return array[] Test data.
+	 */
+	public function data_fediverse_creator() {
+		return array(
+			'a profile'              => array( 'https://mastodon.example/@example', '@example@mastodon.example' ),
+			'a trailing slash'       => array( 'https://mastodon.example/@example/', '@example@mastodon.example' ),
+			'without the at'         => array( 'https://mastodon.example/example', '@example@mastodon.example' ),
+			'an actor URL'           => array( 'https://mastodon.example/users/example', '@example@mastodon.example' ),
+			'a subdomain'            => array( 'https://social.example.org/@example', '@example@social.example.org' ),
+			'the instance alone'     => array( 'https://mastodon.example/', null ),
+			'a post, not an account' => array( 'https://mastodon.example/@example/123456', null ),
+			'not an account'         => array( 'https://mastodon.example/about/more', null ),
+			'no profile'             => array( '', null ),
+		);
+	}
+
+	/**
+	 * Test the author tags follow the profiles rather than the sharing tags.
+	 *
+	 * A site rendering the Open Graph tags from its theme is credited all the
+	 * same, so the tag is rendered with both sets of tags turned off.
+	 */
+	public function test_fediverse_creator_without_tags() {
+		$this->set_settings(
+			array( 'social_profiles' => array( 'mastodon' => 'https://mastodon.example/@example' ) )
+		);
+
+		$tags = $this->get_social_tags( '/2025/06/15/ts-post/' );
+
+		$this->assertSame( array( 'fediverse:creator' => '@example@mastodon.example' ), $tags );
+	}
+
+	/**
+	 * Test the requests the author is named on.
+	 *
+	 * The tag names the author of a page, so it is rendered for the requests
+	 * that render a post.
+	 *
+	 * @dataProvider data_fediverse_creator_requests
+	 *
+	 * @param string $path     Path to request.
+	 * @param bool   $expected Whether the author is named.
+	 * @param array  $context  Request context, see set_context().
+	 */
+	public function test_fediverse_creator_requests( $path, $expected, $context = array() ) {
+		$this->set_settings(
+			array( 'social_profiles' => array( 'mastodon' => 'https://mastodon.example/@example' ) )
+		);
+		$this->set_context( $context );
+
+		$tags = $this->get_social_tags( $path );
+
+		$this->assertSame( $expected, array_key_exists( 'fediverse:creator', $tags ) );
+	}
+
+	/**
+	 * Data provider for test_fediverse_creator_requests.
+	 *
+	 * @return array[] Test data.
+	 */
+	public function data_fediverse_creator_requests() {
+		return array(
+			'a post'             => array( '/2025/06/15/ts-post/', true ),
+			'a page'             => array( '/ts-page/', true ),
+			'the posts page'     => array( '/ts-blog/', true, array( 'static' => true ) ),
+			'a category archive' => array( '/category/ts-category/', false ),
+			'a date archive'     => array( '/2025/06/', false ),
+			'the front page'     => array( '/', false ),
+			'a protected post'   => array( '/2025/06/15/ts-protected-post/', false ),
+			'search results'     => array( '/?s=post', false ),
+		);
+	}
+
+
+	/**
+	 * Test the X account is credited as the author of a post.
+	 *
+	 * The site's account stands in for the author until there is an account
+	 * per author, so the two tags carry the same handle.
+	 */
+	public function test_card_creator() {
+		$this->set_settings(
+			array(
+				'twitter_cards'   => true,
+				'social_profiles' => array( 'x' => 'https://x.com/example' ),
+			)
+		);
+
+		$tags = $this->get_social_tags( '/2025/06/15/ts-post/' );
+
+		$this->assertSame( '@example', $tags['twitter:site'], 'The site is named.' );
+		$this->assertSame( '@example', $tags['twitter:creator'], 'The author is named.' );
+	}
+
+	/**
+	 * Test the requests the X account is credited as the author on.
+	 *
+	 * The site is named on every page it shares; the author is named on the
+	 * pages that render a post.
+	 *
+	 * @dataProvider data_card_creator_requests
+	 *
+	 * @param string $path     Path to request.
+	 * @param bool   $expected Whether the author is named.
+	 */
+	public function test_card_creator_requests( $path, $expected ) {
+		$this->set_settings(
+			array(
+				'twitter_cards'   => true,
+				'social_profiles' => array( 'x' => 'https://x.com/example' ),
+			)
+		);
+
+		$tags = $this->get_social_tags( $path );
+
+		$this->assertArrayHasKey( 'twitter:site', $tags, 'The site is named on every page.' );
+		$this->assertSame( $expected, array_key_exists( 'twitter:creator', $tags ) );
+	}
+
+	/**
+	 * Data provider for test_card_creator_requests.
+	 *
+	 * @return array[] Test data.
+	 */
+	public function data_card_creator_requests() {
+		return array(
+			'a post'             => array( '/2025/06/15/ts-post/', true ),
+			'a page'             => array( '/ts-page/', true ),
+			'a category archive' => array( '/category/ts-category/', false ),
+			'the front page'     => array( '/', false ),
+		);
+	}
+
+	/**
+	 * Test the X tags follow the card tags.
+	 *
+	 * X reads them beside a card, so a site that renders no cards renders
+	 * neither account.
+	 */
+	public function test_card_accounts_follow_the_card_tags() {
+		$this->set_settings(
+			array(
+				'opengraph'       => true,
+				'social_profiles' => array( 'x' => 'https://x.com/example' ),
+			)
+		);
+
+		$tags = $this->get_social_tags( '/2025/06/15/ts-post/' );
+
+		$this->assertArrayNotHasKey( 'twitter:site', $tags );
+		$this->assertArrayNotHasKey( 'twitter:creator', $tags );
 	}
 }
