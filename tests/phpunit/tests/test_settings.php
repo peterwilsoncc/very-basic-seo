@@ -1733,9 +1733,78 @@ class Test_Settings extends Test_Case {
 	}
 
 	/**
-	 * Test the social profiles name the user the site represents.
+	 * Test which note the Social tab is rendered with.
+	 *
+	 * Both notes are always rendered: the script chooses between them as the
+	 * settings are changed, and each is hidden unless the saved settings call
+	 * for it, which is what is left without the script.
+	 *
+	 * @dataProvider data_represented_person_notices
+	 *
+	 * @param string $represents What the site represents.
+	 * @param bool   $with_user  Whether a user is chosen.
+	 * @param string $shown      Class of the note that is shown, empty for neither.
 	 */
-	public function test_represented_person_notice() {
+	public function test_represented_person_notices( $represents, $with_user, $shown ) {
+		update_option(
+			'very_basic_seo',
+			array(
+				'site_represents' => $represents,
+				'person_user_id'  => $with_user ? self::$ids['editor'] : 0,
+			)
+		);
+
+		ob_start();
+		Settings\render_represented_person_notice();
+		$rendered = ob_get_clean();
+
+		foreach ( array( 'very-basic-seo-person-notice', 'very-basic-seo-no-person-notice' ) as $class ) {
+			$this->assertStringContainsString( $class, $rendered, "The {$class} note should be rendered." );
+
+			$note = $this->get_rendered_note( $rendered, $class );
+
+			if ( $class === $shown ) {
+				$this->assertStringNotContainsString( 'hidden', $note, "The {$class} note should be shown." );
+			} else {
+				$this->assertStringContainsString( 'hidden', $note, "The {$class} note should be hidden." );
+			}
+		}
+	}
+
+	/**
+	 * Data provider for test_represented_person_notices.
+	 *
+	 * @return array[] Test data.
+	 */
+	public function data_represented_person_notices() {
+		return array(
+			'a person with a user'           => array( 'person', true, 'very-basic-seo-person-notice' ),
+			'a person without a user'        => array( 'person', false, 'very-basic-seo-no-person-notice' ),
+			'an organisation'                => array( 'organization', false, '' ),
+
+			// The user is kept, so the note the script shows describes them.
+			'an organisation keeping a user' => array( 'organization', true, '' ),
+		);
+	}
+
+	/**
+	 * Get one note of the rendered markup, up to the end of its opening tag.
+	 *
+	 * @param string $rendered   The rendered notes.
+	 * @param string $note_class Class of the note to read.
+	 * @return string The note's opening tag.
+	 */
+	public function get_rendered_note( $rendered, $note_class ) {
+		$start = strpos( $rendered, $note_class );
+		$end   = strpos( $rendered, '>', $start );
+
+		return substr( $rendered, $start, $end - $start );
+	}
+
+	/**
+	 * Test the note names the user and links to their profile.
+	 */
+	public function test_represented_person_notice_names_the_user() {
 		update_option(
 			'very_basic_seo',
 			array(
@@ -1748,29 +1817,23 @@ class Test_Settings extends Test_Case {
 		Settings\render_represented_person_notice();
 		$rendered = ob_get_clean();
 
-		$this->assertStringContainsString( get_userdata( self::$ids['editor'] )->display_name, $rendered );
+		$this->assertStringContainsString( get_userdata( self::$ids['editor'] )->display_name, $rendered, 'The note should name the user.' );
+		$this->assertStringContainsString( 'user_id=' . self::$ids['editor'], $rendered, 'The note should link to their profile.' );
+		$this->assertStringContainsString( 'data-user-link=', $rendered, 'The note should carry the link template the script rebuilds from.' );
 	}
 
 	/**
-	 * Test the social profiles say when no user is chosen.
+	 * Test the link to a user's profile screen.
+	 *
+	 * `user-edit.php` serves a user their own profile as readily as anyone
+	 * else's, so one link template serves every user.
 	 */
-	public function test_represented_person_notice_without_a_user() {
-		update_option( 'very_basic_seo', array( 'site_represents' => 'person' ) );
+	public function test_represented_user_link() {
+		$this->assertSame(
+			admin_url( 'user-edit.php?user_id=' . self::$ids['editor'] ),
+			Settings\get_represented_user_link( self::$ids['editor'] )
+		);
 
-		ob_start();
-		Settings\render_represented_person_notice();
-		$rendered = ob_get_clean();
-
-		$this->assertStringContainsString( 'notice-warning', $rendered );
-	}
-
-	/**
-	 * Test the social profiles say nothing when the site is an organisation.
-	 */
-	public function test_represented_person_notice_of_an_organisation() {
-		ob_start();
-		Settings\render_represented_person_notice();
-
-		$this->assertSame( '', ob_get_clean() );
+		$this->assertSame( '', Settings\get_represented_user_link( 0 ) );
 	}
 }

@@ -726,3 +726,60 @@
 
 	update();
 } )();
+
+/**
+ * Very Basic SEO: the Social tab's note about the represented person.
+ *
+ * Chooses between the note naming the user the site represents and the one
+ * saying no user is chosen, and names the user the General tab chose, so the
+ * Social tab describes the settings as they stand rather than as they were
+ * saved. Neither note is shown while the site represents an organisation.
+ *
+ * Without the script the note the saved settings call for is the one shown.
+ */
+( function () {
+	const radios = Array.from(
+		document.querySelectorAll(
+			'input[name="very_basic_seo[site_represents]"]'
+		)
+	);
+	const picker = document.getElementById( 'very_basic_seo_person_user_id' );
+	const named = document.querySelector( '.very-basic-seo-person-notice' );
+	const unnamed = document.querySelector(
+		'.very-basic-seo-no-person-notice'
+	);
+
+	if ( ! radios.length || ! picker || ! named || ! unnamed ) {
+		return;
+	}
+
+	const link = named.querySelector( '.very-basic-seo-person-link' );
+	const template = named.dataset.userLink || '';
+
+	/**
+	 * Show the note the settings call for, and name the chosen user in it.
+	 */
+	function update() {
+		const chosen = radios.find( ( radio ) => radio.checked );
+		const isPerson = !! chosen && chosen.value === 'person';
+		const userId = parseInt( picker.value, 10 ) || 0;
+
+		if ( isPerson && userId && link ) {
+			const option = picker.options[ picker.selectedIndex ];
+
+			link.textContent = option ? option.textContent.trim() : '';
+			link.href = `${ template }?user_id=${ userId }`;
+		}
+
+		named.hidden = ! isPerson || ! userId;
+		unnamed.hidden = ! isPerson || !! userId;
+	}
+
+	radios.forEach( ( radio ) => {
+		radio.addEventListener( 'change', update );
+	} );
+
+	picker.addEventListener( 'change', update );
+
+	update();
+} )();

@@ -1966,45 +1966,68 @@ function render_social_profiles_section() {
 }
 
 /**
- * Render the note saying a user's own profiles represent the site.
+ * Render the notes about the user a site represents.
  *
- * The profiles here always name the site on a shared page. They describe who
- * the site is as well, until the site is set to represent one of its users:
- * that user's own profiles describe them instead.
+ * The profiles of the Social tab always name the site on a shared page. They
+ * describe who the site is as well, until the site is set to represent one of
+ * its users: that user's own profiles describe them instead.
+ *
+ * Both notes are always rendered, and the settings page's script chooses
+ * between them as the representation and the chosen user change, so the Social
+ * tab describes what is on the General tab before the settings are saved.
+ * Each is rendered hidden unless the settings, as saved, call for it, which is
+ * how they are left without the script.
+ *
+ * The link to the user is built rather than taken from `get_edit_user_link()`,
+ * so the script can rebuild it for another user from one template:
+ * `user-edit.php` serves a user their own profile as readily as anyone's.
  */
 function render_represented_person_notice() {
-	if ( 'person' !== get_setting( 'site_represents' ) ) {
-		return;
-	}
+	$is_person = 'person' === get_setting( 'site_represents' );
+	$user_id   = (int) get_setting( 'person_user_id' );
+	$user      = $user_id ? get_userdata( $user_id ) : false;
 
-	$user = get_represented_user();
-
-	if ( ! $user ) {
-		?>
-		<div class="notice notice-warning inline">
-			<p><?php esc_html_e( 'This site represents a person, but no user is chosen for it. Choose one under Knowledge Graph and Schema.org, on the General tab.', 'very-basic-seo' ); ?></p>
-		</div>
-		<?php
-		return;
-	}
-
+	// The note each is, rendered hidden unless the saved settings call for it.
+	$named   = $is_person && $user ? '' : 'hidden';
+	$unnamed = $is_person && ! $user ? '' : 'hidden';
 	?>
-	<div class="notice notice-info inline">
+	<div
+		class="notice notice-warning inline very-basic-seo-no-person-notice"
+		<?php echo esc_attr( $unnamed ); ?>
+	>
+		<p><?php esc_html_e( 'This site represents a person, but no user is chosen for it. Choose one under Knowledge Graph and Schema.org, on the General tab.', 'very-basic-seo' ); ?></p>
+	</div>
+
+	<div
+		class="notice notice-info inline very-basic-seo-person-notice"
+		data-user-link="<?php echo esc_url( admin_url( 'user-edit.php' ) ); ?>"
+		<?php echo esc_attr( $named ); ?>
+	>
 		<p>
 			<?php
 			printf(
 				/* translators: %s: Link to the represented user's profile, with their display name as the text. */
 				esc_html__( 'This site represents %s. Their own social profiles describe the site in its structured data; the profiles here name the site on a shared page.', 'very-basic-seo' ),
 				sprintf(
-					'<a href="%1$s">%2$s</a>',
-					esc_url( get_edit_user_link( $user->ID ) ),
-					esc_html( $user->display_name )
+					'<a class="very-basic-seo-person-link" href="%1$s">%2$s</a>',
+					esc_url( get_represented_user_link( $user_id ) ),
+					esc_html( $user ? $user->display_name : '' )
 				)
 			);
 			?>
 		</p>
 	</div>
 	<?php
+}
+
+/**
+ * Get the link to a user's profile screen.
+ *
+ * @param int $user_id ID of the user.
+ * @return string The link, an empty string when there is no user.
+ */
+function get_represented_user_link( $user_id ) {
+	return $user_id ? add_query_arg( 'user_id', $user_id, admin_url( 'user-edit.php' ) ) : '';
 }
 
 /**
