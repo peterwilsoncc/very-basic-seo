@@ -390,6 +390,10 @@ class Test_Settings extends Test_Case {
 			'post types, not an array'        => array( array( 'noindex_post_types' => 'post' ), array() ),
 			'title separator'                 => array( array( 'title_separator' => '—' ), array( 'title_separator' => '—' ) ),
 			'title separator, unknown'        => array( array( 'title_separator' => '%' ), array() ),
+			'site represents'                 => array( array( 'site_represents' => 'person' ), array( 'site_represents' => 'person' ) ),
+			'site represents, unknown'        => array( array( 'site_represents' => 'robot' ), array() ),
+			'person user ID'                  => array( array( 'person_user_id' => '42' ), array( 'person_user_id' => 42 ) ),
+			'person user ID, not a number'    => array( array( 'person_user_id' => 'twelve' ), array( 'person_user_id' => 0 ) ),
 			'card type'                       => array( array( 'twitter_card_type' => 'summary_large_image' ), array( 'twitter_card_type' => 'summary_large_image' ) ),
 			'card type, unknown'              => array( array( 'twitter_card_type' => 'player' ), array() ),
 			'attachment ID'                   => array( array( 'organization_logo' => '42' ), array( 'organization_logo' => 42 ) ),
@@ -1531,5 +1535,242 @@ class Test_Settings extends Test_Case {
 		$this->assertSameSetsWithIndex( array( 'vbs_settings_tax' => 'A taxonomy description' ), $settings['taxonomy_descriptions'], 'The taxonomy description should be saved.' );
 		$this->assertSameSetsWithIndex( array( 'author' => 'An author title' ), $settings['archive_titles'], 'The archive title should be saved.' );
 		$this->assertSameSetsWithIndex( array( 'mastodon' => 'https://example.com/@example' ), $settings['social_profiles'], 'The social profile should be saved.' );
+	}
+
+	/**
+	 * Test what a site can represent.
+	 */
+	public function test_site_representations() {
+		$this->assertSame( array( 'organization', 'person' ), array_keys( Settings\get_site_representations() ) );
+	}
+
+	/**
+	 * Test a site represents an organisation until it is told otherwise.
+	 */
+	public function test_site_represents_an_organisation_by_default() {
+		$this->assertSame( 'organization', Settings\get_setting( 'site_represents' ) );
+		$this->assertSame( 0, Settings\get_setting( 'person_user_id' ) );
+		$this->assertFalse( Settings\get_represented_user() );
+	}
+
+	/**
+	 * Test the user a site represents.
+	 */
+	public function test_represented_user() {
+		update_option(
+			'very_basic_seo',
+			array(
+				'site_represents' => 'person',
+				'person_user_id'  => self::$ids['editor'],
+			)
+		);
+
+		$user = Settings\get_represented_user();
+
+		$this->assertInstanceOf( 'WP_User', $user );
+		$this->assertSame( self::$ids['editor'], $user->ID );
+	}
+
+	/**
+	 * Test no user represents a site that represents an organisation.
+	 *
+	 * The setting is kept, so the user comes back when the site is set to
+	 * represent a person again.
+	 */
+	public function test_represented_user_of_an_organisation() {
+		update_option(
+			'very_basic_seo',
+			array(
+				'site_represents' => 'organization',
+				'person_user_id'  => self::$ids['editor'],
+			)
+		);
+
+		$this->assertFalse( Settings\get_represented_user() );
+		$this->assertSame( self::$ids['editor'], Settings\get_setting( 'person_user_id' ) );
+	}
+
+	/**
+	 * Test a user who no longer exists represents nobody.
+	 */
+	public function test_represented_user_who_is_gone() {
+		update_option(
+			'very_basic_seo',
+			array(
+				'site_represents' => 'person',
+				'person_user_id'  => 999999,
+			)
+		);
+
+		$this->assertFalse( Settings\get_represented_user() );
+	}
+
+	/**
+	 * Test the posts of a deleted user name the user representing the site.
+	 */
+	public function test_deleted_user_is_replaced_by_the_user_taking_their_posts() {
+		$going = self::factory()->user->create( array( 'role' => 'author' ) );
+
+		update_option(
+			'very_basic_seo',
+			array(
+				'site_represents' => 'person',
+				'person_user_id'  => $going,
+			)
+		);
+
+		require_once ABSPATH . 'wp-admin/includes/user.php';
+		wp_delete_user( $going, self::$ids['editor'] );
+
+		$this->assertSame( self::$ids['editor'], Settings\get_setting( 'person_user_id' ) );
+	}
+
+	/**
+	 * Test a deleted user whose posts go too leaves the site representing nobody.
+	 */
+	public function test_deleted_user_without_a_replacement() {
+		$going = self::factory()->user->create( array( 'role' => 'author' ) );
+
+		update_option(
+			'very_basic_seo',
+			array(
+				'site_represents' => 'person',
+				'person_user_id'  => $going,
+			)
+		);
+
+		require_once ABSPATH . 'wp-admin/includes/user.php';
+		wp_delete_user( $going );
+
+		$this->assertSame( 0, Settings\get_setting( 'person_user_id' ) );
+		$this->assertFalse( Settings\get_represented_user() );
+	}
+
+	/**
+	 * Test deleting another user leaves the setting alone.
+	 */
+	public function test_deleting_another_user() {
+		$going = self::factory()->user->create( array( 'role' => 'author' ) );
+
+		update_option(
+			'very_basic_seo',
+			array(
+				'site_represents' => 'person',
+				'person_user_id'  => self::$ids['editor'],
+			)
+		);
+
+		require_once ABSPATH . 'wp-admin/includes/user.php';
+		wp_delete_user( $going, self::$ids['administrator'] );
+
+		$this->assertSame( self::$ids['editor'], Settings\get_setting( 'person_user_id' ) );
+	}
+
+	/**
+	 * Test the settings page offers every user the site can represent.
+	 */
+	public function test_user_field_is_rendered() {
+		ob_start();
+		Settings\render_user_field(
+			array(
+				'label_for' => 'very_basic_seo_person_user_id',
+				'setting'   => 'person_user_id',
+			)
+		);
+		$rendered = ob_get_clean();
+
+		// `wp_dropdown_users()` writes its attributes in single quotes.
+		$this->assertStringContainsString( "name='very_basic_seo[person_user_id]'", $rendered, 'The field should store the setting.' );
+		$this->assertStringContainsString( "id='very_basic_seo_person_user_id'", $rendered, 'The field should carry its ID.' );
+		$this->assertStringContainsString( "value='0'", $rendered, 'The field should offer no user at all.' );
+		$this->assertStringContainsString( "value='" . self::$ids['editor'] . "'", $rendered, 'The field should offer each user.' );
+	}
+
+	/**
+	 * Test the fields of each representation carry the class the script reads.
+	 *
+	 * @dataProvider data_representation_field_classes
+	 *
+	 * @param string $field          ID of the field.
+	 * @param string $representation Representation the field belongs to.
+	 */
+	public function test_representation_field_classes( $field, $representation ) {
+		wp_set_current_user( self::$ids['administrator'] );
+
+		set_current_screen( 'options-general' );
+		Settings\register_settings_fields();
+
+		$fields = $GLOBALS['wp_settings_fields'][ Settings\get_tab_page_slug( 'general' ) ]['very_basic_seo_knowledge_graph'];
+
+		$this->assertArrayHasKey( $field, $fields, 'The field should be registered.' );
+		$this->assertStringContainsString(
+			'very-basic-seo-represents-' . $representation,
+			$fields[ $field ]['args']['class'],
+			'The field should carry the class of its representation.'
+		);
+	}
+
+	/**
+	 * Data provider for test_representation_field_classes.
+	 *
+	 * @return array[] Test data.
+	 */
+	public function data_representation_field_classes() {
+		return array(
+			'the person' => array( 'very_basic_seo_person_user_id', 'person' ),
+			'the name'   => array( 'very_basic_seo_organization_name', 'organization' ),
+			'the logo'   => array( 'very_basic_seo_organization_logo', 'organization' ),
+		);
+	}
+
+	/**
+	 * Test a field keeps the classes it already carries.
+	 */
+	public function test_representation_keeps_other_classes() {
+		$args = Settings\represents( array( 'class' => 'an-existing-class' ), 'person' );
+
+		$this->assertSame( 'an-existing-class very-basic-seo-represents-person', $args['class'] );
+	}
+
+	/**
+	 * Test the social profiles name the user the site represents.
+	 */
+	public function test_represented_person_notice() {
+		update_option(
+			'very_basic_seo',
+			array(
+				'site_represents' => 'person',
+				'person_user_id'  => self::$ids['editor'],
+			)
+		);
+
+		ob_start();
+		Settings\render_represented_person_notice();
+		$rendered = ob_get_clean();
+
+		$this->assertStringContainsString( get_userdata( self::$ids['editor'] )->display_name, $rendered );
+	}
+
+	/**
+	 * Test the social profiles say when no user is chosen.
+	 */
+	public function test_represented_person_notice_without_a_user() {
+		update_option( 'very_basic_seo', array( 'site_represents' => 'person' ) );
+
+		ob_start();
+		Settings\render_represented_person_notice();
+		$rendered = ob_get_clean();
+
+		$this->assertStringContainsString( 'notice-warning', $rendered );
+	}
+
+	/**
+	 * Test the social profiles say nothing when the site is an organisation.
+	 */
+	public function test_represented_person_notice_of_an_organisation() {
+		ob_start();
+		Settings\render_represented_person_notice();
+
+		$this->assertSame( '', ob_get_clean() );
 	}
 }

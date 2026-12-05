@@ -69,6 +69,10 @@ function bootstrap() {
 	add_action( 'admin_init', __NAMESPACE__ . '\\register_settings_fields' );
 	add_action( 'admin_menu', __NAMESPACE__ . '\\register_settings_page' );
 	add_action( 'admin_enqueue_scripts', __NAMESPACE__ . '\\enqueue_settings_assets' );
+
+	// A represented user who is deleted is replaced by whoever takes their posts.
+	add_action( 'deleted_user', __NAMESPACE__ . '\\reassign_represented_user', 10, 2 );
+	add_action( 'remove_user_from_blog', __NAMESPACE__ . '\\reassign_removed_represented_user', 10, 3 );
 }
 
 /**
@@ -81,6 +85,8 @@ function get_default_settings() {
 		'title_separator'                    => '-',
 		'home_title'                         => '',
 		'home_description'                   => '',
+		'site_represents'                    => 'organization',
+		'person_user_id'                     => 0,
 		'organization_name'                  => '',
 		'organization_logo'                  => 0,
 		'redirect_attachments'               => false,
@@ -130,6 +136,93 @@ function get_boolean_settings() {
  */
 function get_title_separators() {
 	return array( '-', '–', '—', ':', '·', '•', '*', '⋆', '|', '~', '«', '»', '<', '>' );
+}
+
+/**
+ * Get what a site can represent.
+ *
+ * A site is an organisation or a person. The person is a user of the site, so
+ * their name, their picture and their social profiles are the ones already
+ * stored against their account.
+ *
+ * @return string[] Labels, keyed by setting value.
+ */
+function get_site_representations() {
+	return array(
+		'organization' => __( 'An organisation', 'very-basic-seo' ),
+		'person'       => __( 'A person', 'very-basic-seo' ),
+	);
+}
+
+/**
+ * Get the user the site represents.
+ *
+ * @return \WP_User|false The user, false when the site represents an
+ *                        organisation, no user is chosen, or the chosen user
+ *                        no longer exists.
+ */
+function get_represented_user() {
+	if ( 'person' !== get_setting( 'site_represents' ) ) {
+		return false;
+	}
+
+	$user_id = (int) get_setting( 'person_user_id' );
+
+	return $user_id ? get_userdata( $user_id ) : false;
+}
+
+/**
+ * Replace the represented user when they are deleted.
+ *
+ * WordPress offers the posts of a deleted user to another user, and whoever
+ * takes them is the best answer to who now represents the site. Where the
+ * posts are deleted instead, no user is left to represent it.
+ *
+ * @param int      $user_id  ID of the user who was deleted.
+ * @param int|null $reassign ID of the user their posts were given to, null if
+ *                           the posts were deleted.
+ */
+function reassign_represented_user( $user_id, $reassign ) {
+	replace_represented_user( (int) $user_id, (int) $reassign );
+}
+
+/**
+ * Replace the represented user when they are removed from the site.
+ *
+ * Multisite deletes a user from the network and removes them from one site of
+ * it. Core switches to the site before the action runs, so the settings read
+ * here are the ones of the site they are leaving.
+ *
+ * @param int $user_id  ID of the user being removed.
+ * @param int $blog_id  ID of the site they are removed from. Unused.
+ * @param int $reassign ID of the user their posts are given to, 0 for none.
+ */
+function reassign_removed_represented_user( $user_id, $blog_id, $reassign ) {
+	replace_represented_user( (int) $user_id, (int) $reassign );
+}
+
+/**
+ * Replace the user the site represents.
+ *
+ * The setting is left alone unless it names the user who is going.
+ *
+ * @param int $user_id  ID of the user who is going.
+ * @param int $reassign ID of the user replacing them, 0 for none.
+ */
+function replace_represented_user( $user_id, $reassign ) {
+	if ( ! $user_id || (int) get_setting( 'person_user_id' ) !== $user_id ) {
+		return;
+	}
+
+	$settings = get_option( OPTION_NAME, array() );
+
+	if ( ! is_array( $settings ) ) {
+		$settings = array();
+	}
+
+	$settings['person_user_id'] = $reassign;
+
+	update_option( OPTION_NAME, $settings );
 }
 
 /**
@@ -582,6 +675,11 @@ function get_rest_schema_properties() {
 		),
 		'home_title'                         => $string,
 		'home_description'                   => $string,
+		'site_represents'                    => array(
+			'type' => 'string',
+			'enum' => array_keys( get_site_representations() ),
+		),
+		'person_user_id'                     => $integer,
 		'organization_name'                  => $string,
 		'organization_logo'                  => $integer,
 		'redirect_attachments'               => $boolean,
@@ -640,6 +738,10 @@ function sanitize_settings( $settings ) {
 		$sanitized['organization_name'] = sanitize_text_field( $settings['organization_name'] );
 	}
 
+	if ( isset( $settings['site_represents'] ) && is_string( $settings['site_represents'] ) && isset( get_site_representations()[ $settings['site_represents'] ] ) ) {
+		$sanitized['site_represents'] = $settings['site_represents'];
+	}
+
 	if ( isset( $settings['title_separator'] ) && in_array( $settings['title_separator'], get_title_separators(), true ) ) {
 		$sanitized['title_separator'] = $settings['title_separator'];
 	}
@@ -648,7 +750,7 @@ function sanitize_settings( $settings ) {
 		$sanitized['twitter_card_type'] = $settings['twitter_card_type'];
 	}
 
-	foreach ( array( 'organization_logo', 'default_share_image' ) as $name ) {
+	foreach ( array( 'organization_logo', 'default_share_image', 'person_user_id' ) as $name ) {
 		if ( isset( $settings[ $name ] ) && is_scalar( $settings[ $name ] ) ) {
 			$sanitized[ $name ] = absint( $settings[ $name ] );
 		}
@@ -892,6 +994,26 @@ function register_settings_fields() {
 }
 
 /**
+ * Mark a field as belonging to one site representation.
+ *
+ * The settings page's script shows the fields of the representation that is
+ * chosen and hides the rest. Without the script every field is shown, and a
+ * hidden field is still submitted, so nothing is lost either way.
+ *
+ * @param array  $args           Field arguments.
+ * @param string $representation Representation the field belongs to, a key of
+ *                               `get_site_representations()`.
+ * @return array The field arguments, with the class the script reads.
+ */
+function represents( $args, $representation ) {
+	$classes = isset( $args['class'] ) ? $args['class'] . ' ' : '';
+
+	$args['class'] = $classes . 'very-basic-seo-represents-' . $representation;
+
+	return $args;
+}
+
+/**
  * Register a section describing a feature that has no settings yet.
  *
  * @param string $section_id ID of the section, a key of `get_unimplemented_sections()`.
@@ -981,17 +1103,54 @@ function register_general_fields() {
 	);
 
 	add_settings_field(
+		'very_basic_seo_site_represents',
+		__( 'This site represents', 'very-basic-seo' ),
+		__NAMESPACE__ . '\\render_radio_field',
+		$page,
+		'very_basic_seo_knowledge_graph',
+		unimplemented(
+			array(
+				'setting'     => 'site_represents',
+				'options'     => get_site_representations(),
+				'legend'      => __( 'This site represents', 'very-basic-seo' ),
+				'description' => __( 'Whether the structured data describes an organisation or a person. A person is a user of this site, so their name, their picture and their social profiles are the ones on their user profile screen.', 'very-basic-seo' ),
+			)
+		)
+	);
+
+	add_settings_field(
+		'very_basic_seo_person_user_id',
+		__( 'The person', 'very-basic-seo' ),
+		__NAMESPACE__ . '\\render_user_field',
+		$page,
+		'very_basic_seo_knowledge_graph',
+		represents(
+			unimplemented(
+				array(
+					'label_for'   => 'very_basic_seo_person_user_id',
+					'setting'     => 'person_user_id',
+					'description' => __( 'The user the site represents. Should the user be deleted, whoever takes their posts represents the site instead.', 'very-basic-seo' ),
+				)
+			),
+			'person'
+		)
+	);
+
+	add_settings_field(
 		'very_basic_seo_organization_name',
 		__( 'Organisation name', 'very-basic-seo' ),
 		__NAMESPACE__ . '\\render_text_field',
 		$page,
 		'very_basic_seo_knowledge_graph',
-		unimplemented(
-			array(
-				'label_for'   => 'very_basic_seo_organization_name',
-				'setting'     => 'organization_name',
-				'description' => __( 'The name of the organisation or person the site represents. When empty, the site title is used.', 'very-basic-seo' ),
-			)
+		represents(
+			unimplemented(
+				array(
+					'label_for'   => 'very_basic_seo_organization_name',
+					'setting'     => 'organization_name',
+					'description' => __( 'The name of the organisation the site represents. When empty, the site title is used.', 'very-basic-seo' ),
+				)
+			),
+			'organization'
 		)
 	);
 
@@ -1001,11 +1160,14 @@ function register_general_fields() {
 		__NAMESPACE__ . '\\render_media_field',
 		$page,
 		'very_basic_seo_knowledge_graph',
-		unimplemented(
-			array(
-				'label_for' => 'very_basic_seo_organization_logo',
-				'setting'   => 'organization_logo',
-			)
+		represents(
+			unimplemented(
+				array(
+					'label_for' => 'very_basic_seo_organization_logo',
+					'setting'   => 'organization_logo',
+				)
+			),
+			'organization'
 		)
 	);
 
@@ -1590,6 +1752,34 @@ function render_select_field( $args ) {
 }
 
 /**
+ * Render a field choosing a user.
+ *
+ * @param array $args {
+ *     Field arguments.
+ *
+ *     @type string $label_for   ID of the field.
+ *     @type string $setting     Setting name.
+ *     @type string $description Optional. Description of the field.
+ * }
+ */
+function render_user_field( $args ) {
+	wp_dropdown_users(
+		array(
+			'id'                => $args['label_for'],
+			'name'              => get_field_name( $args ),
+			'selected'          => (int) get_field_value( $args ),
+
+			// A user the dropdown would not list is still the one chosen.
+			'include_selected'  => true,
+			'show_option_none'  => __( 'No user chosen', 'very-basic-seo' ),
+			'option_none_value' => 0,
+		)
+	);
+
+	render_field_description( $args );
+}
+
+/**
  * Render a field storing an image from the media library.
  *
  * The image is chosen by the settings page's script. Without it the field
@@ -1771,6 +1961,49 @@ function render_social_profiles_section() {
 	<p><?php esc_html_e( 'The profiles of the organisation or person the site represents. They are linked from the front page, the Facebook page is named as the publisher of a post, the X account is named on a card, and the Mastodon account is credited as the author of a post.', 'very-basic-seo' ); ?></p>
 	<p><?php esc_html_e( 'The X and Mastodon accounts credit the author of a post, so a user with profiles of their own is credited instead. Those are on the user\'s profile screen.', 'very-basic-seo' ); ?></p>
 	<p><?php esc_html_e( 'Mastodon only shows the credit once the account has allowed this site\'s domain, under Profile, then Verification, then Author attribution.', 'very-basic-seo' ); ?></p>
+	<?php
+	render_represented_person_notice();
+}
+
+/**
+ * Render the note saying a user's own profiles represent the site.
+ *
+ * The profiles here always name the site on a shared page. They describe who
+ * the site is as well, until the site is set to represent one of its users:
+ * that user's own profiles describe them instead.
+ */
+function render_represented_person_notice() {
+	if ( 'person' !== get_setting( 'site_represents' ) ) {
+		return;
+	}
+
+	$user = get_represented_user();
+
+	if ( ! $user ) {
+		?>
+		<div class="notice notice-warning inline">
+			<p><?php esc_html_e( 'This site represents a person, but no user is chosen for it. Choose one under Knowledge Graph and Schema.org, on the General tab.', 'very-basic-seo' ); ?></p>
+		</div>
+		<?php
+		return;
+	}
+
+	?>
+	<div class="notice notice-info inline">
+		<p>
+			<?php
+			printf(
+				/* translators: %s: Link to the represented user's profile, with their display name as the text. */
+				esc_html__( 'This site represents %s. Their own social profiles describe the site in its structured data; the profiles here name the site on a shared page.', 'very-basic-seo' ),
+				sprintf(
+					'<a href="%1$s">%2$s</a>',
+					esc_url( get_edit_user_link( $user->ID ) ),
+					esc_html( $user->display_name )
+				)
+			);
+			?>
+		</p>
+	</div>
 	<?php
 }
 

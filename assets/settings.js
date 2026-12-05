@@ -673,3 +673,56 @@
 		.querySelectorAll( '.very-basic-seo-variables' )
 		.forEach( setUpPicker );
 } )();
+
+/**
+ * Very Basic SEO: site representation fields.
+ *
+ * Shows the fields of the representation the site is set to, and hides the
+ * rest: the person when the site represents a person, the organisation's name
+ * and logo when it represents an organisation.
+ *
+ * Without the script every field is shown. A hidden field is still submitted,
+ * so a setting of the representation that is not chosen is kept rather than
+ * emptied, and comes back when the representation is changed again.
+ */
+( function () {
+	const radios = Array.from(
+		document.querySelectorAll(
+			'input[name="very_basic_seo[site_represents]"]'
+		)
+	);
+
+	if ( ! radios.length ) {
+		return;
+	}
+
+	const rows = radios.map( ( radio ) => ( {
+		value: radio.value,
+		fields: Array.from(
+			document.querySelectorAll(
+				`.very-basic-seo-represents-${ radio.value }`
+			)
+		),
+	} ) );
+
+	/**
+	 * Show the chosen representation's fields and hide the rest.
+	 */
+	function update() {
+		const chosen = radios.find( ( radio ) => radio.checked );
+
+		rows.forEach( ( row ) => {
+			const hidden = ! chosen || row.value !== chosen.value;
+
+			row.fields.forEach( ( field ) => {
+				field.hidden = hidden;
+			} );
+		} );
+	}
+
+	radios.forEach( ( radio ) => {
+		radio.addEventListener( 'change', update );
+	} );
+
+	update();
+} )();
