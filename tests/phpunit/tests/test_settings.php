@@ -390,7 +390,6 @@ class Test_Settings extends Test_Case {
 			'post types, not an array'        => array( array( 'noindex_post_types' => 'post' ), array() ),
 			'title separator'                 => array( array( 'title_separator' => '—' ), array( 'title_separator' => '—' ) ),
 			'title separator, unknown'        => array( array( 'title_separator' => '%' ), array() ),
-			'guessed URLs, unknown'           => array( array( 'guess_404_redirects' => 'always' ), array() ),
 			'card type'                       => array( array( 'twitter_card_type' => 'summary_large_image' ), array( 'twitter_card_type' => 'summary_large_image' ) ),
 			'card type, unknown'              => array( array( 'twitter_card_type' => 'player' ), array() ),
 			'attachment ID'                   => array( array( 'organization_logo' => '42' ), array( 'organization_logo' => 42 ) ),

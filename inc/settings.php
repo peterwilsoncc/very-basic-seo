@@ -83,7 +83,6 @@ function get_default_settings() {
 		'organization_name'                  => '',
 		'organization_logo'                  => 0,
 		'redirect_attachments'               => false,
-		'guess_404_redirects'                => 'prefix',
 		'noindex_post_types'                 => array(),
 		'post_type_titles'                   => array(),
 		'post_type_descriptions'             => array(),
@@ -130,19 +129,6 @@ function get_boolean_settings() {
  */
 function get_title_separators() {
 	return array( '-', '–', '—', ':', '·', '•', '*', '⋆', '|', '~', '«', '»', '<', '>' );
-}
-
-/**
- * Get the ways a guessed 404 URL can be handled.
- *
- * @return string[] Labels, keyed by setting value.
- */
-function get_guess_404_modes() {
-	return array(
-		'prefix' => __( 'Redirect both exact and partial matches, partial matches as a temporary redirect', 'very-basic-seo' ),
-		'exact'  => __( 'Redirect exact matches only, as WordPress does in strict mode', 'very-basic-seo' ),
-		'off'    => __( 'Never redirect, show the 404 page', 'very-basic-seo' ),
-	);
 }
 
 /**
@@ -616,10 +602,6 @@ function get_rest_schema_properties() {
 		'organization_name'                  => $string,
 		'organization_logo'                  => $integer,
 		'redirect_attachments'               => $boolean,
-		'guess_404_redirects'                => array(
-			'type' => 'string',
-			'enum' => array_keys( get_guess_404_modes() ),
-		),
 		'noindex_post_types'                 => $names,
 		'post_type_titles'                   => $text_map,
 		'post_type_descriptions'             => $text_map,
@@ -677,10 +659,6 @@ function sanitize_settings( $settings ) {
 
 	if ( isset( $settings['title_separator'] ) && in_array( $settings['title_separator'], get_title_separators(), true ) ) {
 		$sanitized['title_separator'] = $settings['title_separator'];
-	}
-
-	if ( isset( $settings['guess_404_redirects'] ) && is_string( $settings['guess_404_redirects'] ) && isset( get_guess_404_modes()[ $settings['guess_404_redirects'] ] ) ) {
-		$sanitized['guess_404_redirects'] = $settings['guess_404_redirects'];
 	}
 
 	if ( isset( $settings['twitter_card_type'] ) && is_string( $settings['twitter_card_type'] ) && isset( get_twitter_card_types()[ $settings['twitter_card_type'] ] ) ) {
@@ -1068,29 +1046,6 @@ function register_general_fields() {
 				'label_for' => 'very_basic_seo_redirect_attachments',
 				'setting'   => 'redirect_attachments',
 				'label'     => __( 'Redirect attachment URLs to the post the file is attached to', 'very-basic-seo' ),
-			)
-		)
-	);
-
-	add_settings_section(
-		'very_basic_seo_redirects',
-		__( 'Redirects', 'very-basic-seo' ),
-		'__return_null',
-		$page
-	);
-
-	add_settings_field(
-		'very_basic_seo_guess_404_redirects',
-		__( 'Guessed URLs', 'very-basic-seo' ),
-		__NAMESPACE__ . '\\render_select_field',
-		$page,
-		'very_basic_seo_redirects',
-		unimplemented(
-			array(
-				'label_for'   => 'very_basic_seo_guess_404_redirects',
-				'setting'     => 'guess_404_redirects',
-				'options'     => get_guess_404_modes(),
-				'description' => __( 'What to do when WordPress guesses the URL of a post that was not found. The first option is how the plugin behaves now.', 'very-basic-seo' ),
 			)
 		)
 	);
