@@ -476,7 +476,7 @@ class Test_Schema extends Test_Case {
 			'its second page'    => array( '/page/2/', false ),
 			'a post'             => array( '/?p={post}', true ),
 			'an empty date'      => array( '/2025/06/', false ),
-			'an author archive'  => array( '/?author={user}', false ),
+			'an author archive'  => array( '/?author={user}', true ),
 			'a search'           => array( '/?s=post', false ),
 			'a page that is not' => array( '/no-such-page/', false ),
 		);

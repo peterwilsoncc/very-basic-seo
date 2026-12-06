@@ -2,9 +2,10 @@
 /**
  * Very Basic SEO: the page being read.
  *
- * `WebPage` describes the page itself, or `CollectionPage` where the page
- * lists the site's posts: an archive of a term, a date or a post format, and
- * the page the site shows its posts on. The title and the description are the
+ * `WebPage` describes the page itself, `CollectionPage` where the page lists
+ * the site's posts - an archive of a term, a date or a post format, and the
+ * page the site shows its posts on - and `ProfilePage` where it is an
+ * author's archive, which is `mainEntity` the person it belongs to. The title and the description are the
  * ones the plugin renders in the head of the page, so the graph and the tags
  * beside it can never disagree.
  *
@@ -46,13 +47,19 @@ function get_id() {
 /**
  * Get the type of the node describing the page being read.
  *
- * A page listing the site's posts is a collection of them, whether it is an
- * archive or the page the site shows its posts on. Anything else is read for
- * itself, so it is a page and nothing more.
+ * An author's archive is their profile on the site: it is read to learn about
+ * the person rather than for the posts it happens to list. Any other page
+ * listing the site's posts is a collection of them, whether it is an archive
+ * or the page the site shows its posts on. Anything else is read for itself,
+ * so it is a page and nothing more.
  *
  * @return string The type.
  */
 function get_type() {
+	if ( is_author() ) {
+		return 'ProfilePage';
+	}
+
 	return is_singular() ? 'WebPage' : 'CollectionPage';
 }
 
@@ -74,6 +81,13 @@ function get_node() {
 
 	if ( is_front_page() ) {
 		$node['about'] = array( '@id' => Schema\get_publisher_id() );
+	}
+
+	$user = Schema\get_queried_user();
+
+	if ( $user ) {
+		// The person the profile is of, which is what the page is read for.
+		$node['mainEntity'] = array( '@id' => Person\get_id( $user ) );
 	}
 
 	$post = Schema\get_queried_post();

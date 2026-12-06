@@ -42,6 +42,7 @@ namespace PWCC\VeryBasicSEO\Schema;
 use PWCC\VeryBasicSEO\Robots;
 use PWCC\VeryBasicSEO\Settings;
 use WP_Post;
+use WP_User;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit; // Exit if accessed directly.
@@ -93,6 +94,17 @@ function get_queried_post() {
 }
 
 /**
+ * Get the user the current request describes.
+ *
+ * @return WP_User|null The user, null on a request describing none.
+ */
+function get_queried_user() {
+	$user = get_queried_object();
+
+	return is_author() && $user instanceof WP_User ? $user : null;
+}
+
+/**
  * Whether the request is a later page of a post split by page breaks.
  *
  * @return bool Whether the request is past the first page of the post.
@@ -129,17 +141,16 @@ function get_publisher_node() {
 /**
  * Whether the current request renders the graph.
  *
- * The front page, a singular post and the archives listing posts, none of
- * which is described where the plugin asks search engines to ignore it or its
- * content needs a password.
+ * The front page, a singular post, the archives listing posts and an
+ * author's archive, none of which is described where the plugin asks search
+ * engines to ignore it or its content needs a password.
  *
  * An archive is described on its first page alone: the pages of one archive
  * are one collection, and describing the second page as the collection says
  * the collection is the handful of posts it happens to hold.
  *
  * A search has no graph: the page is built from what was typed rather than
- * being a collection of the site's own. Neither has an author archive, which
- * is to describe the person rather than their posts and is yet to be written.
+ * being a collection of the site's own.
  *
  * @return bool Whether to render the graph.
  */
@@ -148,7 +159,7 @@ function is_graph_request() {
 		return false;
 	}
 
-	if ( is_search() || is_author() ) {
+	if ( is_search() ) {
 		return false;
 	}
 
@@ -202,8 +213,13 @@ function get_graph() {
  * @return array The nodes.
  */
 function get_request_nodes() {
-	$post   = get_queried_post();
-	$author = $post ? Person\get_post_author( $post ) : null;
+	$post = get_queried_post();
+
+	/*
+	 * The person the page describes: the author of the post being read, or
+	 * whoever an author archive belongs to.
+	 */
+	$author = $post ? Person\get_post_author( $post ) : get_queried_user();
 
 	/*
 	 * The article is described on the first page of a post split by page
