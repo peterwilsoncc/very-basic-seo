@@ -93,6 +93,15 @@ function get_queried_post() {
 }
 
 /**
+ * Whether the request is a later page of a post split by page breaks.
+ *
+ * @return bool Whether the request is past the first page of the post.
+ */
+function is_paged_post() {
+	return (int) get_query_var( 'page', 0 ) > 1;
+}
+
+/**
  * Get the `@id` of the node describing whoever the site represents.
  *
  * An organisation and a person are told apart by their IDs, so a consumer
@@ -196,9 +205,15 @@ function get_request_nodes() {
 	$post   = get_queried_post();
 	$author = $post ? Person\get_post_author( $post ) : null;
 
+	/*
+	 * The article is described on the first page of a post split by page
+	 * breaks alone. Each page is a page of its own, and says so, but the post
+	 * is one article: describing it again under the second page's ID would
+	 * have two nodes claim to be the same writing.
+	 */
 	$nodes = array(
 		WebPage\get_node(),
-		$post ? Article\get_node( $post ) : false,
+		$post && ! is_paged_post() ? Article\get_node( $post ) : false,
 		$post ? ImageObject\get_primary_node( $post ) : false,
 		WebSite\get_node(),
 		get_publisher_node(),

@@ -8,6 +8,9 @@
  * described beside it, see `inc/schema/web-page.php`, and the article is part
  * of that page.
  *
+ * A post split by page breaks is described once, on its first page: see
+ * `Schema\get_request_nodes()`.
+ *
  * What a post is described as is its own setting, falling back to the one of
  * its post type, see `Schema\get_post_schema_type()`. A post type whose posts sit in a
  * structure rather than being published on a date, a page for one, is a web

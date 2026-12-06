@@ -85,6 +85,15 @@ class Test_Schema_Posts extends Test_Case {
 			)
 		);
 
+		self::$ids['split'] = $factory->post->create(
+			array(
+				'post_title'   => 'A post in two parts',
+				'post_name'    => 'tsp-split',
+				'post_author'  => self::$ids['author'],
+				'post_content' => "The first page.\n<!--nextpage-->\nThe second page.",
+			)
+		);
+
 		self::$ids['page'] = $factory->post->create(
 			array(
 				'post_type'   => 'page',
@@ -503,6 +512,36 @@ class Test_Schema_Posts extends Test_Case {
 		$this->assertArrayNotHasKey( 'thumbnailUrl', $this->get_node( $graph, 'WebPage' ) );
 		$this->assertArrayNotHasKey( 'image', $this->get_node( $graph, 'BlogPosting' ) );
 		$this->assertArrayNotHasKey( 'thumbnailUrl', $this->get_node( $graph, 'BlogPosting' ) );
+	}
+
+	/**
+	 * Test the first page of a post split by page breaks describes it.
+	 */
+	public function test_first_page_of_a_split_post() {
+		$graph = $this->get_post_graph( 'split' );
+
+		$this->assertNotNull( $this->get_node( $graph, 'BlogPosting' ) );
+		$this->assertSame( get_permalink( self::$ids['split'] ), $this->get_node( $graph, 'WebPage' )['@id'] );
+	}
+
+	/**
+	 * Test a later page of a split post is described as a page alone.
+	 *
+	 * The post is one article, so describing it again under the second
+	 * page's ID would have two nodes claim to be the same writing.
+	 */
+	public function test_later_page_of_a_split_post() {
+		$path  = add_query_arg( 'page', 2, wp_make_link_relative( get_permalink( self::$ids['split'] ) ) );
+		$graph = $this->get_graph( $path );
+
+		$this->assertNull( $this->get_node( $graph, 'BlogPosting' ), 'The article is described on its first page alone.' );
+
+		$page = $this->get_node( $graph, 'WebPage' );
+
+		$this->assertNotNull( $page, 'The page is still a page of the site.' );
+		$this->assertSame( wp_get_canonical_url(), $page['@id'], 'The page is identified by its own canonical URL.' );
+		$this->assertSame( wp_get_document_title(), $page['name'] );
+		$this->assertNotNull( $this->get_node( $graph, 'WebSite' ), 'The site is described beside it.' );
 	}
 
 	/**
