@@ -3,9 +3,10 @@
  * Very Basic SEO: the page being read.
  *
  * `WebPage` describes the page itself, or `CollectionPage` where the page
- * lists the site's posts. The title and the description are the ones the
- * plugin renders in the head of the page, so the graph and the tags beside it
- * can never disagree.
+ * lists the site's posts: an archive of a term, a date or a post format, and
+ * the page the site shows its posts on. The title and the description are the
+ * ones the plugin renders in the head of the page, so the graph and the tags
+ * beside it can never disagree.
  *
  * The front page is `about` whoever the site represents: it is the page a
  * consumer looking for the site reads. Another page is about its own subject,
@@ -45,10 +46,14 @@ function get_id() {
 /**
  * Get the type of the node describing the page being read.
  *
+ * A page listing the site's posts is a collection of them, whether it is an
+ * archive or the page the site shows its posts on. Anything else is read for
+ * itself, so it is a page and nothing more.
+ *
  * @return string The type.
  */
 function get_type() {
-	return is_home() ? 'CollectionPage' : 'WebPage';
+	return is_singular() ? 'WebPage' : 'CollectionPage';
 }
 
 /**

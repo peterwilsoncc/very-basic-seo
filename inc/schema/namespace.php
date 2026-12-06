@@ -120,10 +120,17 @@ function get_publisher_node() {
 /**
  * Whether the current request renders the graph.
  *
- * The front page and a singular post, neither of which is described where the
- * plugin asks search engines to ignore it or its content needs a password.
- * `is_front_page()` is true of every page of a site showing its posts there,
- * so the first page alone is described.
+ * The front page, a singular post and the archives listing posts, none of
+ * which is described where the plugin asks search engines to ignore it or its
+ * content needs a password.
+ *
+ * An archive is described on its first page alone: the pages of one archive
+ * are one collection, and describing the second page as the collection says
+ * the collection is the handful of posts it happens to hold.
+ *
+ * A search has no graph: the page is built from what was typed rather than
+ * being a collection of the site's own. Neither has an author archive, which
+ * is to describe the person rather than their posts and is yet to be written.
  *
  * @return bool Whether to render the graph.
  */
@@ -132,7 +139,11 @@ function is_graph_request() {
 		return false;
 	}
 
-	if ( ! is_front_page() && ! is_singular() ) {
+	if ( is_search() || is_author() ) {
+		return false;
+	}
+
+	if ( ! is_front_page() && ! is_singular() && ! is_home() && ! is_archive() ) {
 		return false;
 	}
 

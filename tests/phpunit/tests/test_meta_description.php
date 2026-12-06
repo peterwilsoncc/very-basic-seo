@@ -822,7 +822,13 @@ class Test_Meta_Description extends Test_Case {
 		$this->go_to( '/2026/03/04/' );
 		get_echo( 'wp_head' );
 
-		$this->assertSame( array( 'date' ), $types );
+		/*
+		 * A page the structured data graph describes renders a description
+		 * twice: once in the meta tag, and again in the graph's page node.
+		 */
+		$expected = Schema\is_graph_request() ? array( 'date', 'date' ) : array( 'date' );
+
+		$this->assertSame( $expected, $types );
 	}
 
 	/**
