@@ -409,7 +409,13 @@ class Test_Meta_Description extends Test_Case {
 		$this->go_to( home_url( $path ) );
 		get_echo( 'wp_head' );
 
-		$this->assertSame( 1, $filter->get_call_count(), 'The filter should be called once.' );
+		/*
+		 * The front page describes itself twice: once in the meta tag, and
+		 * again as the page's description in the structured data graph.
+		 */
+		$expected_calls = is_front_page() ? 2 : 1;
+
+		$this->assertSame( $expected_calls, $filter->get_call_count(), 'The filter should be called once for each description rendered.' );
 
 		$args = $filter->get_args()[0];
 		$this->assertSame( $expected_description, $args[0], 'The description should be passed to the filter.' );

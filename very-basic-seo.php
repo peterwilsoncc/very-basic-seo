@@ -34,6 +34,7 @@ require_once __DIR__ . '/inc/titles.php';
 require_once __DIR__ . '/inc/robots.php';
 require_once __DIR__ . '/inc/social-profiles.php';
 require_once __DIR__ . '/inc/social.php';
+require_once __DIR__ . '/inc/schema.php';
 require_once __DIR__ . '/inc/sitemaps.php';
 require_once __DIR__ . '/inc/settings.php';
 require_once __DIR__ . '/inc/editor.php';

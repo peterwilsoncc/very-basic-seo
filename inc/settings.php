@@ -87,6 +87,7 @@ function get_default_settings() {
 		'home_description'                   => '',
 		'site_represents'                    => 'organization',
 		'person_user_id'                     => 0,
+		'person_image'                       => 0,
 		'organization_name'                  => '',
 		'organization_logo'                  => 0,
 		'redirect_attachments'               => false,
@@ -680,6 +681,7 @@ function get_rest_schema_properties() {
 			'enum' => array_keys( get_site_representations() ),
 		),
 		'person_user_id'                     => $integer,
+		'person_image'                       => $integer,
 		'organization_name'                  => $string,
 		'organization_logo'                  => $integer,
 		'redirect_attachments'               => $boolean,
@@ -750,7 +752,7 @@ function sanitize_settings( $settings ) {
 		$sanitized['twitter_card_type'] = $settings['twitter_card_type'];
 	}
 
-	foreach ( array( 'organization_logo', 'default_share_image', 'person_user_id' ) as $name ) {
+	foreach ( array( 'organization_logo', 'person_image', 'default_share_image', 'person_user_id' ) as $name ) {
 		if ( isset( $settings[ $name ] ) && is_scalar( $settings[ $name ] ) ) {
 			$sanitized[ $name ] = absint( $settings[ $name ] );
 		}
@@ -1113,7 +1115,7 @@ function register_general_fields() {
 				'setting'     => 'site_represents',
 				'options'     => get_site_representations(),
 				'legend'      => __( 'This site represents', 'very-basic-seo' ),
-				'description' => __( 'Whether the structured data describes an organisation or a person. A person is a user of this site, so their name, their picture and their social profiles are the ones on their user profile screen.', 'very-basic-seo' ),
+				'description' => __( 'Whether the structured data describes an organisation or a person. A person is a user of this site, so their name, their biography and their social profiles are the ones on their user profile screen.', 'very-basic-seo' ),
 			)
 		)
 	);
@@ -1130,6 +1132,24 @@ function register_general_fields() {
 					'label_for'   => 'very_basic_seo_person_user_id',
 					'setting'     => 'person_user_id',
 					'description' => __( 'The user the site represents. Should the user be deleted, whoever takes their posts represents the site instead.', 'very-basic-seo' ),
+				)
+			),
+			'person'
+		)
+	);
+
+	add_settings_field(
+		'very_basic_seo_person_image',
+		__( 'The person\'s picture', 'very-basic-seo' ),
+		__NAMESPACE__ . '\\render_media_field',
+		$page,
+		'very_basic_seo_knowledge_graph',
+		represents(
+			unimplemented(
+				array(
+					'label_for'   => 'very_basic_seo_person_image',
+					'setting'     => 'person_image',
+					'description' => __( 'A picture of the person the site represents. When empty, their avatar is used.', 'very-basic-seo' ),
 				)
 			),
 			'person'

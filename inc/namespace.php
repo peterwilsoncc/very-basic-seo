@@ -24,6 +24,7 @@ function bootstrap() {
 	Robots\bootstrap();
 	SocialProfiles\bootstrap();
 	Social\bootstrap();
+	Schema\bootstrap();
 	Sitemaps\bootstrap();
 	Settings\bootstrap();
 	Editor\bootstrap();
