@@ -7,6 +7,8 @@
 
 namespace PWCC\VeryBasicSEO\Tests;
 
+use PWCC\VeryBasicSEO\Sitemaps\Taxonomies;
+
 /**
  * Test the taxonomy sitemaps.
  *
@@ -328,6 +330,150 @@ class Test_Sitemaps_Taxonomies extends Test_Case {
 		return array(
 			'taxonomy shown'  => array( array(), 2, array( 'default', 'index' ) ),
 			'taxonomy hidden' => array( array( self::TAXONOMY ), 1, array( 'index' ) ),
+		);
+	}
+
+	/**
+	 * Test other term meta doesn't inflate a taxonomy's page count.
+	 *
+	 * The terms are filtered by a subquery rather than by a meta query, which
+	 * would join the term meta table and have `wp_count_terms()` count a term
+	 * once per meta row it holds.
+	 *
+	 * @dataProvider data_page_count_ignores_other_meta
+	 *
+	 * @param string[] $noindex_taxonomies Taxonomies hidden by default.
+	 * @param int      $expected_pages     Expected number of pages.
+	 */
+	public function test_page_count_ignores_other_meta( $noindex_taxonomies, $expected_pages ) {
+		$this->set_option( 'very_basic_seo', array( 'noindex_taxonomies' => $noindex_taxonomies ) );
+
+		foreach ( array( 'default', 'index', 'noindex' ) as $name ) {
+			for ( $i = 0; $i < 5; $i++ ) {
+				add_term_meta( self::$ids[ "term_{$name}" ], "vbs_sitemaps_extra_{$i}", 'value' );
+			}
+		}
+
+		// Duplicate settings must not be counted twice either.
+		add_term_meta( self::$ids['term_index'], self::NOINDEX_META_KEY, 'index' );
+		add_term_meta( self::$ids['term_noindex'], self::NOINDEX_META_KEY, 'noindex' );
+
+		add_filter(
+			'wp_sitemaps_max_urls',
+			static function () {
+				return 1;
+			}
+		);
+
+		$provider = $this->get_sitemaps_server()->registry->get_provider( 'taxonomies' );
+
+		$this->assertSame( $expected_pages, $provider->get_max_num_pages( self::TAXONOMY ), 'The page count should count each listed term once.' );
+	}
+
+	/**
+	 * Data provider for test_page_count_ignores_other_meta.
+	 *
+	 * @return array[] Test data.
+	 */
+	public function data_page_count_ignores_other_meta() {
+		return array(
+			'taxonomy shown'  => array( array(), 2 ),
+			'taxonomy hidden' => array( array( self::TAXONOMY ), 1 ),
+		);
+	}
+
+	/**
+	 * Test the taxonomy sitemap query filters the terms with a subquery.
+	 *
+	 * The term meta table is read once by its indexed meta_key column, and is
+	 * not joined, so the cost doesn't grow with the amount of other term meta
+	 * and the terms need no deduplicating.
+	 *
+	 * @dataProvider data_taxonomy_query_uses_subquery
+	 *
+	 * @param string[] $noindex_taxonomies Taxonomies hidden by default.
+	 * @param string   $expected           The expected condition.
+	 */
+	public function test_taxonomy_query_uses_subquery( $noindex_taxonomies, $expected ) {
+		global $wpdb;
+
+		$this->set_option( 'very_basic_seo', array( 'noindex_taxonomies' => $noindex_taxonomies ) );
+		wp_cache_flush();
+
+		$queries = array();
+		add_filter(
+			'query',
+			static function ( $query ) use ( &$queries, $wpdb ) {
+				if ( str_contains( $query, $wpdb->termmeta ) ) {
+					$queries[] = $query;
+				}
+				return $query;
+			}
+		);
+
+		$this->get_taxonomy_sitemap_urls( self::TAXONOMY );
+
+		$this->assertCount( 1, $queries, 'Only the sitemap query should reference the term meta table.' );
+		$this->assertStringContainsString( "{$expected} ( SELECT 1 FROM {$wpdb->termmeta}", $queries[0], 'The terms should be filtered by a subquery.' );
+		$this->assertStringContainsString( 'very_basic_seo_robots.meta_key', $queries[0], 'The subquery should read the term meta by its key.' );
+		$this->assertStringNotContainsString( "JOIN {$wpdb->termmeta}", $queries[0], 'The query should not join the term meta table.' );
+		$this->assertStringNotContainsString( 'DISTINCT', $queries[0], 'The query should not need deduplicating.' );
+	}
+
+	/**
+	 * Data provider for test_taxonomy_query_uses_subquery.
+	 *
+	 * @return array[] Test data.
+	 */
+	public function data_taxonomy_query_uses_subquery() {
+		return array(
+			'taxonomy shown'  => array( array(), 'NOT EXISTS' ),
+			'taxonomy hidden' => array( array( self::TAXONOMY ), 'EXISTS' ),
+		);
+	}
+
+	/**
+	 * Test the conditions only apply to flagged term queries.
+	 *
+	 * @dataProvider data_conditions_only_apply_to_flagged_queries
+	 *
+	 * @param string   $query_var Query variable flagging the query.
+	 * @param string[] $expected  Fixture names of the expected terms.
+	 */
+	public function test_conditions_only_apply_to_flagged_queries( $query_var, $expected ) {
+		$args = array(
+			'taxonomy'   => self::TAXONOMY,
+			'fields'     => 'ids',
+			'hide_empty' => false,
+		);
+
+		$this->assertSameSets(
+			array( self::$ids['term_default'], self::$ids['term_index'], self::$ids['term_noindex'] ),
+			get_terms( $args ),
+			'Unflagged queries should include every term.'
+		);
+
+		$args[ $query_var ] = true;
+
+		$expected_ids = array_map(
+			static function ( $name ) {
+				return self::$ids[ "term_{$name}" ];
+			},
+			$expected
+		);
+
+		$this->assertSameSets( $expected_ids, get_terms( $args ), 'Flagged queries should be filtered by the terms\' settings.' );
+	}
+
+	/**
+	 * Data provider for test_conditions_only_apply_to_flagged_queries.
+	 *
+	 * @return array[] Test data.
+	 */
+	public function data_conditions_only_apply_to_flagged_queries() {
+		return array(
+			'exclude noindexed' => array( Taxonomies\EXCLUDE_NOINDEXED_QUERY_VAR, array( 'default', 'index' ) ),
+			'include indexed'   => array( Taxonomies\INCLUDE_INDEXED_QUERY_VAR, array( 'index' ) ),
 		);
 	}
 
