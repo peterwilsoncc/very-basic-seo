@@ -7,6 +7,7 @@
 
 namespace PWCC\VeryBasicSEO\Tests;
 
+use PWCC\VeryBasicSEO\Settings;
 use PWCC\VeryBasicSEO\Terms;
 
 /**
@@ -253,6 +254,234 @@ class Test_Terms extends Test_Case {
 			'description' => array( 'description' ),
 			'noindex'     => array( 'noindex' ),
 		);
+	}
+
+	/**
+	 * Test a term given its taxonomy's template is left on the default.
+	 *
+	 * The template is the field's placeholder, so a term typed into agreement
+	 * with its taxonomy stores nothing, as a post given its post type's title
+	 * or description does.
+	 *
+	 * @dataProvider data_taxonomy_template_not_stored
+	 *
+	 * @param string $setting  Setting name.
+	 * @param string $option   Setting of the taxonomy's templates.
+	 * @param string $template The taxonomy's template.
+	 */
+	public function test_taxonomy_template_not_stored( $setting, $option, $template ) {
+		$term     = $this->get_category();
+		$meta_key = Terms\get_setting_meta_key( $setting );
+
+		$this->set_settings( array( $option => array( 'category' => $template ) ) );
+
+		update_term_meta( $term->term_id, $meta_key, $template );
+
+		$this->assertFalse( metadata_exists( 'term', $term->term_id, $meta_key ), 'The taxonomy\'s template should not be stored.' );
+		$this->assertSame( '', Terms\get_term_setting( $term, $setting ), 'The setting should be read as the default.' );
+	}
+
+	/**
+	 * Test a term given its taxonomy's template deletes a stored value.
+	 *
+	 * @dataProvider data_taxonomy_template_not_stored
+	 *
+	 * @param string $setting  Setting name.
+	 * @param string $option   Setting of the taxonomy's templates.
+	 * @param string $template The taxonomy's template.
+	 */
+	public function test_taxonomy_template_deletes_stored_setting( $setting, $option, $template ) {
+		$term     = $this->get_category();
+		$meta_key = Terms\get_setting_meta_key( $setting );
+
+		$this->set_settings( array( $option => array( 'category' => $template ) ) );
+
+		update_term_meta( $term->term_id, $meta_key, 'Something of the term\'s own.' );
+		update_term_meta( $term->term_id, $meta_key, $template );
+
+		$this->assertFalse( metadata_exists( 'term', $term->term_id, $meta_key ), 'The stored setting should be deleted.' );
+	}
+
+	/**
+	 * Test a term's own template is stored beside its taxonomy's.
+	 *
+	 * @dataProvider data_taxonomy_template_not_stored
+	 *
+	 * @param string $setting  Setting name.
+	 * @param string $option   Setting of the taxonomy's templates.
+	 * @param string $template The taxonomy's template.
+	 */
+	public function test_setting_unlike_the_taxonomy_template_stored( $setting, $option, $template ) {
+		$term     = $this->get_category();
+		$meta_key = Terms\get_setting_meta_key( $setting );
+		$own      = $template . ' and the term\'s own.';
+
+		$this->set_settings( array( $option => array( 'category' => $template ) ) );
+
+		update_term_meta( $term->term_id, $meta_key, $own );
+
+		$this->assertSame( $own, Terms\get_term_setting( $term, $setting ), 'The term\'s own template should be stored.' );
+	}
+
+	/**
+	 * Test a template of another taxonomy is stored.
+	 *
+	 * Only the term's own taxonomy says what the term is given.
+	 *
+	 * @dataProvider data_taxonomy_template_not_stored
+	 *
+	 * @param string $setting  Setting name.
+	 * @param string $option   Setting of the taxonomy's templates.
+	 * @param string $template The taxonomy's template.
+	 */
+	public function test_another_taxonomys_template_stored( $setting, $option, $template ) {
+		$term     = $this->get_category();
+		$meta_key = Terms\get_setting_meta_key( $setting );
+
+		$this->set_settings( array( $option => array( 'post_tag' => $template ) ) );
+
+		update_term_meta( $term->term_id, $meta_key, $template );
+
+		$this->assertSame( $template, Terms\get_term_setting( $term, $setting ), 'The template should be stored.' );
+	}
+
+	/**
+	 * Data provider for:
+	 * - test_taxonomy_template_not_stored
+	 * - test_taxonomy_template_deletes_stored_setting
+	 * - test_setting_unlike_the_taxonomy_template_stored
+	 * - test_another_taxonomys_template_stored
+	 *
+	 * @return array[] Test data.
+	 */
+	public function data_taxonomy_template_not_stored() {
+		return array(
+			'title'       => array( 'title', 'taxonomy_titles', '%%term_title%% %%sep%% %%sitename%%' ),
+			'description' => array( 'description', 'taxonomy_descriptions', 'Everything filed under %%term_title%%.' ),
+		);
+	}
+
+	/**
+	 * Test a post format term keeps a template of the taxonomy settings.
+	 *
+	 * Post formats are not covered by the taxonomy settings: their archives
+	 * are titled and described by the archive settings, so the template of a
+	 * taxonomy they are not says nothing about them.
+	 */
+	public function test_post_format_term_keeps_a_taxonomy_template() {
+		$template = '%%term_title%% %%sep%% %%sitename%%';
+
+		set_post_format( self::$ids['post'], 'aside' );
+		$term = get_term_by( 'slug', 'post-format-aside', 'post_format' );
+
+		$this->set_settings( array( 'taxonomy_titles' => array( 'post_format' => $template ) ) );
+
+		update_term_meta( $term->term_id, self::TITLE_META_KEY, $template );
+
+		$this->assertTrue( metadata_exists( 'term', $term->term_id, self::TITLE_META_KEY ), 'The meta should be stored.' );
+	}
+
+	/**
+	 * Test the term fields show the taxonomy's templates as their placeholders.
+	 *
+	 * A term on its taxonomy's setting shows what its archive is given rather
+	 * than an empty field.
+	 *
+	 * @dataProvider data_fields_show_the_taxonomy_templates
+	 *
+	 * @param string $screen The screen to render: add or edit.
+	 */
+	public function test_fields_show_the_taxonomy_templates( $screen ) {
+		$title       = '%%term_title%% %%sep%% %%sitename%%';
+		$description = 'Everything filed under %%term_title%%.';
+
+		$this->set_settings(
+			array(
+				'taxonomy_titles'       => array( 'category' => $title ),
+				'taxonomy_descriptions' => array( 'category' => $description ),
+			)
+		);
+
+		$rendered = $this->get_rendered_term_fields( $screen );
+
+		$this->assertStringContainsString( 'placeholder="' . esc_attr( $title ) . '"', $rendered, 'The title field should show the taxonomy\'s template.' );
+		$this->assertStringContainsString( 'placeholder="' . esc_attr( $description ) . '"', $rendered, 'The description field should show the taxonomy\'s template.' );
+	}
+
+	/**
+	 * Test the fields fall back to the plugin's own templates.
+	 *
+	 * A taxonomy without a template of its own titles and describes its terms
+	 * with the plugin's defaults, so those are what the placeholders show.
+	 *
+	 * @dataProvider data_fields_show_the_taxonomy_templates
+	 *
+	 * @param string $screen The screen to render: add or edit.
+	 */
+	public function test_fields_without_a_taxonomy_template( $screen ) {
+		$this->set_settings( array() );
+
+		$rendered = $this->get_rendered_term_fields( $screen );
+
+		$this->assertStringContainsString(
+			'placeholder="' . esc_attr( Settings\get_taxonomy_title( 'category' ) ) . '"',
+			$rendered,
+			'The title field should show the default title template.'
+		);
+		$this->assertStringContainsString(
+			'placeholder="' . esc_attr( Settings\get_taxonomy_description( 'category' ) ) . '"',
+			$rendered,
+			'The description field should show the default description template.'
+		);
+	}
+
+	/**
+	 * Data provider for:
+	 * - test_fields_show_the_taxonomy_templates
+	 * - test_fields_without_a_taxonomy_template
+	 *
+	 * @return array[] Test data.
+	 */
+	public function data_fields_show_the_taxonomy_templates() {
+		return array(
+			'the screen adding a term'  => array( 'add' ),
+			'the screen editing a term' => array( 'edit' ),
+		);
+	}
+
+	/**
+	 * Test a term's own settings are the values of its fields.
+	 */
+	public function test_fields_hold_the_terms_own_settings() {
+		$term = $this->get_category();
+
+		$this->set_settings( array( 'taxonomy_titles' => array( 'category' => '%%term_title%%' ) ) );
+		update_term_meta( $term->term_id, self::TITLE_META_KEY, 'The term\'s own title.' );
+		update_term_meta( $term->term_id, self::DESCRIPTION_META_KEY, 'The term\'s own description.' );
+
+		$rendered = $this->get_rendered_term_fields( 'edit' );
+
+		$this->assertStringContainsString( 'value="The term&#039;s own title."', $rendered, 'The title field should hold the term\'s title.' );
+		$this->assertStringContainsString( '>The term&#039;s own description.</textarea>', $rendered, 'The description field should hold the term\'s description.' );
+		$this->assertStringContainsString( 'placeholder="%%term_title%%"', $rendered, 'The placeholder should still name the taxonomy\'s template.' );
+	}
+
+	/**
+	 * Render the plugin's fields of a term screen.
+	 *
+	 * @param string $screen The screen to render: add or edit.
+	 * @return string The rendered fields.
+	 */
+	public function get_rendered_term_fields( $screen ) {
+		ob_start();
+
+		if ( 'add' === $screen ) {
+			Terms\render_add_fields( 'category' );
+		} else {
+			Terms\render_edit_fields( $this->get_category() );
+		}
+
+		return (string) ob_get_clean();
 	}
 
 	/**

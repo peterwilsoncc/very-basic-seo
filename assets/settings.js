@@ -391,6 +391,12 @@
 	/**
 	 * Show a field's variables as pills.
 	 *
+	 * A field carrying a placeholder keeps it: a contenteditable element has
+	 * none of its own, so the template it falls back to is laid over the
+	 * field, from the same box, with its variables shown as pills too. It is
+	 * shown while the field is empty. The block editor's own fields do the
+	 * same, see src/editor/token-field.js.
+	 *
 	 * @param {HTMLInputElement|HTMLTextAreaElement} field  The field.
 	 * @param {HTMLElement}                          picker The field's picker.
 	 */
@@ -429,13 +435,47 @@
 
 		render( editor, field.value, labels );
 		field.hidden = true;
-		field.parentNode.insertBefore( editor, field );
+
+		const fallback = field.getAttribute( 'placeholder' ) || '';
+		let placeholder = null;
+
+		if ( fallback === '' ) {
+			// Nothing to fall back to: the editor stands where the field did.
+			field.parentNode.insertBefore( editor, field );
+		} else {
+			const wrap = document.createElement( 'div' );
+
+			wrap.className =
+				'very-basic-seo-tokenizer__wrap' +
+				( isMultiline ? ' is-multiline' : '' );
+
+			placeholder = document.createElement( 'div' );
+			placeholder.className = 'very-basic-seo-tokenizer__placeholder';
+			placeholder.setAttribute( 'aria-hidden', 'true' );
+			render( placeholder, fallback, labels );
+
+			field.parentNode.insertBefore( wrap, field );
+			wrap.appendChild( editor );
+			wrap.appendChild( placeholder );
+		}
+
+		/**
+		 * Show the template the field falls back to while the field is empty.
+		 */
+		function updatePlaceholder() {
+			if ( placeholder ) {
+				placeholder.hidden = field.value.trim() !== '';
+			}
+		}
+
+		updatePlaceholder();
 
 		/**
 		 * Copy the title out of the editor and into the field.
 		 */
 		function sync() {
 			field.value = serialize( editor );
+			updatePlaceholder();
 			field.dispatchEvent( new Event( 'input', { bubbles: true } ) );
 		}
 

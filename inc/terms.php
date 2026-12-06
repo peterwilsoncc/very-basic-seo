@@ -169,6 +169,37 @@ function get_term_setting( $term, $setting ) {
 }
 
 /**
+ * Get the template a term's setting falls back to.
+ *
+ * A term stores nothing while it is on its taxonomy's setting, so the
+ * taxonomy's template is what its archive is given. It is shown as the
+ * field's placeholder, and a term given it to store stores nothing instead:
+ * see `is_default_setting()`.
+ *
+ * The visibility setting has no template: its field names the default among
+ * its choices, see `render_noindex_field()`.
+ *
+ * @param string $taxonomy Taxonomy name.
+ * @param string $setting  Setting name, a key of `get_term_settings()`.
+ * @return string The template, an empty string for a setting without one.
+ */
+function get_taxonomy_template( $taxonomy, $setting ) {
+	if ( ! is_string( $taxonomy ) || '' === $taxonomy ) {
+		return '';
+	}
+
+	if ( 'title' === $setting ) {
+		return Settings\get_taxonomy_title( $taxonomy );
+	}
+
+	if ( 'description' === $setting ) {
+		return Settings\get_taxonomy_description( $taxonomy );
+	}
+
+	return '';
+}
+
+/**
  * Sanitize one of a term's settings.
  *
  * The meta key says which setting is being stored, so one callback serves
@@ -250,12 +281,52 @@ function prevent_storing_default( $check, $term_id, $meta_key, $meta_value ) {
 		return $check;
 	}
 
-	if ( '' !== sanitize_setting( $meta_value, $meta_key ) ) {
+	if ( ! is_default_setting( $term_id, $meta_key, $meta_value ) ) {
 		return $check;
 	}
 
 	delete_term_meta( $term_id, $meta_key );
 	return true;
+}
+
+/**
+ * Whether a value is what a term is given without a setting of its own.
+ *
+ * An empty value, and a template matching the taxonomy's own, which titles or
+ * describes the term's archive exactly as the taxonomy's setting already
+ * does. The field shows that template as its placeholder, so a term typed
+ * into agreement with its taxonomy is stored as a term that follows it.
+ *
+ * @param int    $term_id    The term ID.
+ * @param string $meta_key   The meta key.
+ * @param mixed  $meta_value The meta value.
+ * @return bool Whether the value is the term's default.
+ */
+function is_default_setting( $term_id, $meta_key, $meta_value ) {
+	$value = sanitize_setting( $meta_value, $meta_key );
+
+	if ( '' === $value ) {
+		return true;
+	}
+
+	$term = get_term( (int) $term_id );
+
+	if ( ! $term instanceof WP_Term ) {
+		return false;
+	}
+
+	/*
+	 * Only a taxonomy the settings cover says what its terms are given. The
+	 * filter is given every term meta, post formats' included, and those are
+	 * titled and described by the archive settings instead.
+	 */
+	if ( ! in_array( $term->taxonomy, Settings\get_supported_taxonomies(), true ) ) {
+		return false;
+	}
+
+	$template = get_taxonomy_template( $term->taxonomy, get_meta_key_setting( $meta_key ) );
+
+	return '' !== $template && $template === $value;
 }
 
 /**
@@ -306,13 +377,13 @@ function render_add_fields( $taxonomy ) {
 			<label for="<?php echo esc_attr( get_field_id( 'title' ) ); ?>">
 				<?php esc_html_e( 'SEO title', 'very-basic-seo' ); ?>
 			</label>
-			<?php render_title_field( null ); ?>
+			<?php render_title_field( null, $taxonomy ); ?>
 		</p>
 		<p>
 			<label for="<?php echo esc_attr( get_field_id( 'description' ) ); ?>">
 				<?php esc_html_e( 'Meta description', 'very-basic-seo' ); ?>
 			</label>
-			<?php render_description_field( null ); ?>
+			<?php render_description_field( null, $taxonomy ); ?>
 		</p>
 		<?php render_noindex_field( null, $taxonomy ); ?>
 	</div>
@@ -338,7 +409,7 @@ function render_edit_fields( $term ) {
 				<?php esc_html_e( 'SEO title', 'very-basic-seo' ); ?>
 			</label>
 		</th>
-		<td><?php render_title_field( $term ); ?></td>
+		<td><?php render_title_field( $term, $term->taxonomy ); ?></td>
 	</tr>
 	<tr class="form-field very-basic-seo-term-fields">
 		<th scope="row">
@@ -346,7 +417,7 @@ function render_edit_fields( $term ) {
 				<?php esc_html_e( 'Meta description', 'very-basic-seo' ); ?>
 			</label>
 		</th>
-		<td><?php render_description_field( $term ); ?></td>
+		<td><?php render_description_field( $term, $term->taxonomy ); ?></td>
 	</tr>
 	<tr class="form-field very-basic-seo-term-fields">
 		<th scope="row"><?php esc_html_e( 'Search engine visibility', 'very-basic-seo' ); ?></th>
@@ -369,15 +440,22 @@ function render_nonce() {
 /**
  * Render a term's SEO title field.
  *
- * @param WP_Term|null $term The term, null on the screen adding one.
+ * The taxonomy's own template is the field's placeholder, so a term on its
+ * taxonomy's setting shows what it is titled rather than nothing at all. A
+ * term given that template to store stores nothing instead, as a post given
+ * its post type's does: see `is_default_setting()`.
+ *
+ * @param WP_Term|null $term     The term, null on the screen adding one.
+ * @param string       $taxonomy Taxonomy name.
  */
-function render_title_field( $term ) {
+function render_title_field( $term, $taxonomy ) {
 	?>
 	<input
 		type="text"
 		id="<?php echo esc_attr( get_field_id( 'title' ) ); ?>"
 		name="<?php echo esc_attr( get_field_name( 'title' ) ); ?>"
 		value="<?php echo esc_attr( $term ? get_term_setting( $term, 'title' ) : '' ); ?>"
+		placeholder="<?php echo esc_attr( get_taxonomy_template( $taxonomy, 'title' ) ); ?>"
 		class="regular-text"
 	/>
 	<?php
@@ -392,14 +470,21 @@ function render_title_field( $term ) {
 /**
  * Render a term's meta description field.
  *
- * @param WP_Term|null $term The term, null on the screen adding one.
+ * The taxonomy's own template is the field's placeholder, as it is on the
+ * title field. A term with a description of its own in WordPress is described
+ * by that instead, which the field's description says: the placeholder names
+ * the setting the field falls back to, not every fallback behind it.
+ *
+ * @param WP_Term|null $term     The term, null on the screen adding one.
+ * @param string       $taxonomy Taxonomy name.
  */
-function render_description_field( $term ) {
+function render_description_field( $term, $taxonomy ) {
 	?>
 	<textarea
 		id="<?php echo esc_attr( get_field_id( 'description' ) ); ?>"
 		name="<?php echo esc_attr( get_field_name( 'description' ) ); ?>"
 		rows="3"
+		placeholder="<?php echo esc_attr( get_taxonomy_template( $taxonomy, 'description' ) ); ?>"
 		class="large-text"
 	><?php echo esc_textarea( $term ? get_term_setting( $term, 'description' ) : '' ); ?></textarea>
 	<?php

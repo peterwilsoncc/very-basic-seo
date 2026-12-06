@@ -103,6 +103,57 @@
 }
 
 /*
+ * The template a field falls back to, shown while the field is empty.
+ *
+ * A contenteditable element has no placeholder of its own, and the template
+ * can not be put inside the field: it is not the field's to edit or to save.
+ * It is laid over the field instead, from the same box, so its words and its
+ * pills sit where the writer's own would.
+ *
+ * The two share one grid cell rather than the template being taken out of the
+ * flow, so the field is as tall as whichever of them is taller: a template of
+ * several pills is shown in full, in a field grown to hold it, instead of
+ * spilling over whatever sits beneath. The field returns to its own height as
+ * soon as it has something of its own in it.
+ */
+.very-basic-seo-tokenizer__wrap {
+	display: inline-grid;
+	max-width: 100%;
+	vertical-align: top;
+}
+
+.very-basic-seo-tokenizer__wrap.is-multiline {
+	display: grid;
+	width: 100%;
+}
+
+.very-basic-seo-tokenizer__wrap > * {
+	grid-area: 1 / 1;
+}
+
+.very-basic-seo-tokenizer__placeholder {
+	box-sizing: border-box;
+
+	/*
+	 * The field says how wide the pair is: a template of no width of its own
+	 * can not widen the cell, and fills whatever the field takes. Left to
+	 * itself it would lay its pills out in one long line and push the cell
+	 * out past the field's own edge.
+	 */
+	width: 0;
+	min-width: 100%;
+	padding: 3px 8px;
+	border: 1px solid transparent;
+	color: #757575;
+	line-height: 2;
+	white-space: pre-wrap;
+	pointer-events: none;
+
+	/* Faded, so it reads as what the field would hold, not what it holds. */
+	opacity: 0.6;
+}
+
+/*
  * A pill takes the colours of a primary button, which every admin colour
  * scheme sets from --wp-admin-theme-color with white text. The fallback is
  * the colour of the default scheme's primary button.
