@@ -34,6 +34,7 @@ namespace PWCC\VeryBasicSEO\Titles;
 use PWCC\VeryBasicSEO\Placeholders;
 use PWCC\VeryBasicSEO\Robots;
 use PWCC\VeryBasicSEO\Settings;
+use PWCC\VeryBasicSEO\Terms;
 use WP_Post;
 use WP_Term;
 use WP_User;
@@ -250,7 +251,7 @@ function get_document_title() {
 		$title = get_template_title( 'archive_titles', 'post_format', 'post_format', $object );
 	} elseif ( ( is_category() || is_tag() || is_tax() ) && $object instanceof WP_Term ) {
 		$type  = 'term';
-		$title = get_template_title( 'taxonomy_titles', $object->taxonomy, 'taxonomy', $object );
+		$title = get_term_title( $object );
 	} elseif ( is_author() && $object instanceof WP_User ) {
 		$type  = 'author';
 		$title = get_template_title( 'archive_titles', 'author', 'author', $object );
@@ -304,6 +305,28 @@ function get_singular_title( $post ) {
 	}
 
 	return Placeholders\replace( Settings\get_post_type_title( $post->post_type ), 'post', $post );
+}
+
+/**
+ * Get the document title of a term archive.
+ *
+ * The term's own title is used first, then the taxonomy's title setting.
+ *
+ * @param WP_Term $term The term.
+ * @return string The document title, an empty string if there is none.
+ */
+function get_term_title( $term ) {
+	$template = Terms\get_term_setting( $term, 'title' );
+
+	if ( '' !== $template ) {
+		$title = Placeholders\replace( $template, 'taxonomy', $term );
+
+		if ( '' !== $title ) {
+			return $title;
+		}
+	}
+
+	return get_template_title( 'taxonomy_titles', $term->taxonomy, 'taxonomy', $term );
 }
 
 /**

@@ -32,16 +32,16 @@
 	max-width: 300px;
 }
 
-.very-basic-seo-settings .very-basic-seo-variables {
+.very-basic-seo-variables {
 	margin-top: 0.5em;
 	position: relative;
 }
 
-.very-basic-seo-settings .very-basic-seo-variables-list {
+.very-basic-seo-variables-list {
 	margin: 0.5em 0 0;
 }
 
-.very-basic-seo-settings .very-basic-seo-variables-list:not([hidden]) {
+.very-basic-seo-variables-list:not([hidden]) {
 	background: #fff;
 	border: 1px solid #c3c4c7;
 	border-radius: 2px;
@@ -53,18 +53,18 @@
 	z-index: 10;
 }
 
-.very-basic-seo-settings .very-basic-seo-variables-list li {
+.very-basic-seo-variables-list li {
 	margin: 0;
 }
 
-.very-basic-seo-settings .very-basic-seo-variable {
+.very-basic-seo-variable {
 	padding: 0.25em 0;
 	text-align: left;
 	text-decoration: none;
 	width: 100%;
 }
 
-.very-basic-seo-settings .very-basic-seo-variable-label {
+.very-basic-seo-variable-label {
 	color: #50575e;
 	margin-left: 0.5em;
 }

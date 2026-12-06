@@ -204,13 +204,13 @@ class Test_Schema_Archives extends Test_Case {
 	 */
 	public function data_archive_graph_requests() {
 		return array(
-			'a category'        => array( '/category/tsa-category/', true ),
-			'its second page'   => array( '/category/tsa-category/page/2/', false ),
-			'an author archive' => array( '/author/tsa-author/', true ),
-			'its second page'   => array( '/author/tsa-author/page/2/', false ),
-			'a search'          => array( '/?s=post', false ),
-			'a category feed'   => array( '/category/tsa-category/feed/', false ),
-			'an empty date'     => array( '/2001/01/', false ),
+			'a category'                 => array( '/category/tsa-category/', true ),
+			"the category's second page" => array( '/category/tsa-category/page/2/', false ),
+			'an author archive'          => array( '/author/tsa-author/', true ),
+			"the author's second page"   => array( '/author/tsa-author/page/2/', false ),
+			'a search'                   => array( '/?s=post', false ),
+			'a category feed'            => array( '/category/tsa-category/feed/', false ),
+			'an empty date'              => array( '/2001/01/', false ),
 		);
 	}
 

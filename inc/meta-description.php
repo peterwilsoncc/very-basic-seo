@@ -38,6 +38,7 @@ namespace PWCC\VeryBasicSEO\MetaDescription;
 use PWCC\VeryBasicSEO\Placeholders;
 use PWCC\VeryBasicSEO\Robots;
 use PWCC\VeryBasicSEO\Settings;
+use PWCC\VeryBasicSEO\Terms;
 use WP_Post;
 use WP_Term;
 use WP_User;
@@ -260,11 +261,7 @@ function get_meta_description() {
 			: clean_description( get_option( 'blogdescription' ) );
 	} elseif ( ( is_category() || is_tag() || is_tax() ) && $object instanceof WP_Term ) {
 		$type        = 'term';
-		$description = clean_description( $object->description );
-
-		if ( '' === $description ) {
-			$description = get_term_template_description( $object );
-		}
+		$description = get_term_description_text( $object );
 	} elseif ( is_author() && $object instanceof WP_User ) {
 		$type        = 'author';
 		$description = clean_description( get_the_author_meta( 'description', $object->ID ) );
@@ -345,6 +342,35 @@ function get_singular_description( $post ) {
 	}
 
 	return get_post_description( $post );
+}
+
+/**
+ * Get the meta description of a term.
+ *
+ * The term's own meta description is used first, then the description the
+ * term was given in WordPress, then the taxonomy's setting.
+ *
+ * @param WP_Term $term The term.
+ * @return string The meta description, an empty string if there is none.
+ */
+function get_term_description_text( $term ) {
+	$template = Terms\get_term_setting( $term, 'description' );
+
+	if ( '' !== $template ) {
+		$description = clean_description( Placeholders\replace( $template, 'taxonomy', $term ) );
+
+		if ( '' !== $description ) {
+			return $description;
+		}
+	}
+
+	$description = clean_description( $term->description );
+
+	if ( '' !== $description ) {
+		return $description;
+	}
+
+	return get_term_template_description( $term );
 }
 
 /**

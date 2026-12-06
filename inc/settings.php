@@ -1236,13 +1236,11 @@ function register_general_fields() {
 		__NAMESPACE__ . '\\render_radio_field',
 		$page,
 		'very_basic_seo_knowledge_graph',
-		unimplemented(
-			array(
-				'setting'     => 'site_represents',
-				'options'     => get_site_representations(),
-				'legend'      => __( 'This site represents', 'very-basic-seo' ),
-				'description' => __( 'Whether the structured data describes an organisation or a person. A person is a user of this site, so their name, their biography and their social profiles are the ones on their user profile screen.', 'very-basic-seo' ),
-			)
+		array(
+			'setting'     => 'site_represents',
+			'options'     => get_site_representations(),
+			'legend'      => __( 'This site represents', 'very-basic-seo' ),
+			'description' => __( 'Whether the structured data describes an organisation or a person. A person is a user of this site, so their name, their biography and their social profiles are the ones on their user profile screen.', 'very-basic-seo' ),
 		)
 	);
 
@@ -1253,12 +1251,10 @@ function register_general_fields() {
 		$page,
 		'very_basic_seo_knowledge_graph',
 		represents(
-			unimplemented(
-				array(
-					'label_for'   => 'very_basic_seo_person_user_id',
-					'setting'     => 'person_user_id',
-					'description' => __( 'The user the site represents. Should the user be deleted, whoever takes their posts represents the site instead.', 'very-basic-seo' ),
-				)
+			array(
+				'label_for'   => 'very_basic_seo_person_user_id',
+				'setting'     => 'person_user_id',
+				'description' => __( 'The user the site represents. Should the user be deleted, whoever takes their posts represents the site instead.', 'very-basic-seo' ),
 			),
 			'person'
 		)
@@ -1271,12 +1267,10 @@ function register_general_fields() {
 		$page,
 		'very_basic_seo_knowledge_graph',
 		represents(
-			unimplemented(
-				array(
-					'label_for'   => 'very_basic_seo_person_image',
-					'setting'     => 'person_image',
-					'description' => __( 'A picture of the person the site represents. When empty, their avatar is used.', 'very-basic-seo' ),
-				)
+			array(
+				'label_for'   => 'very_basic_seo_person_image',
+				'setting'     => 'person_image',
+				'description' => __( 'A picture of the person the site represents. When empty, their avatar is used.', 'very-basic-seo' ),
 			),
 			'person'
 		)
@@ -1289,12 +1283,10 @@ function register_general_fields() {
 		$page,
 		'very_basic_seo_knowledge_graph',
 		represents(
-			unimplemented(
-				array(
-					'label_for'   => 'very_basic_seo_organization_name',
-					'setting'     => 'organization_name',
-					'description' => __( 'The name of the organisation the site represents. When empty, the site title is used.', 'very-basic-seo' ),
-				)
+			array(
+				'label_for'   => 'very_basic_seo_organization_name',
+				'setting'     => 'organization_name',
+				'description' => __( 'The name of the organisation the site represents. When empty, the site title is used.', 'very-basic-seo' ),
 			),
 			'organization'
 		)
@@ -1307,11 +1299,9 @@ function register_general_fields() {
 		$page,
 		'very_basic_seo_knowledge_graph',
 		represents(
-			unimplemented(
-				array(
-					'label_for' => 'very_basic_seo_organization_logo',
-					'setting'   => 'organization_logo',
-				)
+			array(
+				'label_for' => 'very_basic_seo_organization_logo',
+				'setting'   => 'organization_logo',
 			),
 			'organization'
 		)
@@ -1462,14 +1452,12 @@ function register_taxonomies_fields() {
 			__NAMESPACE__ . '\\render_name_checkbox_field',
 			$page,
 			$section,
-			unimplemented(
-				array(
-					'label_for' => "very_basic_seo_noindex_taxonomies_{$taxonomy}",
-					'setting'   => 'noindex_taxonomies',
-					'value'     => $taxonomy,
-					/* translators: %s: Taxonomy name, plural. */
-					'label'     => sprintf( __( 'Hide %s archives from search engines', 'very-basic-seo' ), $taxonomy_object->labels->name ),
-				)
+			array(
+				'label_for' => "very_basic_seo_noindex_taxonomies_{$taxonomy}",
+				'setting'   => 'noindex_taxonomies',
+				'value'     => $taxonomy,
+				/* translators: %s: Taxonomy name, plural. */
+				'label'     => sprintf( __( 'Hide %s archives from search engines', 'very-basic-seo' ), $taxonomy_object->labels->name ),
 			)
 		);
 

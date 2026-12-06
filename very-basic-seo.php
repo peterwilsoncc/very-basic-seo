@@ -32,6 +32,7 @@ require_once __DIR__ . '/inc/placeholders.php';
 require_once __DIR__ . '/inc/meta-description.php';
 require_once __DIR__ . '/inc/titles.php';
 require_once __DIR__ . '/inc/robots.php';
+require_once __DIR__ . '/inc/terms.php';
 require_once __DIR__ . '/inc/social-profiles.php';
 require_once __DIR__ . '/inc/social.php';
 require_once __DIR__ . '/inc/schema/namespace.php';

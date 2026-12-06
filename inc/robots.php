@@ -26,7 +26,9 @@
 namespace PWCC\VeryBasicSEO\Robots;
 
 use PWCC\VeryBasicSEO\Settings;
+use PWCC\VeryBasicSEO\Terms;
 use WP_Post;
+use WP_Term;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit; // Exit if accessed directly.
@@ -150,6 +152,46 @@ function get_supported_post_types() {
 	);
 
 	return array_values( array_diff( $post_types, array( 'attachment' ) ) );
+}
+
+/**
+ * Get a taxonomy's default robots setting.
+ *
+ * Applies to the archive of a term using the default setting.
+ *
+ * @param string $taxonomy Taxonomy name.
+ * @return string index or noindex.
+ */
+function get_taxonomy_robots( $taxonomy ) {
+	$noindexed = Settings\get_setting( 'noindex_taxonomies' );
+
+	if ( is_array( $noindexed ) && in_array( $taxonomy, $noindexed, true ) ) {
+		return 'noindex';
+	}
+
+	return 'index';
+}
+
+/**
+ * Whether a term's archive is hidden from search engines.
+ *
+ * The term's own setting, falling back to its taxonomy's.
+ *
+ * @param WP_Term $term The term.
+ * @return bool Whether the term's archive is noindexed.
+ */
+function is_term_noindexed( $term ) {
+	if ( does_site_discourage_search_indexing() ) {
+		return true;
+	}
+
+	$stored = Terms\get_term_setting( $term, 'noindex' );
+
+	if ( '' === $stored ) {
+		return 'noindex' === get_taxonomy_robots( $term->taxonomy );
+	}
+
+	return 'noindex' === $stored;
 }
 
 /**
@@ -434,6 +476,10 @@ function is_noindexed() {
 
 	if ( is_tax( 'post_format' ) ) {
 		return (bool) Settings\get_setting( 'noindex_post_format_archives' );
+	}
+
+	if ( ( is_category() || is_tag() || is_tax() ) && $object instanceof WP_Term ) {
+		return is_term_noindexed( $object );
 	}
 
 	return false;
