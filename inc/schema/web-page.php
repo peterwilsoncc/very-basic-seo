@@ -101,12 +101,12 @@ function get_post_properties( $post ) {
 		$properties['author'] = array( '@id' => Person\get_id( $author ) );
 	}
 
-	$image_id = ImageObject\get_primary_id( $post );
+	$image = ImageObject\get_primary_node( $post );
 
-	if ( $image_id ) {
-		$properties['primaryImageOfPage'] = array( '@id' => ImageObject\get_primary_node_id() );
-		$properties['image']              = array( '@id' => ImageObject\get_primary_node_id() );
-		$properties['thumbnailUrl']       = (string) wp_get_attachment_image_url( $image_id, 'full' );
+	if ( $image ) {
+		$properties['primaryImageOfPage'] = array( '@id' => $image['@id'] );
+		$properties['image']              = array( '@id' => $image['@id'] );
+		$properties['thumbnailUrl']       = $image['url'];
 	}
 
 	return $properties;

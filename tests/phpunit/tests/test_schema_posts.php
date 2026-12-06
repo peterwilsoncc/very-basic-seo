@@ -361,6 +361,27 @@ class Test_Schema_Posts extends Test_Case {
 	}
 
 	/**
+	 * Test a post whose featured image is gone is described without one.
+	 *
+	 * A post keeps its featured image ID when the file leaves the media
+	 * library, and a reference to a node the graph does not carry says less
+	 * than no reference at all.
+	 */
+	public function test_primary_image_that_is_gone() {
+		set_post_thumbnail( self::$ids['post'], self::$ids['image'] );
+		wp_delete_attachment( self::$ids['image'], true );
+
+		$graph = $this->get_post_graph();
+
+		$this->assertNull( $this->get_node( $graph, 'ImageObject' ) );
+		$this->assertArrayNotHasKey( 'primaryImageOfPage', $this->get_node( $graph, 'WebPage' ) );
+		$this->assertArrayNotHasKey( 'image', $this->get_node( $graph, 'WebPage' ) );
+		$this->assertArrayNotHasKey( 'thumbnailUrl', $this->get_node( $graph, 'WebPage' ) );
+		$this->assertArrayNotHasKey( 'image', $this->get_node( $graph, 'Article' ) );
+		$this->assertArrayNotHasKey( 'thumbnailUrl', $this->get_node( $graph, 'Article' ) );
+	}
+
+	/**
 	 * Test a post whose content needs a password is not described.
 	 *
 	 * The graph describes a page to a consumer that cannot read it.

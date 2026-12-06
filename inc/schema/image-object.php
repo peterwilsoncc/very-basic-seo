@@ -95,6 +95,11 @@ function get_avatar_node( $user, $id, $size ) {
  * is about the post as a whole. An image of the content is not read for one:
  * a plugin or a theme can say otherwise through the graph filter.
  *
+ * A post can be left pointing at a file that is no longer in the media
+ * library, so the image is described from the node it builds rather than from
+ * the ID: a reference to a node the graph does not carry says less than no
+ * reference at all.
+ *
  * @param WP_Post $post The post.
  * @return int Attachment ID of the image, zero when the post has none.
  */

@@ -93,9 +93,11 @@ function get_node( $post ) {
 		$node['author'] = array( '@id' => Person\get_id( $author ) );
 	}
 
-	if ( ImageObject\get_primary_id( $post ) ) {
-		$node['image']        = array( '@id' => ImageObject\get_primary_node_id() );
-		$node['thumbnailUrl'] = (string) wp_get_attachment_image_url( ImageObject\get_primary_id( $post ), 'full' );
+	$image = ImageObject\get_primary_node( $post );
+
+	if ( $image ) {
+		$node['image']        = array( '@id' => $image['@id'] );
+		$node['thumbnailUrl'] = $image['url'];
 	}
 
 	$node['keywords']       = get_term_names( $post, 'post_tag' );
