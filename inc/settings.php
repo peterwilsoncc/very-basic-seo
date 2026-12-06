@@ -1959,7 +1959,7 @@ function render_archives_section() {
 function render_social_profiles_section() {
 	?>
 	<p><?php esc_html_e( 'The profiles of the organisation or person the site represents. They are linked from the front page, the Facebook page is named as the publisher of a post, the X account is named on a card, and the Mastodon account is credited as the author of a post.', 'very-basic-seo' ); ?></p>
-	<p><?php esc_html_e( 'The X and Mastodon accounts credit the author of a post, so a user with profiles of their own is credited instead. Those are on the user\'s profile screen.', 'very-basic-seo' ); ?></p>
+	<p><?php esc_html_e( 'The X and Mastodon accounts credit the author of a post, so a user with profiles of their own is credited on theirs instead. Those are on the user\'s profile screen.', 'very-basic-seo' ); ?></p>
 	<p><?php esc_html_e( 'Mastodon only shows the credit once the account has allowed this site\'s domain, under Profile, then Verification, then Author attribution.', 'very-basic-seo' ); ?></p>
 	<?php
 	render_represented_person_notice();
@@ -2007,7 +2007,7 @@ function render_represented_person_notice() {
 			<?php
 			printf(
 				/* translators: %s: Link to the represented user's profile, with their display name as the text. */
-				esc_html__( 'This site represents %s. Their own social profiles describe the site in its structured data; the profiles here name the site on a shared page.', 'very-basic-seo' ),
+				esc_html__( 'This site represents %s, so their own social profiles are used wherever the site names an account. The profiles here answer for each one they have left empty.', 'very-basic-seo' ),
 				sprintf(
 					'<a class="very-basic-seo-person-link" href="%1$s">%2$s</a>',
 					esc_url( get_represented_user_link( $user_id ) ),

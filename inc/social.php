@@ -37,6 +37,11 @@
  * profile in. Mastodon only shows the credit for the domains the account has
  * allowed, so a wrong account is not shown rather than shown wrongly.
  *
+ * The site's own profiles are whoever it represents: the settings for a site
+ * representing an organization, and the user's own profiles, falling back to
+ * the settings one profile at a time, for a site representing a person. A
+ * site that is a person says so with the person's accounts.
+ *
  * The X tags follow the card tags, which are the tags X reads them beside.
  * The fediverse tag does not: Mastodon builds its card from the Open Graph
  * tags, which a site may render itself.
@@ -452,25 +457,39 @@ function render_tags( $tags, $attribute ) {
 }
 
 /**
- * Get the site's social profiles.
+ * Get the social profiles of whoever the site represents.
  *
- * A profile the settings have no URL for, or whose URL is emptied by
- * escaping, is left out: the profiles are rendered as links and tags, and
- * there is nothing to render without a URL.
+ * A site representing an organization is its settings. A site representing
+ * one of its users is that user: their own profiles are preferred, one by
+ * one, and the settings answer for any they have not filled in. So a person
+ * who fills in nothing is described by the settings alone, exactly as before
+ * the site was set to represent them.
+ *
+ * A profile neither has a URL for, or whose URL is emptied by escaping, is
+ * left out: the profiles are rendered as links and tags, and there is nothing
+ * to render without a URL.
  *
  * @return string[] URL of each profile, keyed by profile name, in the order
- *                  the settings offer them.
+ *                  the profiles are offered.
  */
 function get_profile_urls() {
 	$profiles = Settings\get_setting( 'social_profiles' );
 	$urls     = array();
 
 	if ( ! is_array( $profiles ) ) {
-		return $urls;
+		$profiles = array();
 	}
 
+	$represented = Settings\get_represented_user();
+	$preferred   = $represented ? SocialProfiles\get_user_urls( $represented->ID ) : array();
+
 	foreach ( SocialProfiles\get_profile_names() as $profile ) {
-		$url = isset( $profiles[ $profile ] ) ? prepare_output_url( $profiles[ $profile ] ) : false;
+		// The represented user's own URL is ready to render; the setting is not.
+		$url = $preferred[ $profile ] ?? false;
+
+		if ( ! $url && isset( $profiles[ $profile ] ) ) {
+			$url = prepare_output_url( $profiles[ $profile ] );
+		}
 
 		if ( $url ) {
 			$urls[ $profile ] = $url;
@@ -483,13 +502,16 @@ function get_profile_urls() {
 /**
  * Get the site's account on a network, as a tag names it.
  *
- * The settings hold an account as the URL of the profile, which is what the
- * other profiles are; some tags name it as a handle instead. The profile's
- * own pattern reads the handle, see `SocialProfiles\get_handle()`.
+ * A profile is held as the URL of the account, which is what the other
+ * profiles are; some tags name it as a handle instead. The profile's own
+ * pattern reads the handle, see `SocialProfiles\get_handle()`.
+ *
+ * The account is the one of whoever the site represents, see
+ * `get_profile_urls()`.
  *
  * @param string $profile Name of the profile.
- * @return string The handle, eg `@example`, an empty string if the settings
- *                have no profile of that name or its URL holds no handle.
+ * @return string The handle, eg `@example`, an empty string if the site has
+ *                no profile of that name or its URL holds no handle.
  */
 function get_site_handle( $profile ) {
 	return SocialProfiles\get_handle( $profile, get_profile_urls()[ $profile ] ?? '' );
@@ -545,8 +567,8 @@ function get_fediverse_creator() {
  * the social profiles rather than the switches of the sharing tags: a site
  * rendering the Open Graph tags from its theme is credited all the same.
  *
- * The author's own profiles are named where they have them, the site's where
- * they do not.
+ * The author's own profiles are named where they have them, and the site's
+ * where they do not, which on a site representing a person is that person's.
  *
  * @return array The tags, keyed by name. Empty when the request is not one
  *               the plugin shares, or does not render a post.

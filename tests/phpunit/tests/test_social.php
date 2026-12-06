@@ -1208,6 +1208,204 @@ class Test_Social extends Test_Case {
 		$this->assertSame( '@example', $tags['twitter:creator'] );
 	}
 
+
+	/**
+	 * Set the profiles of the user the site represents.
+	 *
+	 * @param array $settings Settings, keyed by setting name.
+	 * @param array $profiles URL of each of the user's profiles, keyed by name.
+	 */
+	public function set_represented_user( $settings, $profiles ) {
+		$this->set_settings(
+			array_merge(
+				array(
+					'site_represents' => 'person',
+					'person_user_id'  => self::$ids['author'],
+				),
+				$settings
+			)
+		);
+
+		foreach ( $profiles as $profile => $url ) {
+			update_user_meta( self::$ids['author'], SocialProfiles\get_user_meta_key( $profile ), $url );
+		}
+	}
+
+	/**
+	 * Test the profiles of the person the site represents are the site's.
+	 */
+	public function test_profiles_of_a_represented_person() {
+		$this->set_represented_user(
+			array(
+				'opengraph'       => true,
+				'twitter_cards'   => true,
+				'social_profiles' => array(
+					'x'        => 'https://x.com/sitewide',
+					'facebook' => 'https://www.facebook.com/sitewide',
+				),
+			),
+			array(
+				'x'        => 'https://x.com/thewriter',
+				'facebook' => 'https://www.facebook.com/thewriter',
+			)
+		);
+
+		$tags = $this->get_social_tags( '/2025/06/15/ts-authored-post/' );
+
+		$this->assertSame( '@thewriter', $tags['twitter:site'], 'The site is the person it represents.' );
+		$this->assertSame( 'https://www.facebook.com/thewriter', $tags['article:publisher'], 'The publisher is the person it represents.' );
+	}
+
+	/**
+	 * Test the settings answer for a profile the person has left empty.
+	 *
+	 * The preference is one profile at a time, so a person who fills in one
+	 * network is described by the settings on the rest.
+	 */
+	public function test_profiles_of_a_represented_person_fall_back() {
+		$this->set_represented_user(
+			array(
+				'opengraph'       => true,
+				'twitter_cards'   => true,
+				'social_profiles' => array(
+					'x'        => 'https://x.com/sitewide',
+					'facebook' => 'https://www.facebook.com/sitewide',
+				),
+			),
+			array( 'x' => 'https://x.com/thewriter' )
+		);
+
+		$tags = $this->get_social_tags( '/2025/06/15/ts-authored-post/' );
+
+		$this->assertSame( '@thewriter', $tags['twitter:site'], 'The person answers for the profile they filled in.' );
+		$this->assertSame( 'https://www.facebook.com/sitewide', $tags['article:publisher'], 'The settings answer for the rest.' );
+	}
+
+	/**
+	 * Test a person who has filled in nothing leaves the settings alone.
+	 */
+	public function test_profiles_of_a_represented_person_without_profiles() {
+		$this->set_represented_user(
+			array(
+				'opengraph'       => true,
+				'twitter_cards'   => true,
+				'social_profiles' => array( 'x' => 'https://x.com/sitewide' ),
+			),
+			array()
+		);
+
+		$tags = $this->get_social_tags( '/2025/06/15/ts-authored-post/' );
+
+		$this->assertSame( '@sitewide', $tags['twitter:site'] );
+	}
+
+	/**
+	 * Test a site representing an organization is its settings alone.
+	 *
+	 * The user is kept when a site goes back to representing an
+	 * organization, and is not read while it does.
+	 */
+	public function test_profiles_of_an_organization() {
+		$this->set_represented_user(
+			array(
+				'site_represents' => 'organization',
+				'opengraph'       => true,
+				'twitter_cards'   => true,
+				'social_profiles' => array( 'x' => 'https://x.com/sitewide' ),
+			),
+			array( 'x' => 'https://x.com/thewriter' )
+		);
+
+		$tags = $this->get_social_tags( '/2025/06/15/ts-authored-post/' );
+
+		$this->assertSame( '@sitewide', $tags['twitter:site'] );
+	}
+
+	/**
+	 * Test a site representing nobody in particular is its settings alone.
+	 */
+	public function test_profiles_of_a_person_without_a_user() {
+		$this->set_settings(
+			array(
+				'site_represents' => 'person',
+				'person_user_id'  => 0,
+				'twitter_cards'   => true,
+				'social_profiles' => array( 'x' => 'https://x.com/sitewide' ),
+			)
+		);
+
+		$tags = $this->get_social_tags( '/2025/06/15/ts-authored-post/' );
+
+		$this->assertSame( '@sitewide', $tags['twitter:site'] );
+	}
+
+	/**
+	 * Test the author of a post is credited over the person the site represents.
+	 */
+	public function test_author_is_credited_over_the_represented_person() {
+		$other = self::factory()->user->create( array( 'role' => 'author' ) );
+
+		$this->set_settings(
+			array(
+				'site_represents' => 'person',
+				'person_user_id'  => $other,
+				'twitter_cards'   => true,
+				'social_profiles' => array( 'x' => 'https://x.com/sitewide' ),
+			)
+		);
+
+		update_user_meta( $other, SocialProfiles\get_user_meta_key( 'x' ), 'https://x.com/theowner' );
+		update_user_meta( self::$ids['author'], SocialProfiles\get_user_meta_key( 'x' ), 'https://x.com/thewriter' );
+
+		$tags = $this->get_social_tags( '/2025/06/15/ts-authored-post/' );
+
+		$this->assertSame( '@theowner', $tags['twitter:site'], 'The site is the person it represents.' );
+		$this->assertSame( '@thewriter', $tags['twitter:creator'], 'The author is credited on their own post.' );
+	}
+
+	/**
+	 * Test the represented person is credited as the author of a post of theirs.
+	 */
+	public function test_represented_person_is_credited_on_a_post_of_theirs() {
+		$this->set_represented_user(
+			array(
+				'twitter_cards'   => true,
+				'social_profiles' => array( 'x' => 'https://x.com/sitewide' ),
+			),
+			array( 'x' => 'https://x.com/thewriter' )
+		);
+
+		$tags = $this->get_social_tags( '/2025/06/15/ts-authored-post/' );
+
+		$this->assertSame( '@thewriter', $tags['twitter:site'] );
+		$this->assertSame( '@thewriter', $tags['twitter:creator'] );
+	}
+
+	/**
+	 * Test the front page links the represented person's profiles.
+	 */
+	public function test_profile_links_of_a_represented_person() {
+		$this->set_represented_user(
+			array(
+				'social_profiles' => array(
+					'x'        => 'https://x.com/sitewide',
+					'mastodon' => 'https://mastodon.example/@sitewide',
+				),
+			),
+			array( 'x' => 'https://x.com/thewriter' )
+		);
+
+		$this->go_to( home_url( '/' ) );
+
+		$this->assertSame(
+			array(
+				'https://x.com/thewriter',
+				'https://mastodon.example/@sitewide',
+			),
+			$this->get_rendered_links()['me']
+		);
+	}
+
 	/**
 	 * Test the X tags follow the card tags.
 	 *
