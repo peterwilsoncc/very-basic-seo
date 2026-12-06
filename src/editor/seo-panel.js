@@ -82,6 +82,7 @@ export default function SeoPanel() {
 		title: seo.title?.raw || '',
 		description: seo.description?.raw || '',
 		robots: getPostRobots( seo.robots?.raw ),
+		schema_type: seo.schema_type?.raw || '',
 		og_title: seo.og_title?.raw || '',
 		og_description: seo.og_description?.raw || '',
 		og_image: seo.og_image?.raw || 0,

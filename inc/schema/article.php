@@ -8,10 +8,11 @@
  * described beside it, see `inc/schema/web-page.php`, and the article is part
  * of that page.
  *
- * Posts are articles. Pages are not: a page is a page of the site rather than
- * something written on a date by somebody, and describing one as an article
- * says of it what is not true. Any other post type is described by the type
- * filter, which is how a custom post type of articles opts in.
+ * What a post is described as is its own setting, falling back to the one of
+ * its post type, see `Schema\get_post_schema_type()`. A post type whose posts sit in a
+ * structure rather than being published on a date, a page for one, is a web
+ * page and nothing more: describing it as an article says of it what is not
+ * true, so no article node is built for it at all.
  *
  * @package VeryBasicSEO
  */
@@ -36,14 +37,17 @@ if ( ! defined( 'ABSPATH' ) ) {
  * @return string|false The type, false where the post is not an article.
  */
 function get_type( $post ) {
-	$type = 'post' === $post->post_type ? 'Article' : false;
+	$type = Schema\get_post_schema_type( $post );
+	$type = 'WebPage' === $type ? false : $type;
 
 	/**
 	 * Filters the Schema.org type a post is described as.
 	 *
-	 * Posts are an `Article` and everything else is nothing in particular.
-	 * Return a type, eg `BlogPosting` or `NewsArticle`, to describe a post
-	 * type as one, or false to describe a post type as none.
+	 * The type is the post's own, falling back to the setting of its post
+	 * type, and false where that describes the post as a web page and nothing
+	 * more. Return
+	 * a type, eg `NewsArticle`, to describe a post as one, or false to
+	 * describe it as none.
 	 *
 	 * @param string|false $type The type, false for a post that is not an article.
 	 * @param WP_Post      $post The post.

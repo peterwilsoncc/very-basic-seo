@@ -94,6 +94,7 @@ function get_default_settings() {
 		'noindex_post_types'                 => array(),
 		'post_type_titles'                   => array(),
 		'post_type_descriptions'             => array(),
+		'post_type_schema_types'             => array(),
 		'noindex_taxonomies'                 => array(),
 		'taxonomy_titles'                    => array(),
 		'taxonomy_descriptions'              => array(),
@@ -494,6 +495,21 @@ function get_default_archive_description( $key ) {
 }
 
 /**
+ * Get the settings whose field shows the value in force.
+ *
+ * A setting recording only what was chosen, so that a key left alone follows
+ * the default, is shown as the value that applies to the key rather than as
+ * the nothing that is stored for it.
+ *
+ * @return array Callbacks returning the value of a key, keyed by setting name.
+ */
+function get_resolved_settings() {
+	return array(
+		'post_type_schema_types' => __NAMESPACE__ . '\\get_post_type_schema_type',
+	);
+}
+
+/**
  * Get the settings that have a default template.
  *
  * @return array Callbacks returning the default, keyed by setting name.
@@ -564,6 +580,107 @@ function get_post_type_title( $post_type ) {
  */
 function get_post_type_description( $post_type ) {
 	return get_template( 'post_type_descriptions', $post_type );
+}
+
+/**
+ * Get the Schema.org types a post can be described as.
+ *
+ * `WebPage` describes a post as a page of the site and nothing more: the
+ * structured data carries no article node for it at all.
+ *
+ * The three article types are the ones a search engine reads for an article:
+ * any other type is a word a consumer is free to ignore, so one is added by a
+ * site that knows what reads it rather than offered to every site that does
+ * not. `SocialMediaPosting` suits a post type of notes, `TechArticle` one of
+ * documentation.
+ *
+ * @return string[] Labels, keyed by type.
+ */
+function get_schema_types() {
+	$types = array(
+		'BlogPosting' => __( 'Blog entry', 'very-basic-seo' ),
+		'Article'     => __( 'Article', 'very-basic-seo' ),
+		'NewsArticle' => __( 'News article', 'very-basic-seo' ),
+		'WebPage'     => __( 'Web page', 'very-basic-seo' ),
+	);
+
+	/**
+	 * Filters the Schema.org types a post can be described as.
+	 *
+	 * The types are offered for each post type in the settings, and for each
+	 * post in the editor. `WebPage` is the one that describes a post as no
+	 * article at all, so a list without it offers no way back.
+	 *
+	 * @param string[] $types Labels, keyed by type.
+	 */
+	$types = apply_filters( 'very_basic_seo_schema_types', $types );
+
+	return is_array( $types ) ? array_filter( $types, 'is_string' ) : array();
+}
+
+/**
+ * Get the type a post type is described as by default.
+ *
+ * A hierarchical post type is a page of the site: pages sit in a structure
+ * rather than being published on a date, so one is described as a web page. A
+ * post type the plugin does not otherwise manage, an attachment for one, is
+ * described the same way: it is not the plugin's to claim as an article.
+ * Everything else is a blog entry.
+ *
+ * @param string $post_type Post type name.
+ * @return string The type.
+ */
+function get_default_post_type_schema_type( $post_type ) {
+	if ( ! in_array( $post_type, Robots\get_supported_post_types(), true ) ) {
+		return 'WebPage';
+	}
+
+	return is_post_type_hierarchical( $post_type ) ? 'WebPage' : 'BlogPosting';
+}
+
+/**
+ * Get the type a post type is described as.
+ *
+ * @param string $post_type Post type name.
+ * @return string The type.
+ */
+function get_post_type_schema_type( $post_type ) {
+	$types = get_setting( 'post_type_schema_types' );
+	$type  = is_array( $types ) && isset( $types[ $post_type ] ) ? $types[ $post_type ] : '';
+
+	return isset( get_schema_types()[ $type ] ) ? $type : get_default_post_type_schema_type( $post_type );
+}
+
+/**
+ * Sanitize the types post types are described as.
+ *
+ * Supported post types and types alone, and a post type described as it would
+ * be anyway is not recorded: the setting keeps what was chosen rather than
+ * what was shown.
+ *
+ * @param mixed $value Value to sanitize.
+ * @return string[] The types, keyed by post type.
+ */
+function sanitize_schema_types( $value ) {
+	if ( ! is_array( $value ) ) {
+		return array();
+	}
+
+	$sanitized = array();
+
+	foreach ( Robots\get_supported_post_types() as $post_type ) {
+		if ( ! isset( $value[ $post_type ] ) || ! is_string( $value[ $post_type ] ) ) {
+			continue;
+		}
+
+		$type = $value[ $post_type ];
+
+		if ( isset( get_schema_types()[ $type ] ) && get_default_post_type_schema_type( $post_type ) !== $type ) {
+			$sanitized[ $post_type ] = $type;
+		}
+	}
+
+	return $sanitized;
 }
 
 /**
@@ -688,6 +805,13 @@ function get_rest_schema_properties() {
 		'noindex_post_types'                 => $names,
 		'post_type_titles'                   => $text_map,
 		'post_type_descriptions'             => $text_map,
+		'post_type_schema_types'             => array(
+			'type'                 => 'object',
+			'additionalProperties' => array(
+				'type' => 'string',
+				'enum' => array_keys( get_schema_types() ),
+			),
+		),
 		'noindex_taxonomies'                 => $names,
 		'taxonomy_titles'                    => $text_map,
 		'taxonomy_descriptions'              => $text_map,
@@ -788,6 +912,8 @@ function sanitize_settings( $settings ) {
 	foreach ( array_keys( get_template_settings() ) as $name ) {
 		$sanitized[ $name ] = remove_default_templates( $name, $sanitized[ $name ] );
 	}
+
+	$sanitized['post_type_schema_types'] = sanitize_schema_types( $settings['post_type_schema_types'] ?? null );
 
 	return $sanitized;
 }
@@ -1272,6 +1398,22 @@ function register_post_types_fields() {
 		);
 
 		add_settings_field(
+			"very_basic_seo_post_type_schema_types_{$post_type}",
+			__( 'Structured data', 'very-basic-seo' ),
+			__NAMESPACE__ . '\\render_select_field',
+			$page,
+			$section,
+			array(
+				'label_for'   => "very_basic_seo_post_type_schema_types_{$post_type}",
+				'setting'     => 'post_type_schema_types',
+				'key'         => $post_type,
+				'options'     => get_schema_types(),
+				/* translators: %s: Post type name, plural. */
+				'description' => sprintf( __( 'How %s are described in the structured data of the pages they are read on.', 'very-basic-seo' ), $post_type_object->labels->name ),
+			)
+		);
+
+		add_settings_field(
 			"very_basic_seo_post_type_descriptions_{$post_type}",
 			__( 'Meta description', 'very-basic-seo' ),
 			__NAMESPACE__ . '\\render_textarea_field',
@@ -1589,6 +1731,12 @@ function get_field_name( $args ) {
 function get_field_value( $args ) {
 	if ( isset( $args['key'] ) && isset( get_template_settings()[ $args['setting'] ] ) ) {
 		return get_template( $args['setting'], $args['key'] );
+	}
+
+	$resolvers = get_resolved_settings();
+
+	if ( isset( $args['key'] ) && isset( $resolvers[ $args['setting'] ] ) ) {
+		return call_user_func( $resolvers[ $args['setting'] ], $args['key'] );
 	}
 
 	$value = get_setting( $args['setting'] );

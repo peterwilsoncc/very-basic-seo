@@ -128,85 +128,13 @@ export function getTabs() {
 			title: __( 'Schema', 'very-basic-seo' ),
 			fields: [
 				{
-					key: 'page_type',
-					type: 'select',
-					label: __( 'Page type', 'very-basic-seo' ),
+					key: 'schema_type',
+					type: 'schema-type',
+					label: __( 'Structured data', 'very-basic-seo' ),
 					help: __(
-						'How this page is described to search engines.',
+						'What this post is described as in the structured data. A web page is described as a page of the site and nothing more.',
 						'very-basic-seo'
 					),
-					options: [
-						{
-							label: __( 'Default', 'very-basic-seo' ),
-							value: '',
-						},
-						{
-							label: __( 'Web page', 'very-basic-seo' ),
-							value: 'WebPage',
-						},
-						{
-							label: __( 'About page', 'very-basic-seo' ),
-							value: 'AboutPage',
-						},
-						{
-							label: __( 'Contact page', 'very-basic-seo' ),
-							value: 'ContactPage',
-						},
-						{
-							label: __( 'FAQ page', 'very-basic-seo' ),
-							value: 'FAQPage',
-						},
-						{
-							label: __( 'Collection page', 'very-basic-seo' ),
-							value: 'CollectionPage',
-						},
-						{
-							label: __( 'Profile page', 'very-basic-seo' ),
-							value: 'ProfilePage',
-						},
-						{
-							label: __(
-								'Search results page',
-								'very-basic-seo'
-							),
-							value: 'SearchResultsPage',
-						},
-					],
-				},
-				{
-					key: 'article_type',
-					type: 'select',
-					label: __( 'Article type', 'very-basic-seo' ),
-					help: __(
-						'The kind of article this post is, if it is one.',
-						'very-basic-seo'
-					),
-					options: [
-						{
-							label: __( 'Default', 'very-basic-seo' ),
-							value: '',
-						},
-						{
-							label: __( 'Article', 'very-basic-seo' ),
-							value: 'Article',
-						},
-						{
-							label: __( 'Blog post', 'very-basic-seo' ),
-							value: 'BlogPosting',
-						},
-						{
-							label: __( 'News article', 'very-basic-seo' ),
-							value: 'NewsArticle',
-						},
-						{
-							label: __( 'Report', 'very-basic-seo' ),
-							value: 'Report',
-						},
-						{
-							label: __( 'None', 'very-basic-seo' ),
-							value: 'none',
-						},
-					],
 				},
 			],
 		},

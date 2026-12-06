@@ -7,6 +7,8 @@
 
 namespace PWCC\VeryBasicSEO\Tests;
 
+use PWCC\VeryBasicSEO\Schema;
+use PWCC\VeryBasicSEO\Settings;
 use PWCC\VeryBasicSEO\SocialProfiles;
 
 /**
@@ -98,6 +100,7 @@ class Test_Schema_Posts extends Test_Case {
 	 */
 	public function register_post_types() {
 		SocialProfiles\register_user_meta();
+		Schema\register_schema_meta();
 	}
 
 	/**
@@ -124,7 +127,7 @@ class Test_Schema_Posts extends Test_Case {
 	 * Test a post is described as an article.
 	 */
 	public function test_article_node() {
-		$article = $this->get_node( $this->get_post_graph(), 'Article' );
+		$article = $this->get_node( $this->get_post_graph(), 'BlogPosting' );
 		$url     = get_permalink( self::$ids['post'] );
 
 		$this->assertSame( $url . '#article', $article['@id'], 'The article is identified by the page it is read on.' );
@@ -138,7 +141,7 @@ class Test_Schema_Posts extends Test_Case {
 	 */
 	public function test_article_references() {
 		$graph   = $this->get_post_graph();
-		$article = $this->get_node( $graph, 'Article' );
+		$article = $this->get_node( $graph, 'BlogPosting' );
 		$url     = get_permalink( self::$ids['post'] );
 
 		$this->assertSame( $url, $article['isPartOf']['@id'], 'The article is part of the page it is read on.' );
@@ -151,7 +154,7 @@ class Test_Schema_Posts extends Test_Case {
 	 * Test an article is filed under its terms.
 	 */
 	public function test_article_terms() {
-		$article = $this->get_node( $this->get_post_graph(), 'Article' );
+		$article = $this->get_node( $this->get_post_graph(), 'BlogPosting' );
 
 		$this->assertSameSets( array( 'Plugins' ), $article['keywords'], 'The tags are the keywords.' );
 		$this->assertSameSets( array( 'Code' ), $article['articleSection'], 'The categories are the sections.' );
@@ -161,7 +164,7 @@ class Test_Schema_Posts extends Test_Case {
 	 * Test a post that has not been changed is not described as changed.
 	 */
 	public function test_article_is_not_modified() {
-		$article = $this->get_node( $this->get_post_graph(), 'Article' );
+		$article = $this->get_node( $this->get_post_graph(), 'BlogPosting' );
 
 		$this->assertArrayNotHasKey( 'dateModified', $article );
 	}
@@ -188,7 +191,7 @@ class Test_Schema_Posts extends Test_Case {
 		clean_post_cache( self::$ids['post'] );
 
 		$graph   = $this->get_post_graph();
-		$article = $this->get_node( $graph, 'Article' );
+		$article = $this->get_node( $graph, 'BlogPosting' );
 
 		$this->assertSame( '2026-01-20T00:00:00+00:00', $article['dateModified'] );
 		$this->assertSame( '2026-01-20T00:00:00+00:00', $this->get_node( $graph, 'WebPage' )['dateModified'] );
@@ -200,7 +203,7 @@ class Test_Schema_Posts extends Test_Case {
 	public function test_page_is_not_an_article() {
 		$graph = $this->get_post_graph( 'page' );
 
-		$this->assertNull( $this->get_node( $graph, 'Article' ), 'A page is not something written on a date.' );
+		$this->assertNull( $this->get_node( $graph, 'BlogPosting' ), 'A page is not something written on a date.' );
 		$this->assertNotNull( $this->get_node( $graph, 'WebPage' ), 'A page is still described as a page.' );
 	}
 
@@ -211,11 +214,11 @@ class Test_Schema_Posts extends Test_Case {
 		add_filter(
 			'very_basic_seo_schema_article_type',
 			static function () {
-				return 'BlogPosting';
+				return 'NewsArticle';
 			}
 		);
 
-		$this->assertNotNull( $this->get_node( $this->get_post_graph(), 'BlogPosting' ) );
+		$this->assertNotNull( $this->get_node( $this->get_post_graph(), 'NewsArticle' ) );
 	}
 
 	/**
@@ -224,7 +227,128 @@ class Test_Schema_Posts extends Test_Case {
 	public function test_article_type_filtered_away() {
 		add_filter( 'very_basic_seo_schema_article_type', '__return_false' );
 
-		$this->assertNull( $this->get_node( $this->get_post_graph(), 'Article' ) );
+		$this->assertNull( $this->get_node( $this->get_post_graph(), 'BlogPosting' ) );
+	}
+
+	/**
+	 * Test the type a post type is described as can be set.
+	 *
+	 * @dataProvider data_post_type_schema_types
+	 *
+	 * @param string      $setting  Type the post type is set to.
+	 * @param string|null $expected Type of the node describing the post, null for none.
+	 */
+	public function test_post_type_schema_types( $setting, $expected ) {
+		$this->set_settings( array( 'post_type_schema_types' => array( 'post' => $setting ) ) );
+
+		$graph = $this->get_post_graph();
+		$types = array_column( $graph['@graph'], '@type' );
+
+		if ( null === $expected ) {
+			$this->assertSameSets( array( 'WebPage', 'WebSite', 'Organization', 'Person' ), $types, 'A post described as a web page is described by the page alone.' );
+			return;
+		}
+
+		$this->assertContains( $expected, $types );
+	}
+
+	/**
+	 * Data provider for test_post_type_schema_types.
+	 *
+	 * @return array[] Test data.
+	 */
+	public function data_post_type_schema_types() {
+		return array(
+			'a blog entry' => array( 'BlogPosting', 'BlogPosting' ),
+			'an article'   => array( 'Article', 'Article' ),
+			'a web page'   => array( 'WebPage', null ),
+		);
+	}
+
+	/**
+	 * Test a post overrides the setting of its post type.
+	 *
+	 * @dataProvider data_post_overrides
+	 *
+	 * @param string      $fixture  Name of the fixture to request.
+	 * @param string      $override Type the post is set to.
+	 * @param string|null $expected Type of the node describing the post, null for none.
+	 */
+	public function test_post_overrides( $fixture, $override, $expected ) {
+		update_post_meta( self::$ids[ $fixture ], Schema\POST_META_KEY, $override );
+
+		$graph = $this->get_post_graph( $fixture );
+		$types = array_column( $graph['@graph'], '@type' );
+
+		if ( null === $expected ) {
+			$this->assertNotContains( 'BlogPosting', $types );
+			$this->assertNotContains( 'Article', $types );
+			return;
+		}
+
+		$this->assertContains( $expected, $types );
+	}
+
+	/**
+	 * Data provider for test_post_overrides.
+	 *
+	 * @return array[] Test data.
+	 */
+	public function data_post_overrides() {
+		return array(
+			'a post that is news'        => array( 'post', 'NewsArticle', 'NewsArticle' ),
+			'a post that is a page'      => array( 'post', 'WebPage', null ),
+			'a page that is a blog post' => array( 'page', 'BlogPosting', 'BlogPosting' ),
+		);
+	}
+
+	/**
+	 * Test a post overriding nothing follows its post type.
+	 */
+	public function test_post_without_an_override() {
+		$this->assertSame( '', Schema\get_post_setting( self::$ids['post'] ) );
+		$this->assertSame( 'BlogPosting', Schema\get_post_schema_type( self::$ids['post'] ) );
+	}
+
+	/**
+	 * Test a post is not stored as a type it can not be described as.
+	 */
+	public function test_post_override_that_is_not_a_type() {
+		update_post_meta( self::$ids['post'], Schema\POST_META_KEY, 'Recipe' );
+
+		$this->assertSame( '', Schema\get_post_setting( self::$ids['post'] ) );
+		$this->assertSame( 'BlogPosting', Schema\get_post_schema_type( self::$ids['post'] ) );
+	}
+
+	/**
+	 * Test a post overriding nothing stores nothing.
+	 */
+	public function test_post_override_is_not_stored_when_empty() {
+		update_post_meta( self::$ids['post'], Schema\POST_META_KEY, 'Article' );
+		update_post_meta( self::$ids['post'], Schema\POST_META_KEY, '' );
+
+		$this->assertFalse( metadata_exists( 'post', self::$ids['post'], Schema\POST_META_KEY ) );
+	}
+
+	/**
+	 * Test a hierarchical post type is a web page by default.
+	 */
+	public function test_hierarchical_post_type_default() {
+		$this->assertSame( 'WebPage', Settings\get_post_type_schema_type( 'page' ) );
+	}
+
+	/**
+	 * Test a post type that is not hierarchical is a blog entry by default.
+	 */
+	public function test_non_hierarchical_post_type_default() {
+		$this->assertSame( 'BlogPosting', Settings\get_post_type_schema_type( 'post' ) );
+	}
+
+	/**
+	 * Test a post type the plugin does not manage is a web page by default.
+	 */
+	public function test_unsupported_post_type_default() {
+		$this->assertSame( 'WebPage', Settings\get_post_type_schema_type( 'attachment' ) );
 	}
 
 	/**
@@ -303,7 +427,7 @@ class Test_Schema_Posts extends Test_Case {
 
 		$graph   = $this->get_post_graph();
 		$people  = $this->get_nodes( $graph, 'Person' );
-		$article = $this->get_node( $graph, 'Article' );
+		$article = $this->get_node( $graph, 'BlogPosting' );
 
 		$this->assertCount( 1, $people, 'The author and the site owner are one person.' );
 		$this->assertSame( home_url( '/' ) . '#person', $people[0]['@id'], 'They are identified by the site they own.' );
@@ -320,7 +444,7 @@ class Test_Schema_Posts extends Test_Case {
 		$graph = $this->get_post_graph();
 
 		$this->assertNull( $this->get_node( $graph, 'Person' ) );
-		$this->assertArrayNotHasKey( 'author', $this->get_node( $graph, 'Article' ) );
+		$this->assertArrayNotHasKey( 'author', $this->get_node( $graph, 'BlogPosting' ) );
 		$this->assertArrayNotHasKey( 'author', $this->get_node( $graph, 'WebPage' ) );
 	}
 
@@ -340,7 +464,7 @@ class Test_Schema_Posts extends Test_Case {
 		$this->assertSame( 'The featured image.', $image['caption'] );
 
 		$page    = $this->get_node( $graph, 'WebPage' );
-		$article = $this->get_node( $graph, 'Article' );
+		$article = $this->get_node( $graph, 'BlogPosting' );
 
 		$this->assertSame( $image['@id'], $page['primaryImageOfPage']['@id'] );
 		$this->assertSame( $image['@id'], $page['image']['@id'] );
@@ -357,7 +481,7 @@ class Test_Schema_Posts extends Test_Case {
 
 		$this->assertNull( $this->get_node( $graph, 'ImageObject' ) );
 		$this->assertArrayNotHasKey( 'primaryImageOfPage', $this->get_node( $graph, 'WebPage' ) );
-		$this->assertArrayNotHasKey( 'image', $this->get_node( $graph, 'Article' ) );
+		$this->assertArrayNotHasKey( 'image', $this->get_node( $graph, 'BlogPosting' ) );
 	}
 
 	/**
@@ -377,8 +501,8 @@ class Test_Schema_Posts extends Test_Case {
 		$this->assertArrayNotHasKey( 'primaryImageOfPage', $this->get_node( $graph, 'WebPage' ) );
 		$this->assertArrayNotHasKey( 'image', $this->get_node( $graph, 'WebPage' ) );
 		$this->assertArrayNotHasKey( 'thumbnailUrl', $this->get_node( $graph, 'WebPage' ) );
-		$this->assertArrayNotHasKey( 'image', $this->get_node( $graph, 'Article' ) );
-		$this->assertArrayNotHasKey( 'thumbnailUrl', $this->get_node( $graph, 'Article' ) );
+		$this->assertArrayNotHasKey( 'image', $this->get_node( $graph, 'BlogPosting' ) );
+		$this->assertArrayNotHasKey( 'thumbnailUrl', $this->get_node( $graph, 'BlogPosting' ) );
 	}
 
 	/**

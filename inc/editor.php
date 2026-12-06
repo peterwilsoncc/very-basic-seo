@@ -72,11 +72,13 @@ function get_editor_data() {
 	$post_type_robots       = array();
 	$post_type_titles       = array();
 	$post_type_descriptions = array();
+	$post_type_schema_types = array();
 
 	foreach ( Robots\get_supported_post_types() as $post_type ) {
 		$post_type_robots[ $post_type ]       = Robots\get_post_type_robots( $post_type );
 		$post_type_titles[ $post_type ]       = Settings\get_post_type_title( $post_type );
 		$post_type_descriptions[ $post_type ] = Settings\get_post_type_description( $post_type );
+		$post_type_schema_types[ $post_type ] = Settings\get_post_type_schema_type( $post_type );
 	}
 
 	return array(
@@ -84,6 +86,8 @@ function get_editor_data() {
 		'siteDiscouraged'      => Robots\does_site_discourage_search_indexing(),
 		'postTypeTitles'       => $post_type_titles,
 		'postTypeDescriptions' => $post_type_descriptions,
+		'postTypeSchemaTypes'  => $post_type_schema_types,
+		'schemaTypes'          => Settings\get_schema_types(),
 		'separator'            => (string) Settings\get_setting( 'title_separator' ),
 		'cardType'             => (string) Settings\get_setting( 'twitter_card_type' ),
 		'cardTypes'            => Settings\get_twitter_card_types(),

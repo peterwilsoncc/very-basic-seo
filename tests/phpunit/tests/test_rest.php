@@ -10,6 +10,7 @@ namespace PWCC\VeryBasicSEO\Tests;
 use PWCC\VeryBasicSEO\MetaDescription;
 use PWCC\VeryBasicSEO\Rest;
 use PWCC\VeryBasicSEO\Robots;
+use PWCC\VeryBasicSEO\Schema;
 use PWCC\VeryBasicSEO\Social;
 use PWCC\VeryBasicSEO\Titles;
 use WP_REST_Request;
@@ -73,6 +74,7 @@ class Test_Rest extends Test_Case {
 		MetaDescription\register_description_meta();
 		Titles\register_title_meta();
 		Social\register_social_meta();
+		Schema\register_schema_meta();
 	}
 
 	/**
@@ -1361,6 +1363,72 @@ class Test_Rest extends Test_Case {
 			'an image that is not a number' => array( 'og_image', 'twelve' ),
 			'a card that is not one'        => array( 'twitter_card', 'banner' ),
 		);
+	}
+
+	/**
+	 * Test the type a post is described as is public.
+	 */
+	public function test_rendered_schema_type_in_view_context() {
+		$post_id = self::factory()->post->create();
+
+		$field = $this->get_post_via_rest( $post_id )[ Rest\FIELD_NAME ];
+
+		$this->assertSame( 'BlogPosting', $field['schema_type']['rendered'], 'A post is a blog entry.' );
+		$this->assertArrayNotHasKey( 'raw', $field['schema_type'], 'What the post overrides is not public.' );
+	}
+
+	/**
+	 * Test the type a post overrides its post type with is sent to its editor.
+	 */
+	public function test_raw_schema_type_in_edit_context() {
+		$user_id = self::factory()->user->create( array( 'role' => 'editor' ) );
+		$post_id = self::factory()->post->create( array( 'post_author' => $user_id ) );
+
+		update_post_meta( $post_id, Schema\POST_META_KEY, 'NewsArticle' );
+
+		$field = $this->get_post_via_rest( $post_id, 'edit', $user_id )[ Rest\FIELD_NAME ];
+
+		$this->assertSame( 'NewsArticle', $field['schema_type']['raw'] );
+		$this->assertSame( 'NewsArticle', $field['schema_type']['rendered'] );
+	}
+
+	/**
+	 * Test the type a post is described as is saved through the plugin's field.
+	 */
+	public function test_schema_type_saved_via_rest() {
+		$user_id = self::factory()->user->create( array( 'role' => 'editor' ) );
+		$post_id = self::factory()->post->create( array( 'post_author' => $user_id ) );
+
+		$response = $this->update_post_via_rest( $post_id, array( 'schema_type' => array( 'raw' => 'Article' ) ), $user_id );
+
+		$this->assertSame( 200, $response->get_status(), 'The request should be saved.' );
+		$this->assertSame( 'Article', Schema\get_post_setting( $post_id ) );
+	}
+
+	/**
+	 * Test a post described as its post type would describe it is not stored.
+	 */
+	public function test_default_schema_type_not_stored_via_rest() {
+		$user_id = self::factory()->user->create( array( 'role' => 'editor' ) );
+		$post_id = self::factory()->post->create( array( 'post_author' => $user_id ) );
+
+		$response = $this->update_post_via_rest( $post_id, array( 'schema_type' => array( 'raw' => '' ) ), $user_id );
+
+		$this->assertSame( 200, $response->get_status(), 'The request should be saved.' );
+		$this->assertFalse( metadata_exists( 'post', $post_id, Schema\POST_META_KEY ), 'Nothing should be stored.' );
+	}
+
+	/**
+	 * Test a type a post can not be described as is refused.
+	 */
+	public function test_invalid_schema_type_rejected() {
+		$user_id = self::factory()->user->create( array( 'role' => 'editor' ) );
+		$post_id = self::factory()->post->create( array( 'post_author' => $user_id ) );
+
+		$response = $this->update_post_via_rest( $post_id, array( 'schema_type' => array( 'raw' => 'Recipe' ) ), $user_id );
+
+		$this->assertSame( 400, $response->get_status(), 'The request should be refused.' );
+		$this->assertFalse( metadata_exists( 'post', $post_id, Schema\POST_META_KEY ), 'Nothing should be stored.' );
 	}
 
 	/**

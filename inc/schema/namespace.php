@@ -64,6 +64,8 @@ const ENCODING_FLAGS = JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAP
  */
 function bootstrap() {
 	add_action( 'wp_head', __NAMESPACE__ . '\\render_graph', 10 );
+
+	bootstrap_post_settings();
 }
 
 /**

@@ -50,6 +50,7 @@ namespace PWCC\VeryBasicSEO\Rest;
 
 use PWCC\VeryBasicSEO\MetaDescription;
 use PWCC\VeryBasicSEO\Robots;
+use PWCC\VeryBasicSEO\Schema;
 use PWCC\VeryBasicSEO\Settings;
 use PWCC\VeryBasicSEO\Social;
 use PWCC\VeryBasicSEO\Titles;
@@ -169,6 +170,25 @@ function get_post_field_schema() {
 					),
 				),
 			),
+			'schema_type'       => array(
+				'description' => __( 'The Schema.org type the post is described as.', 'very-basic-seo' ),
+				'type'        => 'object',
+				'context'     => $public,
+				'properties'  => array(
+					'raw'      => array(
+						'description' => __( 'The type the post is described as, overriding the setting of its post type. An empty string for that setting.', 'very-basic-seo' ),
+						'type'        => 'string',
+						'enum'        => array_merge( array( '' ), array_keys( Settings\get_schema_types() ) ),
+						'context'     => array( 'edit' ),
+					),
+					'rendered' => array(
+						'description' => __( 'The type the post is described as, with the setting of its post type resolved.', 'very-basic-seo' ),
+						'type'        => 'string',
+						'context'     => $public,
+						'readonly'    => true,
+					),
+				),
+			),
 			'generated_excerpt' => array(
 				'description' => __( 'The description generated from the post\'s content, used when it has no excerpt.', 'very-basic-seo' ),
 				'type'        => 'string',
@@ -267,6 +287,9 @@ function get_post_field( $post, $field_name, $request = null ) {
 		'robots'      => array(
 			'rendered' => Robots\get_rendered_robots( $post_id ),
 		),
+		'schema_type' => array(
+			'rendered' => Schema\get_post_schema_type( $post_id ),
+		),
 	);
 
 	foreach ( get_rendered_social_values( $post_id ) as $setting => $rendered ) {
@@ -280,6 +303,7 @@ function get_post_field( $post, $field_name, $request = null ) {
 	$data['title']['raw']       = Titles\get_post_title_template( $post_id );
 	$data['description']['raw'] = MetaDescription\get_post_description_template( $post_id );
 	$data['robots']['raw']      = Robots\get_post_robots_settings( $post_id );
+	$data['schema_type']['raw'] = Schema\get_post_setting( $post_id );
 	$data['generated_excerpt']  = MetaDescription\get_generated_excerpt( $post_id );
 
 	foreach ( Social\get_post_settings( $post_id ) as $setting => $raw ) {
@@ -432,6 +456,7 @@ function update_post_field( $value, $post ) {
 	$title       = get_written_value( $value, 'title' );
 	$description = get_written_value( $value, 'description' );
 	$robots      = get_written_value( $value, 'robots' );
+	$schema      = get_written_value( $value, 'schema_type' );
 	$social      = array();
 
 	foreach ( array_keys( Social\POST_SETTINGS ) as $setting ) {
@@ -442,7 +467,7 @@ function update_post_field( $value, $post ) {
 		}
 	}
 
-	if ( ! $title && ! $description && ! $robots && ! $social ) {
+	if ( ! $title && ! $description && ! $robots && ! $schema && ! $social ) {
 		return true;
 	}
 
@@ -461,6 +486,19 @@ function update_post_field( $value, $post ) {
 
 	if ( $description && null === $description[0] ) {
 		$description[0] = '';
+	}
+
+	// Null is the setting's default, as it is for post meta.
+	if ( $schema && null === $schema[0] ) {
+		$schema[0] = '';
+	}
+
+	if ( $schema && ( ! is_string( $schema[0] ) || ( '' !== $schema[0] && ! isset( Settings\get_schema_types()[ $schema[0] ] ) ) ) ) {
+		return new WP_Error(
+			'very_basic_seo_invalid_schema_type',
+			__( 'The structured data type must be one the post can be described as.', 'very-basic-seo' ),
+			array( 'status' => 400 )
+		);
 	}
 
 	if ( $title && ! is_string( $title[0] ) ) {
@@ -505,6 +543,10 @@ function update_post_field( $value, $post ) {
 
 	foreach ( $directives as $directive => $set ) {
 		Robots\set_post_robots_setting( $post->ID, $directive, $set );
+	}
+
+	if ( $schema ) {
+		update_post_meta( $post->ID, Schema\POST_META_KEY, $schema[0] );
 	}
 
 	foreach ( $social as $setting => $written ) {

@@ -35,6 +35,7 @@ import LengthIndicator from './length';
 import { cutToWidth } from './measure';
 import GooglePreview, { useEditedValues, useResultText } from './preview';
 import RobotsControl from './robots';
+import SchemaTypeControl from './schema';
 import {
 	CardTypeControl,
 	FacebookPreview,
@@ -57,6 +58,7 @@ const IMPLEMENTED = [
 	'title',
 	'description',
 	'robots',
+	'schema-type',
 	'social-title',
 	'social-description',
 	'image',
@@ -176,6 +178,16 @@ export default function SeoModal( { postType, values, onChange, onClose } ) {
 		const write = ( value ) => onChange( field.key, value );
 
 		switch ( field.type ) {
+			case 'schema-type':
+				return (
+					<SchemaTypeControl
+						field={ field }
+						postType={ postType }
+						value={ values.schema_type }
+						onChange={ write }
+					/>
+				);
+
 			case 'robots':
 				return (
 					<RobotsControl
