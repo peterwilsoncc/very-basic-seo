@@ -394,4 +394,78 @@ abstract class Test_Case extends WP_UnitTestCase {
 		$this->assertSame( $expected_status, $redirect['status'], 'Unexpected redirect status.' );
 		$this->assertSame( $expected_by, $redirect['x_redirect_by'], 'Unexpected X-Redirect-By value.' );
 	}
+
+	/**
+	 * Set the plugin's settings for the current test.
+	 *
+	 * @param array $settings Settings, keyed by setting name.
+	 */
+	public function set_settings( $settings ) {
+		$this->set_option( 'very_basic_seo', $settings );
+	}
+
+	/**
+	 * Request a path and return the structured data graph rendered in its head.
+	 *
+	 * @param string $path Path to request, may contain fixture ID placeholders.
+	 * @return array|null The decoded graph, null when none is rendered.
+	 */
+	public function get_graph( $path = '/' ) {
+		$encoded = $this->get_encoded_graph( $path );
+
+		return null === $encoded ? null : json_decode( $encoded, true );
+	}
+
+	/**
+	 * Request a path and return the structured data graph as it is rendered.
+	 *
+	 * @param string $path Path to request, may contain fixture ID placeholders.
+	 * @return string|null The graph as it is encoded, null when none is rendered.
+	 */
+	public function get_encoded_graph( $path = '/' ) {
+		$this->go_to( home_url( $this->replace_id_placeholders( $path ) ) );
+
+		$head = get_echo( 'wp_head' );
+
+		if ( ! preg_match( '#<script type="application/ld\+json">(.*?)</script>#s', $head, $matches ) ) {
+			return null;
+		}
+
+		return trim( $matches[1] );
+	}
+
+	/**
+	 * Get one node of a structured data graph by its type.
+	 *
+	 * @param array  $graph The decoded graph.
+	 * @param string $type  The node's type.
+	 * @return array|null The node, null when the graph has none of that type.
+	 */
+	public function get_node( $graph, $type ) {
+		foreach ( $graph['@graph'] as $node ) {
+			if ( $type === $node['@type'] ) {
+				return $node;
+			}
+		}
+
+		return null;
+	}
+
+	/**
+	 * Get every node of a structured data graph of one type.
+	 *
+	 * @param array  $graph The decoded graph.
+	 * @param string $type  The nodes' type.
+	 * @return array[] The nodes.
+	 */
+	public function get_nodes( $graph, $type ) {
+		return array_values(
+			array_filter(
+				$graph['@graph'],
+				static function ( $node ) use ( $type ) {
+					return $type === $node['@type'];
+				}
+			)
+		);
+	}
 }

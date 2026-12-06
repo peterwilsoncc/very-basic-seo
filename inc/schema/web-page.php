@@ -1,0 +1,113 @@
+<?php
+/**
+ * Very Basic SEO: the page being read.
+ *
+ * `WebPage` describes the page itself, or `CollectionPage` where the page
+ * lists the site's posts. The title and the description are the ones the
+ * plugin renders in the head of the page, so the graph and the tags beside it
+ * can never disagree.
+ *
+ * The front page is `about` whoever the site represents: it is the page a
+ * consumer looking for the site reads. Another page is about its own subject,
+ * so it says nothing of the sort.
+ *
+ * @package VeryBasicSEO
+ */
+
+namespace PWCC\VeryBasicSEO\Schema\WebPage;
+
+use PWCC\VeryBasicSEO\Canonical;
+use PWCC\VeryBasicSEO\MetaDescription;
+use PWCC\VeryBasicSEO\Schema;
+use PWCC\VeryBasicSEO\Schema\ImageObject;
+use PWCC\VeryBasicSEO\Schema\Person;
+use PWCC\VeryBasicSEO\Schema\WebSite;
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit; // Exit if accessed directly.
+}
+
+/**
+ * Get the `@id` of the node describing the page being read.
+ *
+ * A page is identified by its own URL, with no fragment: that is the
+ * convention a consumer joining a graph to a URL expects, and it is the
+ * canonical URL rather than the requested one, so one page has one ID.
+ *
+ * @return string The ID.
+ */
+function get_id() {
+	$url = is_singular() ? wp_get_canonical_url() : Canonical\get_archive_canonical_url();
+
+	return is_string( $url ) && '' !== $url ? $url : Schema\get_id_base();
+}
+
+/**
+ * Get the type of the node describing the page being read.
+ *
+ * @return string The type.
+ */
+function get_type() {
+	return is_home() ? 'CollectionPage' : 'WebPage';
+}
+
+/**
+ * Get the node describing the page being read.
+ *
+ * @return array The node.
+ */
+function get_node() {
+	$node = array(
+		'@type'       => get_type(),
+		'@id'         => get_id(),
+		'url'         => get_id(),
+		'name'        => wp_get_document_title(),
+		'description' => MetaDescription\get_meta_description(),
+		'isPartOf'    => array( '@id' => WebSite\get_id() ),
+		'inLanguage'  => get_bloginfo( 'language' ),
+	);
+
+	if ( is_front_page() ) {
+		$node['about'] = array( '@id' => Schema\get_publisher_id() );
+	}
+
+	$post = Schema\get_queried_post();
+
+	if ( $post ) {
+		$node = array_merge( $node, get_post_properties( $post ) );
+	}
+
+	return Schema\remove_empty_values( $node );
+}
+
+/**
+ * Get the properties of a page describing a post.
+ *
+ * When the post was published, when it was last changed, who wrote it and the
+ * picture it leads with.
+ *
+ * @param \WP_Post $post The post.
+ * @return array The properties.
+ */
+function get_post_properties( $post ) {
+	$properties = array(
+		'datePublished' => Schema\get_published_time( $post ),
+		'dateModified'  => Schema\get_modified_time( $post ),
+	);
+
+	$author = Person\get_post_author( $post );
+
+	if ( $author ) {
+		$properties['author'] = array( '@id' => Person\get_id( $author ) );
+	}
+
+	$image_id = ImageObject\get_primary_id( $post );
+
+	if ( $image_id ) {
+		$properties['primaryImageOfPage'] = array( '@id' => ImageObject\get_primary_node_id() );
+		$properties['image']              = array( '@id' => ImageObject\get_primary_node_id() );
+		$properties['thumbnailUrl']       = (string) wp_get_attachment_image_url( $image_id, 'full' );
+	}
+
+	return $properties;
+}

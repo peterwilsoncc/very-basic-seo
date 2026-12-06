@@ -7,7 +7,7 @@
 
 namespace PWCC\VeryBasicSEO\Tests;
 
-use PWCC\VeryBasicSEO\Schema;
+use PWCC\VeryBasicSEO\Schema\Person;
 use PWCC\VeryBasicSEO\SocialProfiles;
 
 /**
@@ -98,62 +98,6 @@ class Test_Schema extends Test_Case {
 
 		$this->set_option( 'blogname', 'A Site' );
 		$this->set_option( 'blogdescription', 'The site tagline.' );
-	}
-
-	/**
-	 * Set the plugin's settings for the current test.
-	 *
-	 * @param array $settings Settings, keyed by setting name.
-	 */
-	public function set_settings( $settings ) {
-		$this->set_option( 'very_basic_seo', $settings );
-	}
-
-	/**
-	 * Request a path and return the graph rendered in its head.
-	 *
-	 * @param string $path Path to request.
-	 * @return array|null The decoded graph, null when none is rendered.
-	 */
-	public function get_graph( $path = '/' ) {
-		$encoded = $this->get_encoded_graph( $path );
-
-		return null === $encoded ? null : json_decode( $encoded, true );
-	}
-
-	/**
-	 * Request a path and return the graph as it is rendered.
-	 *
-	 * @param string $path Path to request.
-	 * @return string|null The graph as it is encoded, null when none is rendered.
-	 */
-	public function get_encoded_graph( $path = '/' ) {
-		$this->go_to( home_url( $this->replace_id_placeholders( $path ) ) );
-
-		$head = get_echo( 'wp_head' );
-
-		if ( ! preg_match( '#<script type="application/ld\+json">(.*?)</script>#s', $head, $matches ) ) {
-			return null;
-		}
-
-		return trim( $matches[1] );
-	}
-
-	/**
-	 * Get one node of a graph by its type.
-	 *
-	 * @param array  $graph The decoded graph.
-	 * @param string $type  The node's type.
-	 * @return array|null The node, null when the graph has none of that type.
-	 */
-	public function get_node( $graph, $type ) {
-		foreach ( $graph['@graph'] as $node ) {
-			if ( $type === $node['@type'] ) {
-				return $node;
-			}
-		}
-
-		return null;
 	}
 
 	/**
@@ -270,7 +214,7 @@ class Test_Schema extends Test_Case {
 		$person = $this->get_node( $this->get_graph(), 'Person' );
 
 		$this->assertSame( 'ImageObject', $person['image']['@type'] );
-		$this->assertSame( get_avatar_url( self::$ids['user'], array( 'size' => Schema\PERSON_IMAGE_SIZE ) ), $person['image']['url'] );
+		$this->assertSame( get_avatar_url( self::$ids['user'], array( 'size' => Person\IMAGE_SIZE ) ), $person['image']['url'] );
 		$this->assertSame( 'A Person', $person['image']['caption'] );
 	}
 
@@ -530,8 +474,9 @@ class Test_Schema extends Test_Case {
 		return array(
 			'the front page'     => array( '/', true ),
 			'its second page'    => array( '/page/2/', false ),
-			'a post'             => array( '/?p={post}', false ),
+			'a post'             => array( '/?p={post}', true ),
 			'a date archive'     => array( '/2025/06/', false ),
+			'an author archive'  => array( '/?author={user}', false ),
 			'a search'           => array( '/?s=post', false ),
 			'a page that is not' => array( '/no-such-page/', false ),
 		);

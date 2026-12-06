@@ -8,6 +8,7 @@
 namespace PWCC\VeryBasicSEO\Tests;
 
 use PWCC\VeryBasicSEO\MetaDescription;
+use PWCC\VeryBasicSEO\Schema;
 
 /**
  * Test meta descriptions.
@@ -410,10 +411,10 @@ class Test_Meta_Description extends Test_Case {
 		get_echo( 'wp_head' );
 
 		/*
-		 * The front page describes itself twice: once in the meta tag, and
-		 * again as the page's description in the structured data graph.
+		 * A page the structured data graph describes renders a description
+		 * twice: once in the meta tag, and again in the graph's page node.
 		 */
-		$expected_calls = is_front_page() ? 2 : 1;
+		$expected_calls = Schema\is_graph_request() ? 2 : 1;
 
 		$this->assertSame( $expected_calls, $filter->get_call_count(), 'The filter should be called once for each description rendered.' );
 
