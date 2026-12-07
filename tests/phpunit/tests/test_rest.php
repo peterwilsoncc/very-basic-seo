@@ -429,9 +429,12 @@ class Test_Rest extends Test_Case {
 	}
 
 	/**
-	 * Test a description the post already has is deleted via the REST API.
+	 * Test a description reading as the post type's is stored via the REST API.
+	 *
+	 * The field shows the post type's description as its placeholder, but a
+	 * description the writer typed is the post's own, whatever it says.
 	 */
-	public function test_default_description_deleted_via_rest() {
+	public function test_description_matching_the_post_type_stored_via_rest() {
 		$user_id = self::factory()->user->create( array( 'role' => 'editor' ) );
 		$post_id = self::factory()->post->create( array( 'post_author' => $user_id ) );
 		update_post_meta( $post_id, MetaDescription\META_KEY, 'Saved from the editor.' );
@@ -443,7 +446,7 @@ class Test_Rest extends Test_Case {
 		);
 
 		$this->assertSame( 200, $response->get_status(), 'The request should succeed.' );
-		$this->assertFalse( $this->has_stored_description( $post_id ), 'The stored description should be deleted.' );
+		$this->assertSame( '%%excerpt%%', get_post_meta( $post_id, MetaDescription\META_KEY, true ), 'The description should be stored.' );
 	}
 
 	/**
@@ -1000,9 +1003,12 @@ class Test_Rest extends Test_Case {
 	}
 
 	/**
-	 * Test a title template that is the post type's is not stored.
+	 * Test a title template that is the post type's is stored via the REST API.
+	 *
+	 * The field shows the post type's title as its placeholder, but a title
+	 * the writer typed is the post's own, whatever it says.
 	 */
-	public function test_default_title_not_stored_via_rest() {
+	public function test_title_matching_the_post_type_stored_via_rest() {
 		$user_id = self::factory()->user->create( array( 'role' => 'editor' ) );
 		$post_id = self::factory()->post->create( array( 'post_author' => $user_id ) );
 		update_option( 'very_basic_seo', array( 'post_type_titles' => array( 'post' => 'The post type title' ) ) );
@@ -1014,7 +1020,7 @@ class Test_Rest extends Test_Case {
 		);
 
 		$this->assertSame( 200, $response->get_status(), 'The request should succeed.' );
-		$this->assertFalse( $this->has_stored_title( $post_id ), 'Nothing should be stored.' );
+		$this->assertSame( 'The post type title', get_post_meta( $post_id, Titles\META_KEY, true ), 'The title should be stored.' );
 	}
 
 	/**

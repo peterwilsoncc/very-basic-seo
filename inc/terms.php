@@ -173,8 +173,8 @@ function get_term_setting( $term, $setting ) {
  *
  * A term stores nothing while it is on its taxonomy's setting, so the
  * taxonomy's template is what its archive is given. It is shown as the
- * field's placeholder, and a term given it to store stores nothing instead:
- * see `is_default_setting()`.
+ * field's placeholder, so an inherited setting is read where the term's own
+ * would be: a term is free to store the same words itself.
  *
  * The visibility setting has no template: its field names the default among
  * its choices, see `render_noindex_field()`.
@@ -265,8 +265,14 @@ function can_edit_term_meta( $allowed, $meta_key, $term_id, $user_id ) {
 /**
  * Prevent a term's setting being stored when it is the taxonomy's.
  *
- * A term left on its taxonomy's setting is a term with nothing of its own, so
- * the meta is deleted instead of being stored.
+ * A term with nothing written in a setting has nothing of its own, so the
+ * meta is deleted instead of an empty value being stored: an empty row and a
+ * missing one would mean the same thing, and the term follows its taxonomy
+ * either way.
+ *
+ * Nothing else is turned away. A title or description that reads the same as
+ * the taxonomy's is the writer's, and is kept as it was typed, as a post's
+ * is: see `Titles\prevent_storing_default()`.
  *
  * The filter is given every term meta, so the key is checked first.
  *
@@ -281,52 +287,12 @@ function prevent_storing_default( $check, $term_id, $meta_key, $meta_value ) {
 		return $check;
 	}
 
-	if ( ! is_default_setting( $term_id, $meta_key, $meta_value ) ) {
+	if ( '' !== sanitize_setting( $meta_value, $meta_key ) ) {
 		return $check;
 	}
 
 	delete_term_meta( $term_id, $meta_key );
 	return true;
-}
-
-/**
- * Whether a value is what a term is given without a setting of its own.
- *
- * An empty value, and a template matching the taxonomy's own, which titles or
- * describes the term's archive exactly as the taxonomy's setting already
- * does. The field shows that template as its placeholder, so a term typed
- * into agreement with its taxonomy is stored as a term that follows it.
- *
- * @param int    $term_id    The term ID.
- * @param string $meta_key   The meta key.
- * @param mixed  $meta_value The meta value.
- * @return bool Whether the value is the term's default.
- */
-function is_default_setting( $term_id, $meta_key, $meta_value ) {
-	$value = sanitize_setting( $meta_value, $meta_key );
-
-	if ( '' === $value ) {
-		return true;
-	}
-
-	$term = get_term( (int) $term_id );
-
-	if ( ! $term instanceof WP_Term ) {
-		return false;
-	}
-
-	/*
-	 * Only a taxonomy the settings cover says what its terms are given. The
-	 * filter is given every term meta, post formats' included, and those are
-	 * titled and described by the archive settings instead.
-	 */
-	if ( ! in_array( $term->taxonomy, Settings\get_supported_taxonomies(), true ) ) {
-		return false;
-	}
-
-	$template = get_taxonomy_template( $term->taxonomy, get_meta_key_setting( $meta_key ) );
-
-	return '' !== $template && $template === $value;
 }
 
 /**
@@ -441,9 +407,9 @@ function render_nonce() {
  * Render a term's SEO title field.
  *
  * The taxonomy's own template is the field's placeholder, so a term on its
- * taxonomy's setting shows what it is titled rather than nothing at all. A
- * term given that template to store stores nothing instead, as a post given
- * its post type's does: see `is_default_setting()`.
+ * taxonomy's setting shows what it is titled rather than nothing at all. It
+ * is a placeholder and nothing more: a term that stores those same words
+ * keeps them, as a post that stores its post type's title does.
  *
  * @param WP_Term|null $term     The term, null on the screen adding one.
  * @param string       $taxonomy Taxonomy name.

@@ -257,19 +257,19 @@ class Test_Terms extends Test_Case {
 	}
 
 	/**
-	 * Test a term given its taxonomy's template is left on the default.
+	 * Test a term given its taxonomy's template keeps it.
 	 *
-	 * The template is the field's placeholder, so a term typed into agreement
-	 * with its taxonomy stores nothing, as a post given its post type's title
-	 * or description does.
+	 * The template is the field's placeholder, but a title or description the
+	 * writer typed is the term's own, whatever it says: the term keeps it
+	 * when the taxonomy's setting is changed later.
 	 *
-	 * @dataProvider data_taxonomy_template_not_stored
+	 * @dataProvider data_taxonomy_template_stored
 	 *
 	 * @param string $setting  Setting name.
 	 * @param string $option   Setting of the taxonomy's templates.
 	 * @param string $template The taxonomy's template.
 	 */
-	public function test_taxonomy_template_not_stored( $setting, $option, $template ) {
+	public function test_taxonomy_template_stored( $setting, $option, $template ) {
 		$term     = $this->get_category();
 		$meta_key = Terms\get_setting_meta_key( $setting );
 
@@ -277,35 +277,17 @@ class Test_Terms extends Test_Case {
 
 		update_term_meta( $term->term_id, $meta_key, $template );
 
-		$this->assertFalse( metadata_exists( 'term', $term->term_id, $meta_key ), 'The taxonomy\'s template should not be stored.' );
-		$this->assertSame( '', Terms\get_term_setting( $term, $setting ), 'The setting should be read as the default.' );
-	}
+		$this->assertSame( $template, Terms\get_term_setting( $term, $setting ), 'The template should be stored.' );
 
-	/**
-	 * Test a term given its taxonomy's template deletes a stored value.
-	 *
-	 * @dataProvider data_taxonomy_template_not_stored
-	 *
-	 * @param string $setting  Setting name.
-	 * @param string $option   Setting of the taxonomy's templates.
-	 * @param string $template The taxonomy's template.
-	 */
-	public function test_taxonomy_template_deletes_stored_setting( $setting, $option, $template ) {
-		$term     = $this->get_category();
-		$meta_key = Terms\get_setting_meta_key( $setting );
+		$this->set_settings( array( $option => array( 'category' => $template . ' and more.' ) ) );
 
-		$this->set_settings( array( $option => array( 'category' => $template ) ) );
-
-		update_term_meta( $term->term_id, $meta_key, 'Something of the term\'s own.' );
-		update_term_meta( $term->term_id, $meta_key, $template );
-
-		$this->assertFalse( metadata_exists( 'term', $term->term_id, $meta_key ), 'The stored setting should be deleted.' );
+		$this->assertSame( $template, Terms\get_term_setting( $term, $setting ), 'The term should keep what it was given.' );
 	}
 
 	/**
 	 * Test a term's own template is stored beside its taxonomy's.
 	 *
-	 * @dataProvider data_taxonomy_template_not_stored
+	 * @dataProvider data_taxonomy_template_stored
 	 *
 	 * @param string $setting  Setting name.
 	 * @param string $option   Setting of the taxonomy's templates.
@@ -324,61 +306,17 @@ class Test_Terms extends Test_Case {
 	}
 
 	/**
-	 * Test a template of another taxonomy is stored.
-	 *
-	 * Only the term's own taxonomy says what the term is given.
-	 *
-	 * @dataProvider data_taxonomy_template_not_stored
-	 *
-	 * @param string $setting  Setting name.
-	 * @param string $option   Setting of the taxonomy's templates.
-	 * @param string $template The taxonomy's template.
-	 */
-	public function test_another_taxonomys_template_stored( $setting, $option, $template ) {
-		$term     = $this->get_category();
-		$meta_key = Terms\get_setting_meta_key( $setting );
-
-		$this->set_settings( array( $option => array( 'post_tag' => $template ) ) );
-
-		update_term_meta( $term->term_id, $meta_key, $template );
-
-		$this->assertSame( $template, Terms\get_term_setting( $term, $setting ), 'The template should be stored.' );
-	}
-
-	/**
 	 * Data provider for:
-	 * - test_taxonomy_template_not_stored
-	 * - test_taxonomy_template_deletes_stored_setting
+	 * - test_taxonomy_template_stored
 	 * - test_setting_unlike_the_taxonomy_template_stored
-	 * - test_another_taxonomys_template_stored
 	 *
 	 * @return array[] Test data.
 	 */
-	public function data_taxonomy_template_not_stored() {
+	public function data_taxonomy_template_stored() {
 		return array(
 			'title'       => array( 'title', 'taxonomy_titles', '%%term_title%% %%sep%% %%sitename%%' ),
 			'description' => array( 'description', 'taxonomy_descriptions', 'Everything filed under %%term_title%%.' ),
 		);
-	}
-
-	/**
-	 * Test a post format term keeps a template of the taxonomy settings.
-	 *
-	 * Post formats are not covered by the taxonomy settings: their archives
-	 * are titled and described by the archive settings, so the template of a
-	 * taxonomy they are not says nothing about them.
-	 */
-	public function test_post_format_term_keeps_a_taxonomy_template() {
-		$template = '%%term_title%% %%sep%% %%sitename%%';
-
-		set_post_format( self::$ids['post'], 'aside' );
-		$term = get_term_by( 'slug', 'post-format-aside', 'post_format' );
-
-		$this->set_settings( array( 'taxonomy_titles' => array( 'post_format' => $template ) ) );
-
-		update_term_meta( $term->term_id, self::TITLE_META_KEY, $template );
-
-		$this->assertTrue( metadata_exists( 'term', $term->term_id, self::TITLE_META_KEY ), 'The meta should be stored.' );
 	}
 
 	/**

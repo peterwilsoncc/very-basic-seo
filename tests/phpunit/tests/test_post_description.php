@@ -15,9 +15,10 @@ use PWCC\VeryBasicSEO\MetaDescription;
  * The description is written in the block editor and stored in post meta. It
  * is a template: its placeholders are replaced when the post is rendered.
  *
- * A description matching the post type's description setting is what the post
- * has without one of its own, so it is not stored, and a stored description
- * is deleted when it is changed to the post type's.
+ * Only an empty description is not stored: a post left without one of its own
+ * follows its post type, and a stored description is deleted when it is
+ * emptied. Anything the writer typed is kept, including a description that
+ * reads the same as the post type's.
  *
  * The REST API is tested in Test_Rest: the meta holds a template, which is
  * not sent to users who can not edit the post, so it is read and written
@@ -138,13 +139,13 @@ class Test_Post_Description extends Test_Case {
 	}
 
 	/**
-	 * Test a description the post already has is not stored.
+	 * Test an empty description is not stored.
 	 *
-	 * @dataProvider data_default_description_not_stored
+	 * @dataProvider data_empty_description_not_stored
 	 *
 	 * @param mixed $value The description.
 	 */
-	public function test_default_description_not_stored( $value ) {
+	public function test_empty_description_not_stored( $value ) {
 		$post_id = self::factory()->post->create();
 
 		update_post_meta( $post_id, MetaDescription\META_KEY, $value );
@@ -154,28 +155,26 @@ class Test_Post_Description extends Test_Case {
 
 	/**
 	 * Data provider for:
-	 * - test_default_description_not_stored
-	 * - test_default_description_deletes_stored_description
+	 * - test_empty_description_not_stored
+	 * - test_empty_description_deletes_stored_description
 	 *
 	 * @return array[] Test data.
 	 */
-	public function data_default_description_not_stored() {
+	public function data_empty_description_not_stored() {
 		return array(
-			'empty string'      => array( '' ),
-			'whitespace'        => array( "  \n " ),
-			'post type default' => array( self::DEFAULT_TEMPLATE ),
-			'padded default'    => array( '  ' . self::DEFAULT_TEMPLATE . '  ' ),
+			'empty string' => array( '' ),
+			'whitespace'   => array( "  \n " ),
 		);
 	}
 
 	/**
-	 * Test a description the post already has deletes one that is stored.
+	 * Test an empty description deletes one that is stored.
 	 *
-	 * @dataProvider data_default_description_not_stored
+	 * @dataProvider data_empty_description_not_stored
 	 *
 	 * @param mixed $value The description.
 	 */
-	public function test_default_description_deletes_stored_description( $value ) {
+	public function test_empty_description_deletes_stored_description( $value ) {
 		$post_id = self::factory()->post->create();
 
 		update_post_meta( $post_id, MetaDescription\META_KEY, 'The post\'s own description.' );
@@ -187,9 +186,13 @@ class Test_Post_Description extends Test_Case {
 	}
 
 	/**
-	 * Test the post type's own description setting is the default that is not stored.
+	 * Test a description reading as the post type's is stored.
+	 *
+	 * The post type's description is the field's placeholder, but a
+	 * description the writer typed is the post's own, whatever it says: the
+	 * post keeps it when the post type's setting is changed later.
 	 */
-	public function test_post_type_description_setting_not_stored() {
+	public function test_post_type_description_setting_stored() {
 		$this->set_option(
 			'very_basic_seo',
 			array( 'post_type_descriptions' => array( 'post' => 'Read %%title%% on %%sitename%%.' ) )
@@ -198,14 +201,14 @@ class Test_Post_Description extends Test_Case {
 
 		update_post_meta( $post_id, MetaDescription\META_KEY, 'Read %%title%% on %%sitename%%.' );
 
-		$this->assertFalse( $this->has_stored_description( $post_id ), 'The post type\'s description should not be stored.' );
+		$this->assertSame( 'Read %%title%% on %%sitename%%.', get_post_meta( $post_id, MetaDescription\META_KEY, true ), 'The description should be stored.' );
 	}
 
 	/**
-	 * Test the setting's default is stored once the post type has one of its own.
+	 * Test the plugin's own default description is stored when it is typed in.
 	 *
-	 * The default only belongs to a post type that has no setting, so it is a
-	 * description like any other once the post type has one.
+	 * It is a description like any other: what makes one the post's own is
+	 * that it was written there, not what it says.
 	 */
 	public function test_setting_default_stored_when_post_type_has_a_description() {
 		$this->set_option(

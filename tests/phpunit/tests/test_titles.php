@@ -927,16 +927,16 @@ class Test_Titles extends Test_Case {
 	}
 
 	/**
-	 * Test a title template that is the post type's is not stored.
+	 * Test an empty title template is not stored.
 	 *
-	 * The post type's template is what the post has without one of its own, so
-	 * storing it would store a setting that changes nothing.
+	 * A post with nothing written in its title has no title of its own, so
+	 * there is nothing to store: it follows its post type.
 	 *
-	 * @dataProvider data_title_template_not_stored
+	 * @dataProvider data_empty_title_template_not_stored
 	 *
 	 * @param string $template The template written to the post.
 	 */
-	public function test_title_template_not_stored( $template ) {
+	public function test_empty_title_template_not_stored( $template ) {
 		$post_id = self::$ids['own_title_post'];
 		$this->set_settings( array( 'post_type_titles' => array( 'post' => 'The post type title' ) ) );
 
@@ -947,16 +947,35 @@ class Test_Titles extends Test_Case {
 	}
 
 	/**
-	 * Data provider for test_title_template_not_stored.
+	 * Data provider for test_empty_title_template_not_stored.
 	 *
 	 * @return array[] Test data.
 	 */
-	public function data_title_template_not_stored() {
+	public function data_empty_title_template_not_stored() {
 		return array(
-			'the post type\'s template' => array( 'The post type title' ),
-			'an empty template'         => array( '' ),
-			'a template of whitespace'  => array( "  \n " ),
+			'an empty template'        => array( '' ),
+			'a template of whitespace' => array( "  \n " ),
 		);
+	}
+
+	/**
+	 * Test a title template that is the post type's is stored.
+	 *
+	 * The post type's template is the field's placeholder, but a title the
+	 * writer typed is the post's own, whatever it says: the post keeps it
+	 * when the post type's setting is changed later.
+	 */
+	public function test_title_template_matching_the_post_type_stored() {
+		$post_id = self::$ids['own_title_post'];
+		$this->set_settings( array( 'post_type_titles' => array( 'post' => 'The post type title' ) ) );
+
+		update_post_meta( $post_id, self::TITLE_META_KEY, 'The post type title' );
+
+		$this->assertSame( 'The post type title', Titles\get_post_title_template( $post_id ), 'The title should be stored.' );
+
+		$this->set_settings( array( 'post_type_titles' => array( 'post' => 'A title the post type was given later' ) ) );
+
+		$this->assertSame( 'The post type title', Titles\get_post_title_template( $post_id ), 'The post should keep the title it was given.' );
 	}
 
 	/**

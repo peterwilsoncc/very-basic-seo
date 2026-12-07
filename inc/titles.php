@@ -23,8 +23,10 @@
  * tags in the title.
  *
  * A post's own title is stored in post meta, as its description is. It is
- * written through the plugin's REST API field, see `inc/rest.php`: a title
- * matching the post type's is not stored, as it is what the post already has.
+ * written through the plugin's REST API field, see `inc/rest.php`. Only an
+ * empty title is not stored: a post left without one of its own follows its
+ * post type. A title the writer typed is kept, whatever it says, including
+ * one that reads the same as the post type's.
  *
  * @package VeryBasicSEO
  */
@@ -116,11 +118,20 @@ function can_edit_title_meta( $allowed, $meta_key, $post_id, $user_id ) {
 }
 
 /**
- * Prevent a post's title being stored when it is the post type's.
+ * Prevent an empty title being stored.
  *
- * A title matching the post type's title setting, and an empty title, are
- * what the post has without a title of its own, so the meta is deleted
- * instead of being stored.
+ * A post with nothing written in its title has no title of its own, so the
+ * meta is deleted instead of an empty value being stored: an empty row and a
+ * missing one would mean the same thing, and the post follows its post type
+ * either way.
+ *
+ * Nothing else is turned away. A title that reads the same as the post type's
+ * is the writer's, and is kept as it was typed: the post holds the title it
+ * was given rather than quietly following a setting that may be changed later.
+ *
+ * The value arrives sanitized, as Core sanitizes meta before this filter, so
+ * a title of nothing but whitespace is already an empty string by now. It is
+ * trimmed again for a post type the meta is not registered for.
  *
  * @param null|bool $check      Whether to short-circuit storing the meta.
  * @param int       $post_id    The post ID.
@@ -133,39 +144,12 @@ function prevent_storing_default( $check, $post_id, $meta_key, $meta_value ) {
 		return $check;
 	}
 
-	if ( ! is_default_title( $post_id, $meta_value ) ) {
+	if ( is_string( $meta_value ) && '' !== trim( $meta_value ) ) {
 		return $check;
 	}
 
 	delete_post_meta( $post_id, META_KEY );
 	return true;
-}
-
-/**
- * Whether a title is the one the post has without one of its own.
- *
- * @param int   $post_id The post ID.
- * @param mixed $title   The title template.
- * @return bool Whether the title is the post type's.
- */
-function is_default_title( $post_id, $title ) {
-	if ( ! is_string( $title ) ) {
-		return true;
-	}
-
-	$title = trim( $title );
-
-	if ( '' === $title ) {
-		return true;
-	}
-
-	$post = get_post( $post_id );
-
-	if ( ! $post instanceof WP_Post ) {
-		return false;
-	}
-
-	return Settings\get_post_type_title( $post->post_type ) === $title;
 }
 
 /**

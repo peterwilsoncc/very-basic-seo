@@ -21,8 +21,10 @@
  *
  * A post's own description is stored in post meta, written in the block
  * editor and saved with the post through the plugin's REST API field, see
- * `inc/rest.php`. A description matching the post type's setting is not
- * stored: it is what the post already has.
+ * `inc/rest.php`. Only an empty description is not stored: a post left
+ * without one of its own follows its post type. A description the writer
+ * typed is kept, whatever it says, including one that reads the same as the
+ * post type's.
  *
  * The settings and the post's own description are templates: their
  * placeholders are replaced with the data of the request being rendered.
@@ -134,11 +136,15 @@ function can_edit_description_meta( $allowed, $meta_key, $post_id, $user_id ) {
 }
 
 /**
- * Prevent a post's description being stored when it is the post type's.
+ * Prevent an empty description being stored.
  *
- * A description matching the post type's description setting, and an empty
- * description, are what the post has without a description of its own, so the
- * meta is deleted instead of being stored.
+ * A post with nothing written in its description has none of its own, so the
+ * meta is deleted instead of an empty value being stored: an empty row and a
+ * missing one would mean the same thing, and the post follows its post type
+ * either way.
+ *
+ * Nothing else is turned away, as the title does the same: see
+ * `Titles\prevent_storing_default()`.
  *
  * @param null|bool $check      Whether to short-circuit storing the meta.
  * @param int       $post_id    The post ID.
@@ -151,39 +157,12 @@ function prevent_storing_default( $check, $post_id, $meta_key, $meta_value ) {
 		return $check;
 	}
 
-	if ( ! is_default_description( $post_id, $meta_value ) ) {
+	if ( is_string( $meta_value ) && '' !== trim( $meta_value ) ) {
 		return $check;
 	}
 
 	delete_post_meta( $post_id, META_KEY );
 	return true;
-}
-
-/**
- * Whether a description is the one the post has without one of its own.
- *
- * @param int   $post_id     The post ID.
- * @param mixed $description The description.
- * @return bool Whether the description is the post type's.
- */
-function is_default_description( $post_id, $description ) {
-	if ( ! is_string( $description ) ) {
-		return true;
-	}
-
-	$description = trim( $description );
-
-	if ( '' === $description ) {
-		return true;
-	}
-
-	$post = get_post( $post_id );
-
-	if ( ! $post instanceof WP_Post ) {
-		return false;
-	}
-
-	return Settings\get_post_type_description( $post->post_type ) === $description;
 }
 
 /**

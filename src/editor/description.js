@@ -6,10 +6,12 @@
  * field edits, and is only sent to users who can edit the post. The template
  * is stored in post meta, which the REST API does not expose.
  *
- * A description matching the post type's is not stored. The post type's own
- * template is passed from PHP in the `veryBasicSeoEditor` global, so it can
- * be shown as the field's placeholder: an empty field and a field holding the
- * post type's template describe the post the same way.
+ * The post type's own template is passed from PHP in the `veryBasicSeoEditor`
+ * global, so it can be shown as the field's placeholder: an empty field
+ * describes the post the way the post type says. It is a placeholder and
+ * nothing more. A description written in the field is stored whatever it
+ * says, the post type's own words included. Only an empty field stores
+ * nothing.
  *
  * The tokens are shown as pills, as they are on the settings page, and are
  * added from a menu of the placeholders a post can use. See token-field.js.
