@@ -17,5 +17,12 @@
 		"@wordpress/scripts": "^37.2.0",
 		"vite": "^8.4.1",
 		"vitest": "^5.1.2"
-	}
+	},
+	"files": [
+		"assets",
+		"build",
+		"inc",
+		"src",
+		"very-basic-seo.php"
+	]
 }
