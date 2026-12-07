@@ -1314,9 +1314,9 @@ class Test_Settings extends Test_Case {
 	 */
 	public function data_default_archive_title() {
 		return array(
-			'date'           => array( 'date', '%%date%% %%sep%% %%page%% %%sep%% %%sitename%%' ),
-			'author'         => array( 'author', '%%author%% %%sep%% %%page%% %%sep%% %%sitename%%' ),
-			'post format'    => array( 'post_format', '%%pf_plural%% %%sep%% %%page%% %%sep%% %%sitename%%' ),
+			'date'           => array( 'date', '%%date%% Archives %%sep%% %%page%% %%sep%% %%sitename%%' ),
+			'author'         => array( 'author', '%%author%% Archives %%sep%% %%page%% %%sep%% %%sitename%%' ),
+			'post format'    => array( 'post_format', '%%pf_plural%% Archives %%sep%% %%page%% %%sep%% %%sitename%%' ),
 			'not an archive' => array( 'nonsense', '' ),
 		);
 	}

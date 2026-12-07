@@ -302,18 +302,18 @@ class Test_Titles extends Test_Case {
 			'category, plain'      => array( '/?cat={category}', 'A Category - {sitename}', $plain ),
 
 			// Authors: the archive's template, which includes the page.
-			'author'               => array( '/author/tt-author/', 'A T Author - {sitename}', array() ),
-			'author, page 2'       => array( '/author/tt-author/page/2/', 'A T Author - Page 2 - {sitename}', array() ),
+			'author'               => array( '/author/tt-author/', 'A T Author Archives - {sitename}', array() ),
+			'author, page 2'       => array( '/author/tt-author/page/2/', 'A T Author Archives - Page 2 - {sitename}', array() ),
 
 			/*
 			 * Dates: the archive's template, with the date at the granularity
 			 * of the archive.
 			 */
-			'day archive'          => array( '/2025/06/15/', 'June 15, 2025 - {sitename}', array() ),
-			'month archive'        => array( '/2025/06/', 'June 2025 - {sitename}', array() ),
-			'year archive'         => array( '/2025/', '2025 - {sitename}', array() ),
-			'month archive, plain' => array( '/?year=2025&monthnum=6', 'June 2025 - {sitename}', $plain ),
-			'day archive, page 2'  => array( '/2025/06/15/page/2/', 'June 15, 2025 - Page 2 - {sitename}', array() ),
+			'day archive'          => array( '/2025/06/15/', 'June 15, 2025 Archives - {sitename}', array() ),
+			'month archive'        => array( '/2025/06/', 'June 2025 Archives - {sitename}', array() ),
+			'year archive'         => array( '/2025/', '2025 Archives - {sitename}', array() ),
+			'month archive, plain' => array( '/?year=2025&monthnum=6', 'June 2025 Archives - {sitename}', $plain ),
+			'day archive, page 2'  => array( '/2025/06/15/page/2/', 'June 15, 2025 Archives - Page 2 - {sitename}', array() ),
 
 			/*
 			 * The front page displaying the latest posts: the home page
@@ -540,7 +540,7 @@ class Test_Titles extends Test_Case {
 	 */
 	public function data_document_title_post_format_archive() {
 		return array(
-			'the default template' => array( array(), 'Asides - {sitename}' ),
+			'the default template' => array( array(), 'Asides Archives - {sitename}' ),
 			'the plural name'      => array(
 				array( 'archive_titles' => array( 'post_format' => '%%pf_plural%%' ) ),
 				'Asides',

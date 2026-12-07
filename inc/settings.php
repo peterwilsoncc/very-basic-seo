@@ -134,26 +134,13 @@ function get_boolean_settings() {
 /**
  * Get the default title template of a post type archive.
  *
- * The post type's plural name followed by `Archives`, which is translated:
- * it is the only word of a default template that is not a placeholder.
+ * The post type's plural name, titled as every other archive is: see
+ * `get_archive_title_template()`.
  *
  * @return string The template.
  */
 function get_default_post_type_archive_title() {
-	return implode(
-		' ',
-		array(
-			sprintf(
-				/* translators: %s: The post type plural placeholder, replaced by the name of the post type. */
-				__( '%s Archives', 'very-basic-seo' ),
-				Placeholders\get_token( 'pt_plural' )
-			),
-			Placeholders\get_token( 'sep' ),
-			Placeholders\get_token( 'page' ),
-			Placeholders\get_token( 'sep' ),
-			Placeholders\get_token( 'sitename' ),
-		)
-	);
+	return get_archive_title_template( 'pt_plural' );
 }
 
 /**
@@ -492,10 +479,28 @@ function get_default_archive_title( $key ) {
 		return '';
 	}
 
+	return get_archive_title_template( $subjects[ $key ] );
+}
+
+/**
+ * Build the default title template of an archive.
+ *
+ * Every archive is titled the same way: what it is an archive of, the word
+ * `Archives`, then the page and the site title. The word is translated, as it
+ * is the only part of a default template that is not a placeholder.
+ *
+ * @param string $subject Name of the placeholder the archive is of, eg date.
+ * @return string The template.
+ */
+function get_archive_title_template( $subject ) {
 	return implode(
 		' ',
 		array(
-			Placeholders\get_token( $subjects[ $key ] ),
+			sprintf(
+				/* translators: %s: The placeholder an archive is of, replaced by its subject, eg the date or the post type. */
+				__( '%s Archives', 'very-basic-seo' ),
+				Placeholders\get_token( $subject )
+			),
 			Placeholders\get_token( 'sep' ),
 			Placeholders\get_token( 'page' ),
 			Placeholders\get_token( 'sep' ),
