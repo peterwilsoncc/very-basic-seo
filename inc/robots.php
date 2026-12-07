@@ -16,6 +16,9 @@
  * - Post types: site-wide settings of whether posts are indexed by default,
  *   indexed unless set otherwise.
  * - Date, author and post format archives: site-wide settings, off by default.
+ * - Paged archives: a site-wide setting hiding every page of an archive after
+ *   the first, off by default. It applies to every archive, the posts page
+ *   included, and an archive has no setting of its own to override it with.
  *
  * Directives are only added, never removed, so Core's directives take
  * priority. The site-wide "Discourage search engines" setting of Settings >
@@ -554,6 +557,10 @@ function is_noindexed() {
 		return true;
 	}
 
+	if ( is_paged_archive_noindexed() ) {
+		return true;
+	}
+
 	$object = get_queried_object();
 
 	// Posts, pages and the posts page.
@@ -578,6 +585,32 @@ function is_noindexed() {
 	}
 
 	return false;
+}
+
+/**
+ * Whether the current request is an archive hidden for being past its first page.
+ *
+ * The `noindex_paged_archives` setting hides every page of an archive bar the
+ * first: the pages after it list posts the first page has already offered,
+ * under a title and a description of the same archive.
+ *
+ * It is one setting for every archive - date, author, term, post type and the
+ * posts page - and an archive has no setting of its own to override it with.
+ * Singular requests are left alone: a post split with `<!--nextpage-->` and
+ * the comment pages of a post are pages of that post, not of an archive.
+ *
+ * @return bool Whether the request is a paged archive that is hidden.
+ */
+function is_paged_archive_noindexed() {
+	if ( ! Settings\get_setting( 'noindex_paged_archives' ) ) {
+		return false;
+	}
+
+	if ( is_singular() || ( ! is_archive() && ! is_home() ) ) {
+		return false;
+	}
+
+	return get_query_var( 'paged' ) > 1;
 }
 
 /**

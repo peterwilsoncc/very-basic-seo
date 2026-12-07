@@ -97,6 +97,7 @@ function get_default_settings() {
 		'noindex_taxonomies'                 => array(),
 		'taxonomy_titles'                    => array(),
 		'taxonomy_descriptions'              => array(),
+		'noindex_paged_archives'             => false,
 		'noindex_date_archives'              => false,
 		'noindex_author_archives'            => false,
 		'noindex_post_format_archives'       => false,
@@ -122,6 +123,7 @@ function get_default_settings() {
  */
 function get_boolean_settings() {
 	return array(
+		'noindex_paged_archives',
 		'noindex_date_archives',
 		'noindex_author_archives',
 		'noindex_post_format_archives',
@@ -910,6 +912,7 @@ function get_rest_schema_properties() {
 		'noindex_taxonomies'                 => $names,
 		'taxonomy_titles'                    => $text_map,
 		'taxonomy_descriptions'              => $text_map,
+		'noindex_paged_archives'             => $boolean,
 		'noindex_date_archives'              => $boolean,
 		'noindex_author_archives'            => $boolean,
 		'noindex_post_format_archives'       => $boolean,
@@ -1586,6 +1589,20 @@ function register_archives_fields() {
 		__( 'Archives', 'very-basic-seo' ),
 		__NAMESPACE__ . '\\render_archives_section',
 		$page
+	);
+
+	add_settings_field(
+		'very_basic_seo_noindex_paged_archives',
+		__( 'Paged archives', 'very-basic-seo' ),
+		__NAMESPACE__ . '\\render_checkbox_field',
+		$page,
+		'very_basic_seo_archives',
+		array(
+			'label_for'   => 'very_basic_seo_noindex_paged_archives',
+			'setting'     => 'noindex_paged_archives',
+			'label'       => __( 'Hide every page after the first from search engines', 'very-basic-seo' ),
+			'description' => __( 'Applies to every archive, including the posts page: only the first page of an archive is offered to search engines. Individual archives have no setting of their own.', 'very-basic-seo' ),
+		)
 	);
 
 	foreach ( get_archive_settings() as $name => $archive_setting ) {

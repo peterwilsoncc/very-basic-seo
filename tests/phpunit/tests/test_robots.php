@@ -587,6 +587,105 @@ class Test_Robots extends Test_Case {
 	}
 
 	/**
+	 * Test the paged archives setting.
+	 *
+	 * @dataProvider data_paged_archive_robots
+	 *
+	 * @param string $path             Path to request.
+	 * @param bool   $expected_noindex Whether the request should be noindexed.
+	 */
+	public function test_paged_archive_robots( $path, $expected_noindex ) {
+		$this->set_option( 'very_basic_seo', array( 'noindex_paged_archives' => true ) );
+		$this->go_to( home_url( $this->replace_id_placeholders( $path ) ) );
+
+		$directives = $this->get_rendered_robots_directives();
+
+		if ( $expected_noindex ) {
+			$this->assertContains( 'noindex', $directives, 'The request should be noindexed.' );
+			$this->assertContains( 'follow', $directives, 'Links should be followed.' );
+		} else {
+			$this->assertNotContains( 'noindex', $directives, 'The request should be indexed.' );
+		}
+	}
+
+	/**
+	 * Data provider for test_paged_archive_robots.
+	 *
+	 * @return array[] Test data.
+	 */
+	public function data_paged_archive_robots() {
+		return array(
+			// The first page of an archive is offered as it was.
+			'date archive'                => array( '/2025/06/', false ),
+			'author archive'              => array( '/author/robots-author/', false ),
+			'category archive'            => array( '/category/uncategorized/', false ),
+			'post format archive'         => array( '/type/aside/', false ),
+			'home'                        => array( '/', false ),
+
+			// Every archive is hidden past its first page.
+			'date archive, page 2'        => array( '/2025/06/page/2/', true ),
+			'year archive, page 2'        => array( '/2025/page/2/', true ),
+			'author archive, page 2'      => array( '/author/robots-author/page/2/', true ),
+			'category archive, page 2'    => array( '/category/uncategorized/page/2/', true ),
+			'post format archive, page 2' => array( '/type/aside/page/2/', true ),
+			'home, page 2'                => array( '/page/2/', true ),
+
+			// Singular requests are pages of a post, not of an archive.
+			'a post'                      => array( '/2025/06/15/robots-post-default/', false ),
+			'a page'                      => array( '/?page_id=%%page_default%%', false ),
+		);
+	}
+
+	/**
+	 * Test the paged archives setting is off by default.
+	 *
+	 * @dataProvider data_paged_archives_indexed_without_the_setting
+	 *
+	 * @param string $path Path to request.
+	 */
+	public function test_paged_archives_indexed_without_the_setting( $path ) {
+		$this->go_to( home_url( $path ) );
+
+		$this->assertNotContains( 'noindex', $this->get_rendered_robots_directives() );
+	}
+
+	/**
+	 * Data provider for test_paged_archives_indexed_without_the_setting.
+	 *
+	 * @return array[] Test data.
+	 */
+	public function data_paged_archives_indexed_without_the_setting() {
+		return array(
+			'date archive, page 2'     => array( '/2025/06/page/2/' ),
+			'category archive, page 2' => array( '/category/uncategorized/page/2/' ),
+			'home, page 2'             => array( '/page/2/' ),
+		);
+	}
+
+	/**
+	 * Test a split post is not hidden by the paged archives setting.
+	 *
+	 * The pages of a post are the post's, and the setting is for archives.
+	 */
+	public function test_split_post_not_noindexed() {
+		$this->set_option( 'very_basic_seo', array( 'noindex_paged_archives' => true ) );
+
+		$post_id = self::factory()->post->create(
+			array(
+				'post_name'    => 'robots-split-post',
+				'post_content' => "Page one.\n<!--nextpage-->\nPage two.",
+				'post_date'    => '2025-06-15 12:00:00',
+			)
+		);
+
+		$this->go_to( get_permalink( $post_id ) . '2/' );
+
+		$this->assertTrue( is_singular(), 'The request should be singular.' );
+		$this->assertSame( 2, (int) $GLOBALS['page'], 'The request should be the second page of the post.' );
+		$this->assertNotContains( 'noindex', $this->get_rendered_robots_directives() );
+	}
+
+	/**
 	 * Test the site-wide "Discourage search engines" setting takes priority.
 	 *
 	 * An index setting does not remove WordPress Core's noindex, and follow is
