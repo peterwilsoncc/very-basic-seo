@@ -267,7 +267,7 @@ class Test_Meta_Description extends Test_Case {
 			// Requests without a description.
 			'search'                          => array( '/?s=excerpt', false, array() ),
 			'not found'                       => array( '/does-not-exist/', false, array() ),
-			'date archive'                    => array( '/2025/06/', false, array() ),
+			'date archive'                    => array( '/2025/06/', 'Posts from June 2025', array() ),
 		);
 	}
 
@@ -446,7 +446,7 @@ class Test_Meta_Description extends Test_Case {
 			'author'                   => array( '/author/md-author/', 'The author biography.', 'author', array() ),
 			'search'                   => array( '/?s=excerpt', '', false, array() ),
 			'not found'                => array( '/does-not-exist/', '', false, array() ),
-			'date archive'             => array( '/2025/06/', '', 'date', array() ),
+			'date archive'             => array( '/2025/06/', 'Posts from June 2025', 'date', array() ),
 		);
 	}
 
@@ -755,14 +755,18 @@ class Test_Meta_Description extends Test_Case {
 	}
 
 	/**
-	 * Test a date archive has no description without the setting.
+	 * Test a date archive falls back to the default template.
+	 *
+	 * A setting left as it was registered is described by its default, which
+	 * is the template the settings field is filled with.
 	 */
 	public function test_date_archive_without_template() {
 		self::factory()->post->create( array( 'post_date' => '2026-03-04 10:00:00' ) );
+		$this->set_option( 'date_format', 'j F Y' );
 
 		$this->go_to( '/2026/03/04/' );
 
-		$this->assertFalse( $this->get_current_meta_description(), 'There should be no description.' );
+		$this->assertSame( 'Posts from 4 March 2026', $this->get_current_meta_description() );
 	}
 
 	/**

@@ -380,11 +380,6 @@ function get_term_template_description( $term ) {
  * description the post type was registered with: the only description
  * WordPress holds for an archive of them.
  *
- * The template is read with `Settings\get_post_type_archive_description()`
- * rather than `get_template_description()`, so the default applies to the
- * archive as it does to its title. The other archives only have a
- * description once their template is set, see `get_template_description()`.
- *
  * @param WP_Post_Type $post_type The post type.
  * @return string The meta description, an empty string if there is none.
  */
@@ -393,17 +388,16 @@ function get_post_type_archive_description( $post_type ) {
 		return '';
 	}
 
-	return clean_description(
-		Placeholders\replace(
-			Settings\get_post_type_archive_description( $post_type->name ),
-			'post_type_archive',
-			$post_type
-		)
-	);
+	return get_template_description( 'post_type_archive_descriptions', $post_type->name, 'post_type_archive', $post_type );
 }
 
 /**
  * Get a meta description from a setting storing templates.
+ *
+ * The template is read with `Settings\get_template()`, so a key without a
+ * template of its own falls back to the default, as the titles do: a default
+ * is what the settings field is filled with, and a site that has never
+ * changed it is described by it rather than not at all.
  *
  * @param string $setting        Name of the setting storing the templates.
  * @param string $key            Key of the template, eg a post type or taxonomy name.
@@ -412,13 +406,9 @@ function get_post_type_archive_description( $post_type ) {
  * @return string The meta description, an empty string if there is none.
  */
 function get_template_description( $setting, $key, $context, $queried_object = null ) {
-	$templates = Settings\get_setting( $setting );
-
-	if ( ! is_array( $templates ) || ! isset( $templates[ $key ] ) ) {
-		return '';
-	}
-
-	return clean_description( Placeholders\replace( $templates[ $key ], $context, $queried_object ) );
+	return clean_description(
+		Placeholders\replace( Settings\get_template( $setting, $key ), $context, $queried_object )
+	);
 }
 
 /**
