@@ -90,7 +90,6 @@ function get_default_settings() {
 		'person_image'                       => 0,
 		'organization_name'                  => '',
 		'organization_logo'                  => 0,
-		'redirect_attachments'               => false,
 		'noindex_post_types'                 => array(),
 		'post_type_titles'                   => array(),
 		'post_type_descriptions'             => array(),
@@ -121,7 +120,6 @@ function get_default_settings() {
  */
 function get_boolean_settings() {
 	return array(
-		'redirect_attachments',
 		'noindex_date_archives',
 		'noindex_author_archives',
 		'noindex_post_format_archives',
@@ -801,7 +799,6 @@ function get_rest_schema_properties() {
 		'person_image'                       => $integer,
 		'organization_name'                  => $string,
 		'organization_logo'                  => $integer,
-		'redirect_attachments'               => $boolean,
 		'noindex_post_types'                 => $names,
 		'post_type_titles'                   => $text_map,
 		'post_type_descriptions'             => $text_map,
@@ -1308,28 +1305,6 @@ function register_general_fields() {
 	);
 
 	register_unimplemented_section( 'very_basic_seo_verification' );
-
-	add_settings_section(
-		'very_basic_seo_attachments',
-		__( 'Attachments', 'very-basic-seo' ),
-		'__return_null',
-		$page
-	);
-
-	add_settings_field(
-		'very_basic_seo_redirect_attachments',
-		__( 'Attachment URLs', 'very-basic-seo' ),
-		__NAMESPACE__ . '\\render_checkbox_field',
-		$page,
-		'very_basic_seo_attachments',
-		unimplemented(
-			array(
-				'label_for' => 'very_basic_seo_redirect_attachments',
-				'setting'   => 'redirect_attachments',
-				'label'     => __( 'Redirect attachment URLs to the post the file is attached to', 'very-basic-seo' ),
-			)
-		)
-	);
 }
 
 /**
