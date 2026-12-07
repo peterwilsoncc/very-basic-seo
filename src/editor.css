@@ -212,21 +212,39 @@
 }
 
 /*
- * The template the description falls back to, shown while it is empty.
+ * The template a field falls back to, shown while it is empty.
  *
  * A contenteditable element has no placeholder of its own, and the template
  * can not be put inside the field: it is not the field's to edit or to save.
  * It is laid over the field instead, from the same box, so its words and its
  * pills sit where the writer's own would.
+ *
+ * The two share one grid cell rather than the template being taken out of the
+ * flow, so the field is as tall as whichever of them is taller: a template of
+ * several pills is shown in full, in a field grown to hold it, instead of
+ * spilling over the help text beneath. The field returns to its own height as
+ * soon as it has something of its own in it. The settings page does the same,
+ * see assets/settings.css.
  */
 .very-basic-seo-tokenizer__wrap {
-	position: relative;
+	display: grid;
+}
+
+.very-basic-seo-tokenizer__wrap > * {
+	grid-area: 1 / 1;
 }
 
 .very-basic-seo-tokenizer__placeholder {
-	position: absolute;
-	inset: 0;
 	box-sizing: border-box;
+
+	/*
+	 * The field says how wide the pair is: a template of no width of its own
+	 * can not widen the cell, and fills whatever the field takes. Left to
+	 * itself it would lay its pills out in one long line and push the cell
+	 * out past the field's own edge.
+	 */
+	width: 0;
+	min-width: 100%;
 	padding: 6px 8px;
 	border: 1px solid transparent;
 	color: #757575;
