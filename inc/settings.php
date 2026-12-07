@@ -102,6 +102,8 @@ function get_default_settings() {
 		'noindex_post_format_archives'       => false,
 		'archive_titles'                     => array(),
 		'archive_descriptions'               => array(),
+		'post_type_archive_titles'           => array(),
+		'post_type_archive_descriptions'     => array(),
 		'remove_single_author_users_sitemap' => false,
 		'opengraph'                          => false,
 		'twitter_cards'                      => false,
@@ -127,6 +129,43 @@ function get_boolean_settings() {
 		'opengraph',
 		'twitter_cards',
 	);
+}
+
+/**
+ * Get the default title template of a post type archive.
+ *
+ * The post type's plural name followed by `Archives`, which is translated:
+ * it is the only word of a default template that is not a placeholder.
+ *
+ * @return string The template.
+ */
+function get_default_post_type_archive_title() {
+	return implode(
+		' ',
+		array(
+			sprintf(
+				/* translators: %s: The post type plural placeholder, replaced by the name of the post type. */
+				__( '%s Archives', 'very-basic-seo' ),
+				Placeholders\get_token( 'pt_plural' )
+			),
+			Placeholders\get_token( 'sep' ),
+			Placeholders\get_token( 'page' ),
+			Placeholders\get_token( 'sep' ),
+			Placeholders\get_token( 'sitename' ),
+		)
+	);
+}
+
+/**
+ * Get the default description template of a post type archive.
+ *
+ * The description the post type was registered with, which is the only
+ * description WordPress holds for an archive of them.
+ *
+ * @return string The template.
+ */
+function get_default_post_type_archive_description() {
+	return Placeholders\get_token( 'pt_description' );
 }
 
 /**
@@ -514,12 +553,15 @@ function get_resolved_settings() {
  */
 function get_template_settings() {
 	return array(
-		'post_type_titles'       => __NAMESPACE__ . '\\get_default_post_type_title',
-		'post_type_descriptions' => __NAMESPACE__ . '\\get_default_post_type_description',
-		'taxonomy_titles'        => __NAMESPACE__ . '\\get_default_taxonomy_title',
-		'taxonomy_descriptions'  => __NAMESPACE__ . '\\get_default_taxonomy_description',
-		'archive_titles'         => __NAMESPACE__ . '\\get_default_archive_title',
-		'archive_descriptions'   => __NAMESPACE__ . '\\get_default_archive_description',
+		'post_type_titles'               => __NAMESPACE__ . '\\get_default_post_type_title',
+		'post_type_descriptions'         => __NAMESPACE__ . '\\get_default_post_type_description',
+		'taxonomy_titles'                => __NAMESPACE__ . '\\get_default_taxonomy_title',
+		'taxonomy_descriptions'          => __NAMESPACE__ . '\\get_default_taxonomy_description',
+		'archive_titles'                 => __NAMESPACE__ . '\\get_default_archive_title',
+		'archive_descriptions'           => __NAMESPACE__ . '\\get_default_archive_description',
+
+		'post_type_archive_titles'       => __NAMESPACE__ . '\\get_default_post_type_archive_title',
+		'post_type_archive_descriptions' => __NAMESPACE__ . '\\get_default_post_type_archive_description',
 	);
 }
 
@@ -578,6 +620,57 @@ function get_post_type_title( $post_type ) {
  */
 function get_post_type_description( $post_type ) {
 	return get_template( 'post_type_descriptions', $post_type );
+}
+
+/**
+ * Get a post type archive's title template.
+ *
+ * @param string $post_type Post type name.
+ * @return string The title template.
+ */
+function get_post_type_archive_title( $post_type ) {
+	return get_template( 'post_type_archive_titles', $post_type );
+}
+
+/**
+ * Get a post type archive's description template.
+ *
+ * @param string $post_type Post type name.
+ * @return string The description template.
+ */
+function get_post_type_archive_description( $post_type ) {
+	return get_template( 'post_type_archive_descriptions', $post_type );
+}
+
+/**
+ * Get the post types with an archive of their own.
+ *
+ * A post type has one when it was registered with `has_archive`, which is
+ * either true, for an archive at the post type's own slug, or the slug to
+ * use instead. Posts are left out by that test: their archive is the posts
+ * page, which is a page and is titled as one.
+ *
+ * The archive is only requestable while the post type is publicly queryable,
+ * so one that is not has no archive to describe.
+ *
+ * @return string[] Post type names.
+ */
+function get_archive_post_types() {
+	$post_types = get_post_types(
+		array(
+			'publicly_queryable' => true,
+		),
+		'objects'
+	);
+
+	$post_types = array_filter(
+		$post_types,
+		static function ( $post_type ) {
+			return (bool) $post_type->has_archive;
+		}
+	);
+
+	return array_values( wp_list_pluck( $post_types, 'name' ) );
 }
 
 /**
@@ -817,6 +910,8 @@ function get_rest_schema_properties() {
 		'noindex_post_format_archives'       => $boolean,
 		'archive_titles'                     => $text_map,
 		'archive_descriptions'               => $text_map,
+		'post_type_archive_titles'           => $text_map,
+		'post_type_archive_descriptions'     => $text_map,
 		'remove_single_author_users_sitemap' => $boolean,
 		'opengraph'                          => $boolean,
 		'twitter_cards'                      => $boolean,
@@ -891,13 +986,21 @@ function sanitize_settings( $settings ) {
 	$description = __NAMESPACE__ . '\\sanitize_description_template';
 
 	$text_maps = array(
-		'post_type_titles'       => array( Robots\get_supported_post_types(), $title ),
-		'post_type_descriptions' => array( Robots\get_supported_post_types(), $description ),
-		'taxonomy_titles'        => array( get_supported_taxonomies(), $title ),
-		'taxonomy_descriptions'  => array( get_supported_taxonomies(), $description ),
-		'archive_titles'         => array( get_archive_keys(), $title ),
-		'archive_descriptions'   => array( get_archive_keys(), $description ),
-		'social_profiles'        => array( SocialProfiles\get_profile_names(), 'sanitize_url' ),
+		'post_type_titles'               => array( Robots\get_supported_post_types(), $title ),
+		'post_type_descriptions'         => array( Robots\get_supported_post_types(), $description ),
+		'taxonomy_titles'                => array( get_supported_taxonomies(), $title ),
+		'taxonomy_descriptions'          => array( get_supported_taxonomies(), $description ),
+		'archive_titles'                 => array( get_archive_keys(), $title ),
+		'archive_descriptions'           => array( get_archive_keys(), $description ),
+
+		/*
+		 * Post type archives are keyed by post type, in settings of their own:
+		 * `archive_titles` is keyed by the archives WordPress has no post type
+		 * for, and a post type is free to be named `date`.
+		 */
+		'post_type_archive_titles'       => array( get_archive_post_types(), $title ),
+		'post_type_archive_descriptions' => array( get_archive_post_types(), $description ),
+		'social_profiles'                => array( SocialProfiles\get_profile_names(), 'sanitize_url' ),
 	);
 
 	foreach ( $text_maps as $name => $map ) {
@@ -1529,6 +1632,47 @@ function register_archives_fields() {
 				'setting'      => 'archive_descriptions',
 				'key'          => $key,
 				'placeholders' => $archive_setting['context'],
+			)
+		);
+	}
+
+	foreach ( get_archive_post_types() as $post_type ) {
+		$post_type_object = get_post_type_object( $post_type );
+		$section          = "very_basic_seo_post_type_archive_{$post_type}";
+
+		add_settings_section(
+			$section,
+			/* translators: %s: Post type name, plural. */
+			sprintf( __( '%s archive', 'very-basic-seo' ), $post_type_object->labels->name ),
+			'__return_null',
+			$page
+		);
+
+		add_settings_field(
+			"very_basic_seo_post_type_archive_titles_{$post_type}",
+			__( 'SEO title', 'very-basic-seo' ),
+			__NAMESPACE__ . '\\render_text_field',
+			$page,
+			$section,
+			array(
+				'label_for'    => "very_basic_seo_post_type_archive_titles_{$post_type}",
+				'setting'      => 'post_type_archive_titles',
+				'key'          => $post_type,
+				'placeholders' => 'post_type_archive',
+			)
+		);
+
+		add_settings_field(
+			"very_basic_seo_post_type_archive_descriptions_{$post_type}",
+			__( 'Meta description', 'very-basic-seo' ),
+			__NAMESPACE__ . '\\render_textarea_field',
+			$page,
+			$section,
+			array(
+				'label_for'    => "very_basic_seo_post_type_archive_descriptions_{$post_type}",
+				'setting'      => 'post_type_archive_descriptions',
+				'key'          => $post_type,
+				'placeholders' => 'post_type_archive',
 			)
 		);
 	}

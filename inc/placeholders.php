@@ -20,6 +20,7 @@ namespace PWCC\VeryBasicSEO\Placeholders;
 use PWCC\VeryBasicSEO\MetaDescription;
 use PWCC\VeryBasicSEO\Settings;
 use WP_Post;
+use WP_Post_Type;
 use WP_Query;
 use WP_Term;
 use WP_User;
@@ -34,7 +35,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * @return string[] Context names.
  */
 function get_contexts() {
-	return array( 'home', 'post', 'taxonomy', 'author', 'date', 'post_format' );
+	return array( 'home', 'post', 'post_type_archive', 'taxonomy', 'author', 'date', 'post_format' );
 }
 
 /**
@@ -85,11 +86,15 @@ function get_placeholders() {
 		),
 		'pt_single'        => array(
 			'label'    => __( 'Post type, singular', 'very-basic-seo' ),
-			'contexts' => array( 'post' ),
+			'contexts' => array( 'post', 'post_type_archive' ),
 		),
 		'pt_plural'        => array(
 			'label'    => __( 'Post type, plural', 'very-basic-seo' ),
-			'contexts' => array( 'post' ),
+			'contexts' => array( 'post', 'post_type_archive' ),
+		),
+		'pt_description'   => array(
+			'label'    => __( 'Post type description', 'very-basic-seo' ),
+			'contexts' => array( 'post_type_archive' ),
 		),
 		'term_title'       => array(
 			'label'    => __( 'Term title', 'very-basic-seo' ),
@@ -328,6 +333,9 @@ function get_value( $name, $queried_object = null ) {
 		case 'pt_plural':
 			return get_post_type_label( $queried_object, $name );
 
+		case 'pt_description':
+			return get_post_type_description( $queried_object );
+
 		case 'term_title':
 			return $queried_object instanceof WP_Term ? (string) $queried_object->name : '';
 
@@ -463,18 +471,18 @@ function get_primary_category( $queried_object ) {
 }
 
 /**
- * Get a label of a post's post type.
+ * Get a label of a post type.
  *
- * @param mixed  $queried_object The queried object.
- * @param string $name   Placeholder name, pt_single or pt_plural.
+ * The queried object of a post is the post, the queried object of a post type
+ * archive is the post type itself: both name the post type the labels belong
+ * to.
+ *
+ * @param mixed  $queried_object The queried object: a post or a post type.
+ * @param string $name           Placeholder name, pt_single or pt_plural.
  * @return string The label, an empty string if the post type has none.
  */
 function get_post_type_label( $queried_object, $name ) {
-	if ( ! $queried_object instanceof WP_Post ) {
-		return '';
-	}
-
-	$post_type = get_post_type_object( $queried_object->post_type );
+	$post_type = get_queried_post_type( $queried_object );
 
 	if ( ! $post_type ) {
 		return '';
@@ -483,6 +491,42 @@ function get_post_type_label( $queried_object, $name ) {
 	return 'pt_single' === $name
 		? (string) $post_type->labels->singular_name
 		: (string) $post_type->labels->name;
+}
+
+/**
+ * Get the description a post type was registered with.
+ *
+ * @param mixed $queried_object The queried object: a post or a post type.
+ * @return string The description, an empty string if the post type has none.
+ */
+function get_post_type_description( $queried_object ) {
+	$post_type = get_queried_post_type( $queried_object );
+
+	if ( ! $post_type ) {
+		return '';
+	}
+
+	return MetaDescription\clean_description( $post_type->description );
+}
+
+/**
+ * Get the post type a queried object belongs to.
+ *
+ * @param mixed $queried_object The queried object: a post or a post type.
+ * @return WP_Post_Type|false The post type, false if the object has none.
+ */
+function get_queried_post_type( $queried_object ) {
+	if ( $queried_object instanceof WP_Post_Type ) {
+		return $queried_object;
+	}
+
+	if ( ! $queried_object instanceof WP_Post ) {
+		return false;
+	}
+
+	$post_type = get_post_type_object( $queried_object->post_type );
+
+	return $post_type instanceof WP_Post_Type ? $post_type : false;
 }
 
 /**

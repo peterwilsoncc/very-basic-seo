@@ -42,6 +42,7 @@ use PWCC\VeryBasicSEO\Robots;
 use PWCC\VeryBasicSEO\Settings;
 use PWCC\VeryBasicSEO\Terms;
 use WP_Post;
+use WP_Post_Type;
 use WP_Term;
 use WP_User;
 
@@ -241,6 +242,9 @@ function get_meta_description() {
 	} elseif ( ( is_category() || is_tag() || is_tax() ) && $object instanceof WP_Term ) {
 		$type        = 'term';
 		$description = get_term_description_text( $object );
+	} elseif ( is_post_type_archive() && $object instanceof WP_Post_Type ) {
+		$type        = 'post_type_archive';
+		$description = get_post_type_archive_description( $object );
 	} elseif ( is_author() && $object instanceof WP_User ) {
 		$type        = 'author';
 		$description = clean_description( get_the_author_meta( 'description', $object->ID ) );
@@ -274,8 +278,9 @@ function get_meta_description() {
 	 *
 	 * @param string       $description    The meta description, an empty string if there is none.
 	 * @param string|false $type           The request type: singular, home (the front page displaying
-	 *                                     the latest posts or the posts page), term, author or date.
-	 *                                     False for other requests, eg search results and 404s.
+	 *                                     the latest posts or the posts page), term,
+	 *                                     post_type_archive, author or date. False for other
+	 *                                     requests, eg search results and 404s.
 	 * @param mixed        $queried_object The queried object.
 	 */
 	$description = apply_filters( 'very_basic_seo_meta_description', $description, $type, $object );
@@ -366,6 +371,35 @@ function get_term_template_description( $term ) {
 	}
 
 	return get_template_description( 'taxonomy_descriptions', $term->taxonomy, 'taxonomy', $term );
+}
+
+/**
+ * Get the meta description of a post type archive.
+ *
+ * The post type's template, falling back to the default, which is the
+ * description the post type was registered with: the only description
+ * WordPress holds for an archive of them.
+ *
+ * The template is read with `Settings\get_post_type_archive_description()`
+ * rather than `get_template_description()`, so the default applies to the
+ * archive as it does to its title. The other archives only have a
+ * description once their template is set, see `get_template_description()`.
+ *
+ * @param WP_Post_Type $post_type The post type.
+ * @return string The meta description, an empty string if there is none.
+ */
+function get_post_type_archive_description( $post_type ) {
+	if ( ! $post_type instanceof WP_Post_Type ) {
+		return '';
+	}
+
+	return clean_description(
+		Placeholders\replace(
+			Settings\get_post_type_archive_description( $post_type->name ),
+			'post_type_archive',
+			$post_type
+		)
+	);
 }
 
 /**

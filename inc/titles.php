@@ -38,6 +38,7 @@ use PWCC\VeryBasicSEO\Robots;
 use PWCC\VeryBasicSEO\Settings;
 use PWCC\VeryBasicSEO\Terms;
 use WP_Post;
+use WP_Post_Type;
 use WP_Term;
 use WP_User;
 
@@ -236,6 +237,9 @@ function get_document_title() {
 	} elseif ( ( is_category() || is_tag() || is_tax() ) && $object instanceof WP_Term ) {
 		$type  = 'term';
 		$title = get_term_title( $object );
+	} elseif ( is_post_type_archive() && $object instanceof WP_Post_Type ) {
+		$type  = 'post_type_archive';
+		$title = get_template_title( 'post_type_archive_titles', $object->name, 'post_type_archive', $object );
 	} elseif ( is_author() && $object instanceof WP_User ) {
 		$type  = 'author';
 		$title = get_template_title( 'archive_titles', 'author', 'author', $object );
@@ -256,8 +260,9 @@ function get_document_title() {
 	 *
 	 * @param string       $title          The document title, an empty string if there is none.
 	 * @param string|false $type           The request type: singular (a post, or the posts page),
-	 *                                     home (the front page), term, author or date. False for
-	 *                                     other requests, eg search results and 404s.
+	 *                                     home (the front page), term, post_type_archive, author
+	 *                                     or date. False for other requests, eg search results
+	 *                                     and 404s.
 	 * @param mixed        $queried_object The queried object.
 	 */
 	$title = apply_filters( 'very_basic_seo_document_title', $title, $type, $object );
