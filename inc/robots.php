@@ -9,6 +9,10 @@
  *   stored one directive to a post meta key and read and written through the
  *   plugin's REST API field, see `inc/rest.php`. A directive the post follows
  *   is not stored, and falls back to its post type's setting.
+ * - Terms: the same directives for a term's archive, stored in its term meta
+ *   and read and written through the plugin's REST API field as a post's are,
+ *   see `inc/terms.php`. A directive the term follows falls back to its
+ *   taxonomy's setting.
  * - Post types: site-wide settings of whether posts are indexed by default,
  *   indexed unless set otherwise.
  * - Date, author and post format archives: site-wide settings, off by default.
@@ -400,6 +404,97 @@ function get_post_robots_settings( $post ) {
 }
 
 /**
+ * Get the robots directives a term can set.
+ *
+ * The directives of POST_SETTINGS a term stores a setting for, see
+ * `Terms\get_term_settings()`: a term's setting is named after the directive
+ * it holds.
+ *
+ * @return string[] The directives.
+ */
+function get_term_directives() {
+	return array_values(
+		array_filter(
+			array_keys( POST_SETTINGS ),
+			static function ( $directive ) {
+				return '' !== Terms\get_setting_meta_key( $directive );
+			}
+		)
+	);
+}
+
+/**
+ * Get one of the robots directives a term sets itself.
+ *
+ * The term's own setting, not the directive its archive renders.
+ *
+ * @param WP_Term|int $term      The term.
+ * @param string      $directive The directive, eg noindex.
+ * @return bool|null True if the term sets the directive, false if it overrides
+ *                   it, null if it follows the directive it is given.
+ */
+function get_term_robots_setting( $term, $directive ) {
+	$stored = Terms\get_term_setting( $term, $directive );
+
+	if ( '' === $stored ) {
+		return null;
+	}
+
+	$storage = get_directive_storage( $directive );
+
+	return $storage['set'] === $stored;
+}
+
+/**
+ * Get the robots directives a term sets itself.
+ *
+ * Every directive a term can set, each true, false or null.
+ *
+ * @param WP_Term|int $term The term.
+ * @return array<string, bool|null> The directives the term sets, keyed by directive.
+ */
+function get_term_robots_settings( $term ) {
+	$settings = array();
+
+	foreach ( get_term_directives() as $directive ) {
+		$settings[ $directive ] = get_term_robots_setting( $term, $directive );
+	}
+
+	return $settings;
+}
+
+/**
+ * Set a robots directive of a term.
+ *
+ * A directive the term follows is deleted rather than stored, as the settings
+ * storing a default are: see `Terms\prevent_storing_default()`.
+ *
+ * @param int       $term_id   The term ID.
+ * @param string    $directive The directive, one a term can set.
+ * @param bool|null $set       True to add the directive, false to override an
+ *                             inherited one, null to follow it.
+ * @return bool Whether the directive is one a term can set.
+ */
+function set_term_robots_setting( $term_id, $directive, $set ) {
+	$meta_key = Terms\get_setting_meta_key( $directive );
+	$storage  = get_directive_storage( $directive );
+
+	if ( '' === $meta_key || ! $storage ) {
+		return false;
+	}
+
+	if ( null === $set ) {
+		$value = '';
+	} else {
+		$value = $set ? $storage['set'] : $storage['unset'];
+	}
+
+	update_term_meta( $term_id, $meta_key, $value );
+
+	return true;
+}
+
+/**
  * Set a robots directive of a post.
  *
  * A directive the post follows is deleted rather than stored, as the settings
@@ -540,8 +635,39 @@ function get_post_robots_directives( $post ) {
 		return array();
 	}
 
-	$noindexed = is_post_noindexed( $post );
-	$callback  = static function ( $robots ) use ( $noindexed ) {
+	return get_object_robots_directives( is_post_noindexed( $post ) );
+}
+
+/**
+ * Get the robots directives rendered for a term's archive.
+ *
+ * As `get_post_robots_directives()` does for a post: the directives the
+ * archive is given when it is viewed, with this plugin answering for the term
+ * rather than for the request being made.
+ *
+ * @param WP_Term $term The term.
+ * @return array The robots directives, keyed by directive.
+ */
+function get_term_robots_directives( $term ) {
+	if ( ! $term instanceof WP_Term ) {
+		return array();
+	}
+
+	return get_object_robots_directives( is_term_noindexed( $term ) );
+}
+
+/**
+ * Get the robots directives rendered for an object that is or is not noindexed.
+ *
+ * The `wp_robots` filter builds the directives of the request being rendered.
+ * It is applied here for the object instead, with this plugin's own callback
+ * replaced by one answering for that object.
+ *
+ * @param bool $noindexed Whether the object is hidden from search engines.
+ * @return array The robots directives, keyed by directive.
+ */
+function get_object_robots_directives( $noindexed ) {
+	$callback = static function ( $robots ) use ( $noindexed ) {
 		return $noindexed ? add_noindex( $robots ) : $robots;
 	};
 
@@ -568,15 +694,38 @@ function get_post_robots_directives( $post ) {
  * @return string The directives, an empty string if there are none.
  */
 function get_rendered_robots( $post ) {
-	$directives = array();
+	return format_robots_directives( get_post_robots_directives( $post ) );
+}
 
-	foreach ( get_post_robots_directives( $post ) as $directive => $value ) {
+/**
+ * Get the robots directives rendered for a term, as the meta tag holds them.
+ *
+ * @param WP_Term $term The term.
+ * @return string The directives, an empty string if there are none.
+ */
+function get_rendered_term_robots( $term ) {
+	return format_robots_directives( get_term_robots_directives( $term ) );
+}
+
+/**
+ * Format robots directives as the robots meta tag holds them.
+ *
+ * As `wp_robots()` formats them, eg `max-image-preview:large, noindex,
+ * follow`.
+ *
+ * @param array $directives The directives, keyed by directive.
+ * @return string The directives, an empty string if there are none.
+ */
+function format_robots_directives( $directives ) {
+	$rendered = array();
+
+	foreach ( $directives as $directive => $value ) {
 		if ( is_string( $value ) ) {
-			$directives[] = "{$directive}:{$value}";
+			$rendered[] = "{$directive}:{$value}";
 		} elseif ( $value ) {
-			$directives[] = $directive;
+			$rendered[] = $directive;
 		}
 	}
 
-	return implode( ', ', $directives );
+	return implode( ', ', $rendered );
 }

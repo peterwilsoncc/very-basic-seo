@@ -3,7 +3,10 @@
  * Very Basic SEO: The REST API.
  *
  * The plugin's settings for a post are in a `very_basic_seo` field of the
- * post's REST API response, rather than in its meta.
+ * post's REST API response, rather than in its meta. The settings of a term
+ * are in a field of the same name and shape on the term's response, holding
+ * the settings a term stores: its title, its description and its robots
+ * directives.
  *
  * The settings are templates: they hold `%%placeholder%%` tokens, which are
  * replaced with the data of the request when the post is rendered. A template
@@ -41,7 +44,8 @@
  * alone is close to the check this needs. It is not the whole of it: the
  * capability is checked for the post itself before the raw template is added
  * to a response, so the template travels with the capability to write it
- * rather than with the context it was asked for.
+ * rather than with the context it was asked for. A term's raw settings are
+ * checked the same way, against `edit_term`.
  *
  * @package VeryBasicSEO
  */
@@ -53,17 +57,20 @@ use PWCC\VeryBasicSEO\Robots;
 use PWCC\VeryBasicSEO\Schema;
 use PWCC\VeryBasicSEO\Settings;
 use PWCC\VeryBasicSEO\Social;
+use PWCC\VeryBasicSEO\Terms;
 use PWCC\VeryBasicSEO\Titles;
 use WP_Error;
 use WP_Post;
 use WP_REST_Request;
+use WP_Taxonomy;
+use WP_Term;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit; // Exit if accessed directly.
 }
 
 /**
- * Name of the plugin's field in a post's REST API response.
+ * Name of the plugin's field in a post's or term's REST API response.
  *
  * @var string
  */
@@ -74,6 +81,7 @@ const FIELD_NAME = 'very_basic_seo';
  */
 function bootstrap() {
 	add_action( 'rest_api_init', __NAMESPACE__ . '\\register_post_fields' );
+	add_action( 'rest_api_init', __NAMESPACE__ . '\\register_term_fields' );
 }
 
 /**
@@ -161,7 +169,11 @@ function get_post_field_schema() {
 				'type'        => 'object',
 				'context'     => $public,
 				'properties'  => array(
-					'raw'      => get_robots_raw_schema(),
+					'raw'      => get_robots_raw_schema(
+						__( 'The robots directives the post sets itself.', 'very-basic-seo' ),
+						/* translators: %s: Name of a robots directive, eg noindex. */
+						__( 'Whether the post adds the %s directive: true to add it, false to override the directive it would otherwise be given, null to follow it.', 'very-basic-seo' )
+					),
 					'rendered' => array(
 						'description' => __( 'The robots directives rendered for the post, as the robots meta tag holds them.', 'very-basic-seo' ),
 						'type'        => 'string',
@@ -329,31 +341,36 @@ function is_editing_post( $post_id, $request ) {
 }
 
 /**
- * Get the schema of the robots directives a post sets itself.
+ * Get the schema of the robots directives a post or term sets itself.
  *
- * Only the directives a post can set are accepted, so a request writing one
- * the plugin does not store is rejected rather than quietly ignored. A
- * request writes the directives it names and leaves the rest as they are.
+ * Only the directives it can set are accepted, so a request writing one the
+ * plugin does not store is rejected rather than quietly ignored. A request
+ * writes the directives it names and leaves the rest as they are.
  *
+ * @param string        $description           Description of the setting.
+ * @param string        $directive_description Description of one directive, with a
+ *                                             `%s` placeholder for its name.
+ * @param string[]|null $directives            Optional. The directives accepted.
+ *                                             Default the directives a post can set.
  * @return array The schema.
  */
-function get_robots_raw_schema() {
+function get_robots_raw_schema( $description, $directive_description, $directives = null ) {
 	$properties = array();
 
-	foreach ( array_keys( Robots\POST_SETTINGS ) as $directive ) {
+	if ( null === $directives ) {
+		$directives = array_keys( Robots\POST_SETTINGS );
+	}
+
+	foreach ( $directives as $directive ) {
 		$properties[ $directive ] = array(
-			'description' => sprintf(
-				/* translators: %s: Name of a robots directive, eg noindex. */
-				__( 'Whether the post adds the %s directive: true to add it, false to override the directive it would otherwise be given, null to follow it.', 'very-basic-seo' ),
-				$directive
-			),
+			'description' => sprintf( $directive_description, $directive ),
 			'type'        => array( 'boolean', 'null' ),
 			'context'     => array( 'edit' ),
 		);
 	}
 
 	return array(
-		'description'          => __( 'The robots directives the post sets itself.', 'very-basic-seo' ),
+		'description'          => $description,
 		'type'                 => 'object',
 		'context'              => array( 'edit' ),
 		'properties'           => $properties,
@@ -395,11 +412,13 @@ function get_written_value( $value, $key ) {
 /**
  * Get the robots directives a request writes.
  *
- * @param mixed $raw The raw robots setting in the request.
+ * @param mixed         $raw        The raw robots setting in the request.
+ * @param string[]|null $directives Optional. The directives that can be set.
+ *                                  Default the directives a post can set.
  * @return array|WP_Error The directives to write, keyed by directive, or an
- *                        error if the request writes one the post can not set.
+ *                        error if the request writes one that can not be set.
  */
-function get_written_directives( $raw ) {
+function get_written_directives( $raw, $directives = null ) {
 	if ( null === $raw ) {
 		return array();
 	}
@@ -407,18 +426,22 @@ function get_written_directives( $raw ) {
 	if ( ! is_array( $raw ) ) {
 		return new WP_Error(
 			'very_basic_seo_invalid_robots',
-			__( 'The robots setting must be an object of the directives the post sets.', 'very-basic-seo' ),
+			__( 'The robots setting must be an object of the directives that are set.', 'very-basic-seo' ),
 			array( 'status' => 400 )
 		);
 	}
 
+	if ( null === $directives ) {
+		$directives = array_keys( Robots\POST_SETTINGS );
+	}
+
 	foreach ( $raw as $directive => $set ) {
-		if ( ! isset( Robots\POST_SETTINGS[ $directive ] ) ) {
+		if ( ! in_array( $directive, $directives, true ) ) {
 			return new WP_Error(
 				'very_basic_seo_invalid_robots',
 				sprintf(
 					/* translators: %s: Name of a robots directive, eg noindex. */
-					__( 'The %s directive is not one the post can set.', 'very-basic-seo' ),
+					__( 'The %s directive is not one that can be set.', 'very-basic-seo' ),
 					$directive
 				),
 				array( 'status' => 400 )
@@ -621,4 +644,269 @@ function get_written_social_values( $social ) {
 	}
 
 	return $written;
+}
+
+/**
+ * Register the plugin's field for the supported taxonomies.
+ */
+function register_term_fields() {
+	foreach ( Settings\get_supported_taxonomies() as $taxonomy ) {
+		register_rest_field(
+			get_taxonomy_object_type( $taxonomy ),
+			FIELD_NAME,
+			array(
+				'get_callback'    => __NAMESPACE__ . '\\get_term_field',
+				'update_callback' => __NAMESPACE__ . '\\update_term_field',
+				'schema'          => get_term_field_schema(),
+			)
+		);
+	}
+}
+
+/**
+ * Get the object type a taxonomy's REST API fields are registered for.
+ *
+ * A term's fields are registered for the title of its endpoint's schema,
+ * which is not always the taxonomy's name: Core titles the tag endpoint
+ * `tag` rather than `post_tag`, and a taxonomy serving its own controller
+ * names its own.
+ *
+ * @param string $taxonomy Taxonomy name.
+ * @return string The object type, the taxonomy's name if its endpoint does
+ *                not name one.
+ */
+function get_taxonomy_object_type( $taxonomy ) {
+	$object = get_taxonomy( $taxonomy );
+
+	if ( ! $object instanceof WP_Taxonomy ) {
+		return $taxonomy;
+	}
+
+	$controller = $object->get_rest_controller();
+
+	if ( ! $controller ) {
+		return $taxonomy;
+	}
+
+	$schema = $controller->get_item_schema();
+
+	return isset( $schema['title'] ) && is_string( $schema['title'] ) ? $schema['title'] : $taxonomy;
+}
+
+/**
+ * Get the schema of the plugin's term field.
+ *
+ * A term stores the settings of `Terms\get_term_settings()`: its title, its
+ * description and its robots directives. The rest of a post's settings, eg
+ * its structured data type, are a post's alone.
+ *
+ * @return array The schema.
+ */
+function get_term_field_schema() {
+	$public = array( 'view', 'edit' );
+
+	return array(
+		'description' => __( 'Very Basic SEO\'s settings for the term.', 'very-basic-seo' ),
+		'type'        => 'object',
+		'context'     => $public,
+
+		/*
+		 * The field is validated and sanitized as it is saved, as it is for a
+		 * post: a title is accepted as a string as well as an object, and the
+		 * values that are only rendered are ignored rather than rejected.
+		 */
+		'arg_options' => array(
+			'validate_callback' => null,
+			'sanitize_callback' => null,
+		),
+		'properties'  => array(
+			'title'       => array(
+				'description' => __( 'The term\'s SEO title.', 'very-basic-seo' ),
+				'type'        => 'object',
+				'context'     => $public,
+				'properties'  => array(
+					'raw'      => array(
+						'description' => __( 'The title template of the term, as it is written, with its placeholders intact. An empty string for the taxonomy\'s title.', 'very-basic-seo' ),
+						'type'        => 'string',
+						'context'     => array( 'edit' ),
+					),
+					'rendered' => array(
+						'description' => __( 'The document title rendered for the term\'s archive, with its placeholders replaced.', 'very-basic-seo' ),
+						'type'        => 'string',
+						'context'     => $public,
+						'readonly'    => true,
+					),
+				),
+			),
+			'description' => array(
+				'description' => __( 'The term\'s meta description.', 'very-basic-seo' ),
+				'type'        => 'object',
+				'context'     => $public,
+				'properties'  => array(
+					'raw'      => array(
+						'description' => __( 'The description template of the term, as it is written, with its placeholders intact. An empty string for the term\'s own description, then the taxonomy\'s.', 'very-basic-seo' ),
+						'type'        => 'string',
+						'context'     => array( 'edit' ),
+					),
+					'rendered' => array(
+						'description' => __( 'The meta description rendered for the term\'s archive, with its placeholders replaced.', 'very-basic-seo' ),
+						'type'        => 'string',
+						'context'     => $public,
+						'readonly'    => true,
+					),
+				),
+			),
+			'robots'      => array(
+				'description' => __( 'Whether search engines should index the term\'s archive.', 'very-basic-seo' ),
+				'type'        => 'object',
+				'context'     => $public,
+				'properties'  => array(
+					'raw'      => get_robots_raw_schema(
+						__( 'The robots directives the term sets itself.', 'very-basic-seo' ),
+						/* translators: %s: Name of a robots directive, eg noindex. */
+						__( 'Whether the term adds the %s directive: true to add it, false to override the directive it would otherwise be given, null to follow it.', 'very-basic-seo' ),
+						Robots\get_term_directives()
+					),
+					'rendered' => array(
+						'description' => __( 'The robots directives rendered for the term\'s archive, as the robots meta tag holds them.', 'very-basic-seo' ),
+						'type'        => 'string',
+						'context'     => $public,
+						'readonly'    => true,
+					),
+				),
+			),
+		),
+	);
+}
+
+/**
+ * Get the plugin's settings for a term, as the REST API sends them.
+ *
+ * @param array           $term       The term, as prepared for the response.
+ * @param string          $field_name Name of the field.
+ * @param WP_REST_Request $request    The request.
+ * @return array The plugin's settings for the term.
+ */
+function get_term_field( $term, $field_name, $request = null ) {
+	$term_id = isset( $term['id'] ) ? (int) $term['id'] : 0;
+	$object  = $term_id ? get_term( $term_id ) : null;
+
+	if ( ! $object instanceof WP_Term ) {
+		$object = null;
+	}
+
+	$data = array(
+		'title'       => array(
+			'rendered' => $object ? Titles\get_term_title( $object ) : '',
+		),
+		'description' => array(
+			'rendered' => $object ? MetaDescription\get_term_description_text( $object ) : '',
+		),
+		'robots'      => array(
+			'rendered' => $object ? Robots\get_rendered_term_robots( $object ) : '',
+		),
+	);
+
+	if ( ! $object || ! is_editing_term( $term_id, $request ) ) {
+		return $data;
+	}
+
+	$data['title']['raw']       = Terms\get_term_setting( $object, 'title' );
+	$data['description']['raw'] = Terms\get_term_setting( $object, 'description' );
+	$data['robots']['raw']      = Robots\get_term_robots_settings( $object );
+
+	return $data;
+}
+
+/**
+ * Whether a response is being prepared for a user editing the term.
+ *
+ * @param int                  $term_id The term ID.
+ * @param WP_REST_Request|null $request The request.
+ * @return bool Whether the user is editing the term.
+ */
+function is_editing_term( $term_id, $request ) {
+	if ( ! $request instanceof WP_REST_Request || 'edit' !== $request['context'] ) {
+		return false;
+	}
+
+	return current_user_can( 'edit_term', $term_id );
+}
+
+/**
+ * Save the plugin's settings for a term from a REST API request.
+ *
+ * The rendered values are read only: only the raw values are stored. The
+ * request is checked before any of it is saved, so an invalid setting does
+ * not leave the term half written.
+ *
+ * @param mixed   $value The field's value in the request.
+ * @param WP_Term $term  The term being updated.
+ * @return true|WP_Error True on success, an error if the request can not be saved.
+ */
+function update_term_field( $value, $term ) {
+	$title       = get_written_value( $value, 'title' );
+	$description = get_written_value( $value, 'description' );
+	$robots      = get_written_value( $value, 'robots' );
+
+	if ( ! $title && ! $description && ! $robots ) {
+		return true;
+	}
+
+	if ( ! $term instanceof WP_Term || ! current_user_can( 'edit_term', $term->term_id ) ) {
+		return new WP_Error(
+			'very_basic_seo_cannot_edit',
+			__( 'Sorry, you are not allowed to edit the SEO settings of this term.', 'very-basic-seo' ),
+			array( 'status' => rest_authorization_required_code() )
+		);
+	}
+
+	// Null is the setting's default, as it is for term meta.
+	if ( $title && null === $title[0] ) {
+		$title[0] = '';
+	}
+
+	if ( $description && null === $description[0] ) {
+		$description[0] = '';
+	}
+
+	if ( $title && ! is_string( $title[0] ) ) {
+		return new WP_Error(
+			'very_basic_seo_invalid_title',
+			__( 'The SEO title must be a string.', 'very-basic-seo' ),
+			array( 'status' => 400 )
+		);
+	}
+
+	if ( $description && ! is_string( $description[0] ) ) {
+		return new WP_Error(
+			'very_basic_seo_invalid_description',
+			__( 'The meta description must be a string.', 'very-basic-seo' ),
+			array( 'status' => 400 )
+		);
+	}
+
+	$directives = $robots ? get_written_directives( $robots[0], Robots\get_term_directives() ) : array();
+
+	if ( is_wp_error( $directives ) ) {
+		return $directives;
+	}
+
+	/*
+	 * A setting left empty is not stored, so a value that is not stored is not
+	 * a failure: see `Terms\prevent_storing_default()`.
+	 */
+	if ( $title ) {
+		update_term_meta( $term->term_id, Terms\get_setting_meta_key( 'title' ), $title[0] );
+	}
+
+	if ( $description ) {
+		update_term_meta( $term->term_id, Terms\get_setting_meta_key( 'description' ), $description[0] );
+	}
+
+	foreach ( $directives as $directive => $set ) {
+		Robots\set_term_robots_setting( $term->term_id, $directive, $set );
+	}
+
+	return true;
 }
