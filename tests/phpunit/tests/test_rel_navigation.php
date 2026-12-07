@@ -159,6 +159,84 @@ class Test_Rel_Navigation extends Test_Case {
 	}
 
 	/**
+	 * Test rel navigation while paged archives are hidden from search engines.
+	 *
+	 * A link is only rendered when it points at the first page, which is the
+	 * only page of an archive offered to search engines.
+	 *
+	 * @dataProvider data_rel_navigation_noindexed_paged_archives
+	 *
+	 * @param string       $path          Path to request.
+	 * @param string|false $expected_prev Expected prev path, false for no link.
+	 * @param string|false $expected_next Expected next path, false for no link.
+	 */
+	public function test_rel_navigation_noindexed_paged_archives( $path, $expected_prev, $expected_next ) {
+		$this->set_option( 'very_basic_seo', array( 'noindex_paged_archives' => true ) );
+		$this->go_to( home_url( $this->replace_id_placeholders( $path ) ) );
+
+		$this->assert_rel_navigation( $expected_prev, $expected_next );
+	}
+
+	/**
+	 * Data provider for test_rel_navigation_noindexed_paged_archives.
+	 *
+	 * @return array[] Test data.
+	 */
+	public function data_rel_navigation_noindexed_paged_archives() {
+		return array(
+			// The first page does not point at the pages that are hidden.
+			'home'                      => array( '/', false, false ),
+			'category'                  => array( '/category/rel-cat/', false, false ),
+			'author'                    => array( '/author/rel-author/', false, false ),
+			'post type archive'         => array( '/vbs-rel-archives/', false, false ),
+			'month'                     => array( '/2025/06/', false, false ),
+
+			// The second page keeps the link back to the first.
+			'home, page 2'              => array( '/page/2/', '/', false ),
+			'category, page 2'          => array( '/category/rel-cat/page/2/', '/category/rel-cat/', false ),
+			'tag, page 2'               => array( '/tag/rel-tag/page/2/', '/tag/rel-tag/', false ),
+			'post format, page 2'       => array( '/type/aside/page/2/', '/type/aside/', false ),
+			'author, page 2'            => array( '/author/rel-author/page/2/', '/author/rel-author/', false ),
+			'post type archive, page 2' => array( '/vbs-rel-archives/page/2/', '/vbs-rel-archives/', false ),
+			'month, page 2'             => array( '/2025/06/page/2/', '/2025/06/', false ),
+
+			// The pages after it point nowhere: both of their links are hidden.
+			'home, page 3'              => array( '/page/3/', false, false ),
+			'home, last page'           => array( '/page/4/', false, false ),
+			'category, last page'       => array( '/category/rel-cat/page/3/', false, false ),
+			'author, last page'         => array( '/author/rel-author/page/3/', false, false ),
+			'month, page 3'             => array( '/2025/06/page/3/', false, false ),
+
+			// The pages of a post are not an archive, and are left as they are.
+			'paged post'                => array( '/2025/06/15/rel-paged-post/', false, '/2025/06/15/rel-paged-post/2/' ),
+			'paged post, page 2'        => array( '/2025/06/15/rel-paged-post/2/', '/2025/06/15/rel-paged-post/', '/2025/06/15/rel-paged-post/3/' ),
+			'paged post, last page'     => array( '/2025/06/15/rel-paged-post/3/', '/2025/06/15/rel-paged-post/2/', false ),
+			'paged page, page 2'        => array( '/rel-paged-page/2/', '/rel-paged-page/', '/rel-paged-page/3/' ),
+		);
+	}
+
+	/**
+	 * Test the links removed for a hidden archive can be filtered back.
+	 */
+	public function test_noindexed_paged_archive_links_can_be_filtered_back() {
+		$this->set_option( 'very_basic_seo', array( 'noindex_paged_archives' => true ) );
+
+		add_filter(
+			'very_basic_seo_rel_navigation_links',
+			static function () {
+				return array(
+					'prev' => home_url( '/page/2/' ),
+					'next' => home_url( '/page/4/' ),
+				);
+			}
+		);
+
+		$this->go_to( home_url( '/page/3/' ) );
+
+		$this->assert_rel_navigation( '/page/2/', '/page/4/' );
+	}
+
+	/**
 	 * Test rel navigation with the latest posts shown on the front page.
 	 *
 	 * @dataProvider data_rel_navigation

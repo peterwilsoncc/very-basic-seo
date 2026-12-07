@@ -2,12 +2,18 @@
 /**
  * Very Basic SEO: rel="prev" and rel="next" navigation links.
  *
+ * An archive hidden past its first page is not linked to: while the
+ * `noindex_paged_archives` setting is on, an archive renders a navigation
+ * link only when it points at the first page, which is the only page offered
+ * to search engines. See `remove_noindexed_archive_links()`.
+ *
  * @package VeryBasicSEO
  */
 
 namespace PWCC\VeryBasicSEO\RelNavigation;
 
 use PWCC\VeryBasicSEO\Canonical;
+use PWCC\VeryBasicSEO\Settings;
 use WP_Post;
 
 use function PWCC\VeryBasicSEO\prepare_output_url;
@@ -147,6 +153,40 @@ function get_archive_rel_navigation( $links, $archive ) {
 
 	if ( $paged < $max_pages ) {
 		$links['next'] = Canonical\add_pagination_to_url( $archive['base_url'], $paged + 1 );
+	}
+
+	return remove_noindexed_archive_links( $links, $paged );
+}
+
+/**
+ * Remove the links of an archive hidden past its first page.
+ *
+ * While the `noindex_paged_archives` setting is on, every page of an archive
+ * after the first is noindexed, so a link is only rendered when it points at
+ * the first page: there is nothing to gain from pointing a search engine at a
+ * page it is asked not to index.
+ *
+ * That leaves the first page without its `rel="next"`, the second page with
+ * its `rel="prev"` alone, and the pages after it with neither. The links are
+ * removed before the filter, so a site can put them back.
+ *
+ * The pages of a post are not archives, and are left as they are: the setting
+ * does not hide them, see `Robots\is_paged_archive_noindexed()`.
+ *
+ * @param array $links The navigation URLs.
+ * @param int   $paged Number of the page being viewed.
+ * @return array The navigation URLs.
+ */
+function remove_noindexed_archive_links( $links, $paged ) {
+	if ( ! Settings\get_setting( 'noindex_paged_archives' ) ) {
+		return $links;
+	}
+
+	// The next page is never the first.
+	$links['next'] = false;
+
+	if ( $paged > 2 ) {
+		$links['prev'] = false;
 	}
 
 	return $links;
