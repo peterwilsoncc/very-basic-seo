@@ -31,7 +31,6 @@ if ( ! defined( 'ABSPATH' ) ) {
  *
  * @var string
  */
-// phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- The name of a meta key, not a query.
 const POST_META_KEY = '_very_basic_seo_schema_type';
 
 /**
