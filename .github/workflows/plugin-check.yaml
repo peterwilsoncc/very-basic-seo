@@ -17,5 +17,6 @@ jobs:
     - name: Run plugin check
       uses: wordpress/plugin-check-action@v1
       with:
+        ignore-codes: "missing_direct_file_access_protection" # Namespaces and detailed file headers confuse this sniff.
         exclude-directories: ".github,bin,tests"
         exclude-files: ".editorconfig,.gitattributes,.gitignore,.nvmrc,.wordpress-version-checker.json,phpcs.xml.dist,phpunit.xml.dist,readme.md"
