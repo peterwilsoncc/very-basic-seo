@@ -63,10 +63,9 @@ if ( ! defined( 'ABSPATH' ) ) {
  */
 const POST_SETTINGS = array(
 	'noindex' => array(
-		// phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- The name of a meta key, not a query.
-		'meta_key' => '_very_basic_seo_robots_noindex',
-		'set'      => 'noindex',
-		'unset'    => 'index',
+		'meta_key_name' => '_very_basic_seo_robots_noindex',
+		'set'           => 'noindex',
+		'unset'         => 'index',
 	),
 );
 
@@ -107,7 +106,7 @@ function get_directive_storage( $directive ) {
 function get_directive_meta_key( $directive ) {
 	$storage = get_directive_storage( $directive );
 
-	return isset( $storage['meta_key'] ) ? $storage['meta_key'] : '';
+	return isset( $storage['meta_key_name'] ) ? $storage['meta_key_name'] : '';
 }
 
 /**
@@ -118,7 +117,7 @@ function get_directive_meta_key( $directive ) {
  */
 function get_meta_key_directive( $meta_key ) {
 	foreach ( POST_SETTINGS as $directive => $storage ) {
-		if ( $storage['meta_key'] === $meta_key ) {
+		if ( $storage['meta_key_name'] === $meta_key ) {
 			return $directive;
 		}
 	}
@@ -262,7 +261,7 @@ function register_robots_meta() {
 		foreach ( POST_SETTINGS as $storage ) {
 			register_post_meta(
 				$post_type,
-				$storage['meta_key'],
+				$storage['meta_key_name'],
 				array(
 					'type'              => 'string',
 					'description'       => sprintf(
@@ -522,7 +521,7 @@ function set_post_robots_setting( $post_id, $directive, $set ) {
 		$value = $set ? $storage['set'] : $storage['unset'];
 	}
 
-	update_post_meta( $post_id, $storage['meta_key'], $value );
+	update_post_meta( $post_id, $storage['meta_key_name'], $value );
 
 	return true;
 }

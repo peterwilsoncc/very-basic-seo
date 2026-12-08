@@ -268,9 +268,9 @@ class Test_Robots extends Test_Case {
 	 * @param array  $storage   How the directive is stored.
 	 */
 	public function test_every_directive_is_stored( $directive, $storage ) {
-		$this->assertSameSets( array( 'meta_key', 'set', 'unset' ), array_keys( $storage ), 'A directive should say how it is stored.' );
+		$this->assertSameSets( array( 'meta_key_name', 'set', 'unset' ), array_keys( $storage ), 'A directive should say how it is stored.' );
 		$this->assertNotSame( $storage['set'], $storage['unset'], 'A directive set and overridden should be stored differently.' );
-		$this->assertSame( $directive, Robots\get_meta_key_directive( $storage['meta_key'] ), 'The meta key should be the directive\'s own.' );
+		$this->assertSame( $directive, Robots\get_meta_key_directive( $storage['meta_key_name'] ), 'The meta key should be the directive\'s own.' );
 		$this->assertSameSets( array( $storage['set'], $storage['unset'] ), Robots\get_directive_values( $directive ), 'The stored values should be the directive set and overridden.' );
 	}
 

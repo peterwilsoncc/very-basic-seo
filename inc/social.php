@@ -109,39 +109,32 @@ const IMAGE_HEIGHT = 630;
  */
 const POST_SETTINGS = array(
 	'og_title'            => array(
-		// phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- The name of a meta key, not a query.
-		'meta_key' => '_very_basic_seo_og_title',
-		'type'     => 'template',
+		'meta_key_name' => '_very_basic_seo_og_title',
+		'type'          => 'template',
 	),
 	'og_description'      => array(
-		// phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- The name of a meta key, not a query.
-		'meta_key' => '_very_basic_seo_og_description',
-		'type'     => 'template',
+		'meta_key_name' => '_very_basic_seo_og_description',
+		'type'          => 'template',
 	),
 	'og_image'            => array(
-		// phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- The name of a meta key, not a query.
-		'meta_key' => '_very_basic_seo_og_image',
-		'type'     => 'image',
+		'meta_key_name' => '_very_basic_seo_og_image',
+		'type'          => 'image',
 	),
 	'twitter_card'        => array(
-		// phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- The name of a meta key, not a query.
-		'meta_key' => '_very_basic_seo_twitter_card',
-		'type'     => 'card',
+		'meta_key_name' => '_very_basic_seo_twitter_card',
+		'type'          => 'card',
 	),
 	'twitter_title'       => array(
-		// phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- The name of a meta key, not a query.
-		'meta_key' => '_very_basic_seo_twitter_title',
-		'type'     => 'template',
+		'meta_key_name' => '_very_basic_seo_twitter_title',
+		'type'          => 'template',
 	),
 	'twitter_description' => array(
-		// phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- The name of a meta key, not a query.
-		'meta_key' => '_very_basic_seo_twitter_description',
-		'type'     => 'template',
+		'meta_key_name' => '_very_basic_seo_twitter_description',
+		'type'          => 'template',
 	),
 	'twitter_image'       => array(
-		// phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- The name of a meta key, not a query.
-		'meta_key' => '_very_basic_seo_twitter_image',
-		'type'     => 'image',
+		'meta_key_name' => '_very_basic_seo_twitter_image',
+		'type'          => 'image',
 	),
 );
 
@@ -187,7 +180,7 @@ function get_setting_storage( $setting ) {
 function get_setting_meta_key( $setting ) {
 	$storage = get_setting_storage( $setting );
 
-	return isset( $storage['meta_key'] ) ? $storage['meta_key'] : '';
+	return isset( $storage['meta_key_name'] ) ? $storage['meta_key_name'] : '';
 }
 
 /**
@@ -198,7 +191,7 @@ function get_setting_meta_key( $setting ) {
  */
 function get_meta_key_setting( $meta_key ) {
 	foreach ( POST_SETTINGS as $setting => $storage ) {
-		if ( $storage['meta_key'] === $meta_key ) {
+		if ( $storage['meta_key_name'] === $meta_key ) {
 			return $setting;
 		}
 	}
@@ -231,7 +224,7 @@ function register_social_meta() {
 		foreach ( POST_SETTINGS as $setting => $storage ) {
 			register_post_meta(
 				$post_type,
-				$storage['meta_key'],
+				$storage['meta_key_name'],
 				array(
 					'type'              => 'image' === $storage['type'] ? 'integer' : 'string',
 					'description'       => get_setting_description( $setting ),

@@ -117,13 +117,13 @@ function filter_term_clauses( $clauses, $taxonomies, $args ) {
 	if ( ! empty( $args[ EXCLUDE_NOINDEXED_QUERY_VAR ] ) ) {
 		$clauses['where'] .= $wpdb->prepare(
 			" AND NOT EXISTS ( SELECT 1 FROM {$wpdb->termmeta} AS very_basic_seo_robots WHERE very_basic_seo_robots.term_id = t.term_id AND very_basic_seo_robots.meta_key = %s AND very_basic_seo_robots.meta_value = %s )",
-			$noindex['meta_key'],
+			$noindex['meta_key_name'],
 			$noindex['set']
 		);
 	} elseif ( ! empty( $args[ INCLUDE_INDEXED_QUERY_VAR ] ) ) {
 		$clauses['where'] .= $wpdb->prepare(
 			" AND EXISTS ( SELECT 1 FROM {$wpdb->termmeta} AS very_basic_seo_robots WHERE very_basic_seo_robots.term_id = t.term_id AND very_basic_seo_robots.meta_key = %s AND very_basic_seo_robots.meta_value = %s )",
-			$noindex['meta_key'],
+			$noindex['meta_key_name'],
 			$noindex['unset']
 		);
 	}

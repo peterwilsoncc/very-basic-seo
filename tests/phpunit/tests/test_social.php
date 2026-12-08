@@ -667,7 +667,7 @@ class Test_Social extends Test_Case {
 	public function test_meta_keys() {
 		$this->assertSameSetsWithIndex(
 			self::META_KEYS,
-			wp_list_pluck( Social\POST_SETTINGS, 'meta_key' )
+			wp_list_pluck( Social\POST_SETTINGS, 'meta_key_name' )
 		);
 	}
 

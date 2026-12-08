@@ -1243,7 +1243,7 @@ class Test_Rest extends Test_Case {
 		$data = $this->get_post_via_rest( $post_id, $context, $user_id );
 
 		foreach ( Social\POST_SETTINGS as $storage ) {
-			$this->assertArrayNotHasKey( $storage['meta_key'], $data['meta'] );
+			$this->assertArrayNotHasKey( $storage['meta_key_name'], $data['meta'] );
 		}
 	}
 
