@@ -2,6 +2,8 @@
 /**
  * Very Basic SEO: Open Graph and card tags.
  *
+ * @package VeryBasicSEO
+ *
  * Renders the tags the social networks read when a page is shared, from the
  * data the plugin already renders the page with:
  *
@@ -54,11 +56,13 @@
  * REST API field, see `inc/rest.php`. The titles and descriptions are
  * templates, as the post's SEO title is: their placeholders are replaced with
  * the data of the request being rendered, and HTML is removed last.
- *
- * @package VeryBasicSEO
  */
 
 namespace PWCC\VeryBasicSEO\Social;
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit; // Exit if accessed directly.
+}
 
 use PWCC\VeryBasicSEO\Canonical;
 use PWCC\VeryBasicSEO\MetaDescription;
@@ -70,10 +74,6 @@ use PWCC\VeryBasicSEO\Titles;
 use WP_Post;
 
 use function PWCC\VeryBasicSEO\prepare_output_url;
-
-if ( ! defined( 'ABSPATH' ) ) {
-	exit; // Exit if accessed directly.
-}
 
 /**
  * Name of the image size a page is shared at.

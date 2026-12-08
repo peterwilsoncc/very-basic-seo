@@ -2,6 +2,8 @@
 /**
  * Very Basic SEO: The REST API.
  *
+ * @package VeryBasicSEO
+ *
  * The plugin's settings for a post are in a `very_basic_seo` field of the
  * post's REST API response, rather than in its meta. The settings of a term
  * are in a field of the same name and shape on the term's response, holding
@@ -46,11 +48,13 @@
  * to a response, so the template travels with the capability to write it
  * rather than with the context it was asked for. A term's raw settings are
  * checked the same way, against `edit_term`.
- *
- * @package VeryBasicSEO
  */
 
 namespace PWCC\VeryBasicSEO\Rest;
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit; // Exit if accessed directly.
+}
 
 use PWCC\VeryBasicSEO\MetaDescription;
 use PWCC\VeryBasicSEO\Robots;
@@ -64,10 +68,6 @@ use WP_Post;
 use WP_REST_Request;
 use WP_Taxonomy;
 use WP_Term;
-
-if ( ! defined( 'ABSPATH' ) ) {
-	exit; // Exit if accessed directly.
-}
 
 /**
  * Name of the plugin's field in a post's or term's REST API response.
