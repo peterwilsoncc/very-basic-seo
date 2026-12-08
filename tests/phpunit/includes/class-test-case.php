@@ -19,6 +19,7 @@ use WP_UnitTestCase;
  * - Replacing fixture ID placeholders in paths.
  * - Parsing the link tags rendered by `wp_head`.
  * - Capturing redirects and response headers.
+ * - Resetting the sitemaps server.
  *
  * Test classes define their fixture IDs in their own `$ids` property, the
  * helpers access them via `static::$ids`.
@@ -106,6 +107,14 @@ abstract class Test_Case extends WP_UnitTestCase {
 	 * Runs during set up, after the permalink structure is set.
 	 */
 	public function register_post_types() {
+	}
+
+	/**
+	 * Reset the sitemaps server.
+	 */
+	public function reset_sitemap_server() {
+		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- Resetting Core's sitemaps server.
+		$GLOBALS['wp_sitemaps'] = null;
 	}
 
 	/**

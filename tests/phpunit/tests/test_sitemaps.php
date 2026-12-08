@@ -39,8 +39,7 @@ class Test_Sitemaps extends Test_Case {
 	 * Reset the sitemaps server after each test.
 	 */
 	public function tear_down() {
-		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- Resetting Core's sitemaps server.
-		$GLOBALS['wp_sitemaps'] = null;
+		$this->reset_sitemap_server();
 		parent::tear_down();
 	}
 
@@ -53,8 +52,7 @@ class Test_Sitemaps extends Test_Case {
 	 * @return \WP_Sitemaps The sitemaps server.
 	 */
 	public function get_sitemaps_server() {
-		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- Resetting Core's sitemaps server.
-		$GLOBALS['wp_sitemaps'] = null;
+		$this->reset_sitemap_server();
 		return wp_sitemaps_get_server();
 	}
 
