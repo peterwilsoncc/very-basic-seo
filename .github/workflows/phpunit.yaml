@@ -16,6 +16,38 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  build:
+    # The editor script and stylesheet are enqueued from the build directory,
+    # which isn't committed, so without a build the tests covering the assets
+    # the plugin actually ships are skipped. Build once and share it with each
+    # PHPUnit job rather than building in every one of them.
+    name: Build
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Checkout
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+    - name: Setup Node
+      uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      with:
+        node-version-file: '.nvmrc'
+        cache: npm
+
+    - name: npm install
+      run: npm ci
+
+    - name: Build
+      run: npm run build
+
+    - name: Upload build
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: build
+        path: build/
+        if-no-files-found: error
+        retention-days: 1
+
   build-matrix:
     name: Build WP/PHP Matrix
     runs-on: ubuntu-latest
@@ -54,7 +86,7 @@ jobs:
           echo "matrix=$(jq -c . <<< "$matrix")" >> "$GITHUB_OUTPUT"
 
   phpunit:
-    needs: build-matrix
+    needs: [ 'build', 'build-matrix' ]
     name: WP ${{ matrix.wp-version }} / PHP ${{ matrix.php-version }}
     strategy:
       matrix: ${{ fromJSON(needs.build-matrix.outputs.matrix) }}
@@ -71,7 +103,7 @@ jobs:
     # required status check will not need to be updated when matrix items change.
     name: PHPUnit Required Status Checks
     runs-on: 'ubuntu-24.04'
-    needs: [ 'build-matrix', 'phpunit' ]
+    needs: [ 'build', 'build-matrix', 'phpunit' ]
     if: ${{ always() }}
     steps:
       - name: Detect any failing status checks

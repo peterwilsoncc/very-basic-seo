@@ -28,6 +28,15 @@ jobs:
     - name: Checkout
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+    # Built by the `build` job of the calling workflow and shared with every
+    # matrix entry, so the tests covering the enqueued editor assets run here
+    # rather than being skipped for want of a build.
+    - name: Download build
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: build
+        path: build/
+
     - name: Set standard Composer cache directories
       run: |
         composer config -g cache-dir "${{ env.COMPOSER_CACHE }}"
