@@ -1,0 +1,81 @@
+name: 'Build Branch'
+
+# Builds each new commit of `main` on to the orphan `build` branch, which
+# holds the plugin as it is shipped: the files of `npm run plugin-zip`,
+# including the editor assets built from `src/`.
+#
+# The work is done by `bin/build-branch.sh`, which commits one build for each
+# commit of `main`, in order, and names the commit each was built from.
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+# One run at a time: each run appends to the build branch and pushes it.
+concurrency:
+  group: build-branch
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  build-branch:
+    name: 'Build each commit of main'
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Checkout
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        # The whole history, and every branch: each commit of `main` is built
+        # in turn, and the build branch is committed to.
+        fetch-depth: 0
+
+    - name: Cache npm downloads
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.npm
+        key: npm-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+        restore-keys: |
+          npm-${{ runner.os }}-
+
+    - name: Configure git
+      run: |
+        git config --global user.name "github-actions[bot]"
+        git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+    # A login shell so the runner's nvm is on the PATH: the script sets up the
+    # node version of each commit's own .nvmrc, which `actions/setup-node`
+    # cannot do from a single step.
+    - name: Build the commits
+      shell: bash -leo pipefail {0}
+      run: bash bin/build-branch.sh
+
+    # Run even where a commit failed to build, so the commits built before it
+    # are not built again by the next run. The job still fails.
+    - name: Push the build branch
+      if: ${{ !cancelled() }}
+      run: |
+        if ! git show-ref --verify --quiet refs/heads/build; then
+          echo "There is no local build branch, nothing to push."
+          exit 0
+        fi
+
+        # Compare the commits rather than the trees: a commit of main that
+        # changes nothing the plugin ships is built as an empty commit.
+        if [ "$(git rev-parse refs/heads/build)" = "$(git rev-parse refs/remotes/origin/build)" ]; then
+          echo "The build branch has not moved, nothing to push."
+          exit 0
+        fi
+
+        git push origin build:build
+
+    - name: Log the build branch
+      if: ${{ !cancelled() }}
+      run: |
+        if git show-ref --verify --quiet refs/heads/build; then
+          git log --format='%h %ad %s' --date=short -10 build
+        fi
