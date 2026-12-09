@@ -1,5 +1,6 @@
 # Build files.
 /build/
+/very-basic-seo.zip
 
 # Local configuration overrides.
 /phpcs.xml
