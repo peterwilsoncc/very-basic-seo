@@ -1,0 +1,13 @@
+# Local configuration overrides.
+/phpcs.xml
+/phpunit.xml
+
+# Dependecies.
+/vendor/
+/node_modules/
+/composer.json
+/composer.lock
+
+# Misc.
+/.phpunit.result.cache
+.DS_Store
