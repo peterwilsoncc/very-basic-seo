@@ -4,6 +4,17 @@
  * Built to build/editor.css by `npm run build`.
  */
 
+/*
+ * One height for the modal, whichever tab is open.
+ *
+ * Each modal tab holds different amounts of contents, this ensures they
+ * are all the same height to avoid the modal's height changing as the user
+ * switches tabs.
+ */
+.very-basic-seo-modal {
+	height: 1000px;
+}
+
 .very-basic-seo-modal__panel {
 	padding-top: 8px;
 }
