@@ -11,7 +11,8 @@
 		"lint:js": "wp-scripts lint-js",
 		"test:unit": "wp-scripts test-unit-js",
 		"format": "wp-scripts format src",
-		"packages-update": "wp-scripts packages-update"
+		"packages-update": "wp-scripts packages-update",
+		"plugin-zip": "npm run build; wp-scripts plugin-zip"
 	},
 	"devDependencies": {
 		"@wordpress/scripts": "^37.2.0",
