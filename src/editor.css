@@ -1,0 +1,489 @@
+/**
+ * Very Basic SEO: Block editor styles.
+ *
+ * Built to build/editor.css by `npm run build`.
+ */
+
+.very-basic-seo-modal__panel {
+	padding-top: 8px;
+}
+
+.very-basic-seo-modal__panel > * {
+	margin-bottom: 16px;
+}
+
+/*
+ * Settings that are yet to be implemented are flagged in red, as they are on
+ * the plugin's settings page.
+ */
+.very-basic-seo-modal__unimplemented .components-base-control__label,
+.very-basic-seo-modal__not-implemented {
+	color: #d63638;
+}
+
+/*
+ * The Google preview.
+ *
+ * Google publishes no specification for the layout of a result and serves
+ * its bot interstitial to an automated browser, so these values were read
+ * from the rendered output of four SERP preview tools on 2026-12-03:
+ * Apollo Digital, Cloud Atlus, The Dev Toolset and RankPill.
+ *
+ * All four agree on the typography, which is what is used here:
+ *
+ * - Title: Arial 20px/26px #1a0dab, one line on desktop, two on mobile.
+ * - Site name: Arial 14px/20px #202124, over a URL line of Arial 12px/18px
+ *   #4d5156, after a 26px favicon.
+ * - Description: Arial 14px/22px grey, two lines.
+ *
+ * They disagree on where a title is cut: 545px, 580px, 600px and 600px. The
+ * 580px used here sits in the middle of that range. They disagree on the
+ * description too, from 920px to about 1270px, and on mobile sizes: a title
+ * of 20px or 18px, a description of 14px or 15px over two lines or three.
+ *
+ * Screenshots of real results show the URL line keeping its scheme, eg
+ * `https://en-au.wordpress.org`, where every one of the tools drops it, and
+ * a mobile description running to three lines where most allow two.
+ *
+ * The title and the description are cut to a width by measuring them with a
+ * canvas, in editor/measure.js, so the clamping below only catches text that
+ * renders wider than it measured.
+ */
+.very-basic-seo-preview__device .components-radio-control__group-wrapper {
+	display: flex;
+	flex-direction: row;
+	justify-content: flex-start;
+	gap: 16px;
+	margin-bottom: 8px;
+}
+
+.very-basic-seo-preview__result {
+	box-sizing: content-box;
+	padding: 12px 16px;
+	border: 1px solid #dadce0;
+	border-radius: 8px;
+	background: #fff;
+	font-family: arial, sans-serif;
+	max-width: 100%;
+}
+
+.very-basic-seo-preview__result.is-desktop {
+	width: 600px;
+}
+
+.very-basic-seo-preview__result.is-mobile {
+	width: 360px;
+}
+
+.very-basic-seo-preview__site {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	margin-bottom: 4px;
+}
+
+/* Google's "About this result" button sits at the end of the row. */
+.very-basic-seo-preview__about {
+	margin-left: auto;
+	color: #70757a;
+	font-size: 16px;
+	line-height: 1;
+}
+
+.very-basic-seo-preview__favicon {
+	flex: 0 0 auto;
+	width: 26px;
+	height: 26px;
+	border: 1px solid #ecedef;
+	border-radius: 50%;
+	object-fit: contain;
+	background: #f1f3f4;
+}
+
+.very-basic-seo-preview__names {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+}
+
+.very-basic-seo-preview__name {
+	overflow: hidden;
+	color: #202124;
+	font-size: 14px;
+	line-height: 20px;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.very-basic-seo-preview__url {
+	overflow: hidden;
+	color: #4d5156;
+	font-size: 12px;
+	line-height: 18px;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* On desktop the title is cut to one line, at 580px rather than at a length. */
+.very-basic-seo-preview__title {
+	overflow: hidden;
+	max-width: 580px;
+	color: #1a0dab;
+	font-size: 20px;
+	line-height: 26px;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* On mobile it keeps its size and wraps over two lines instead, and a
+   description is given three. */
+.very-basic-seo-preview__result.is-mobile .very-basic-seo-preview__title {
+	display: -webkit-box;
+	max-width: none;
+	line-height: 25px;
+	white-space: normal;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+}
+
+.very-basic-seo-preview__description {
+	display: -webkit-box;
+	overflow: hidden;
+	margin-top: 4px;
+	color: #4d5156;
+	font-size: 14px;
+	line-height: 22px;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+}
+
+.very-basic-seo-preview__result.is-mobile .very-basic-seo-preview__description {
+	-webkit-line-clamp: 3;
+}
+
+.very-basic-seo-preview__noindex {
+	margin: 8px 0 0;
+	color: #d63638;
+}
+
+/*
+ * The note keeps its place when it does not apply, so the fields below it
+ * stay where they are as the setting changes.
+ */
+.very-basic-seo-preview__noindex.is-hidden {
+	visibility: hidden;
+}
+
+/*
+ * A description's variables, shown as pills.
+ *
+ * The same look as the settings page, in assets/settings.css, taken from the
+ * editor's own fields rather than the admin's: the colours and the radius are
+ * the ones @wordpress/components gives a textarea.
+ */
+.very-basic-seo-tokenizer {
+	box-sizing: border-box;
+	width: 100%;
+	min-height: 40px;
+	padding: 6px 8px;
+	border: 1px solid #949494;
+	border-radius: 2px;
+	background: #fff;
+	color: #1e1e1e;
+	font-family: inherit;
+	font-size: 13px;
+	line-height: 2;
+	white-space: pre-wrap;
+}
+
+/*
+ * A description is the size of the textarea it stands in for; a title takes
+ * the single line of a text field, as it does on the settings page.
+ */
+.very-basic-seo-tokenizer.is-multiline {
+	min-height: 72px;
+}
+
+/* The focus style the editor gives a field, from the properties it uses. */
+.very-basic-seo-tokenizer:focus {
+	border-color: var( --wp-admin-theme-color, #3858e9 );
+	box-shadow: 0 0 0 0.5px var( --wp-admin-theme-color, #3858e9 );
+	outline: 2px solid transparent;
+}
+
+/*
+ * The template a field falls back to, shown while it is empty.
+ *
+ * A contenteditable element has no placeholder of its own, and the template
+ * can not be put inside the field: it is not the field's to edit or to save.
+ * It is laid over the field instead, from the same box, so its words and its
+ * pills sit where the writer's own would.
+ *
+ * The two share one grid cell rather than the template being taken out of the
+ * flow, so the field is as tall as whichever of them is taller: a template of
+ * several pills is shown in full, in a field grown to hold it, instead of
+ * spilling over the help text beneath. The field returns to its own height as
+ * soon as it has something of its own in it. The settings page does the same,
+ * see assets/settings.css.
+ */
+.very-basic-seo-tokenizer__wrap {
+	display: grid;
+}
+
+.very-basic-seo-tokenizer__wrap > * {
+	grid-area: 1 / 1;
+}
+
+.very-basic-seo-tokenizer__placeholder {
+	box-sizing: border-box;
+
+	/*
+	 * The field says how wide the pair is: a template of no width of its own
+	 * can not widen the cell, and fills whatever the field takes. Left to
+	 * itself it would lay its pills out in one long line and push the cell
+	 * out past the field's own edge.
+	 */
+	width: 0;
+	min-width: 100%;
+	padding: 6px 8px;
+	border: 1px solid transparent;
+	color: #757575;
+	font-size: 13px;
+	line-height: 2;
+	white-space: pre-wrap;
+	pointer-events: none;
+
+	/* Faded, so it reads as what the description would be, not what it is. */
+	opacity: 0.6;
+}
+
+/*
+ * A pill takes the colours of a primary button, which every admin colour
+ * scheme sets from --wp-admin-theme-color with white text. The fallback is
+ * the colour of the default scheme's primary button.
+ */
+.very-basic-seo-token {
+	display: inline-block;
+	margin: 0 5px 5px 0;
+	padding: 2px 12px;
+	border: 1px solid transparent;
+	border-radius: 9999px;
+	background: var( --wp-admin-theme-color, #3858e9 );
+	color: #fff;
+	font-size: 13px;
+	line-height: 1.6;
+	cursor: default;
+	user-select: none;
+}
+
+.very-basic-seo-token-field__insert {
+	margin-top: 8px;
+}
+
+/* The menu names a placeholder, then shows the token it stands for. */
+.very-basic-seo-token-field__token {
+	margin-left: 8px;
+	color: #757575;
+	font-size: 11px;
+}
+
+/*
+ * How much of the room Google gives a description it uses.
+ *
+ * A bar flush under the field, as Yoast SEO and the SERP preview tools draw
+ * it, filling as the description grows and full once it is too long to be
+ * shown. Those tools say so with the colour alone; the state is written out
+ * underneath as well, so the bar is not the only way to read it.
+ *
+ * The green is the editor's own success colour and the red is the one the
+ * settings above are flagged in.
+ */
+.very-basic-seo-length {
+	margin-top: 4px;
+}
+
+.very-basic-seo-length__track {
+	overflow: hidden;
+	height: 4px;
+	border-radius: 2px;
+	background: #e0e0e0;
+}
+
+.very-basic-seo-length__fill {
+	height: 100%;
+	background: #008a20;
+	transition: width 0.1s linear;
+}
+
+.very-basic-seo-length.is-cut .very-basic-seo-length__fill {
+	background: #d63638;
+}
+
+.very-basic-seo-length__status {
+	margin: 4px 0 0;
+	color: #757575;
+	font-size: 12px;
+}
+
+.very-basic-seo-length.is-cut .very-basic-seo-length__status {
+	color: #d63638;
+}
+
+@media ( prefers-reduced-motion: reduce ) {
+	.very-basic-seo-length__fill {
+		transition: none;
+	}
+}
+
+/*
+ * The sharing previews.
+ *
+ * Neither network publishes a specification for the layout of a card, so the
+ * structure and the typography follow what each renders today, read from
+ * shared links on 2026-12-05:
+ *
+ * - Facebook: a 1.91:1 image above a #f2f3f5 bar, carrying the host in
+ *   12px upper case grey, the title in 16px bold, and the description in
+ *   14px grey. Each line is cut rather than wrapped.
+ * - A card: a rounded box with a 16px radius and a #cfd9de border. A large
+ *   image card is the image alone, with the title in white 14px/20px over
+ *   black, 4px of radius and 4px of padding, 12px in from its bottom left
+ *   corner. A summary card puts a square image beside the title, the
+ *   description and the host.
+ *
+ * The large image card follows what X renders today, read from
+ * opengraphplus.com's Twitter preview on 2026-12-05: X dropped the text
+ * beside the image, so the card carries the title alone. The summary card
+ * was not in that preview; the guides searched on the same day agree it
+ * still carries its text, which is what the plugin shows.
+ *
+ * The text is clamped in CSS rather than measured, as the Google preview
+ * measures it: neither network publishes a width to measure against.
+ */
+.very-basic-seo-social {
+	margin-bottom: 24px;
+}
+
+.very-basic-seo-social__label {
+	font-size: 11px;
+	font-weight: 500;
+	margin: 0 0 8px;
+	text-transform: uppercase;
+}
+
+.very-basic-seo-social__card {
+	font-family: Helvetica, Arial, sans-serif;
+	max-width: 500px;
+	overflow: hidden;
+}
+
+.very-basic-seo-social__card.is-facebook {
+	border: 1px solid #dddfe2;
+}
+
+.very-basic-seo-social__card.is-twitter {
+	border: 1px solid #cfd9de;
+	border-radius: 16px;
+}
+
+.very-basic-seo-social__image {
+	aspect-ratio: 1.91 / 1;
+	display: block;
+	object-fit: cover;
+	width: 100%;
+}
+
+.very-basic-seo-social__image.is-placeholder {
+	align-items: center;
+	background: #e4e6eb;
+	color: #65676b;
+	display: flex;
+	font-size: 13px;
+	justify-content: center;
+}
+
+.very-basic-seo-social__text {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	padding: 10px 12px;
+}
+
+.very-basic-seo-social__card.is-facebook .very-basic-seo-social__text {
+	background: #f2f3f5;
+}
+
+.very-basic-seo-social__host {
+	color: #65676b;
+	font-size: 12px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	text-transform: uppercase;
+	white-space: nowrap;
+}
+
+.very-basic-seo-social__card.is-twitter .very-basic-seo-social__host {
+	text-transform: lowercase;
+}
+
+.very-basic-seo-social__title {
+	color: #1c1e21;
+	font-size: 16px;
+	font-weight: 600;
+	line-height: 20px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.very-basic-seo-social__description {
+	color: #65676b;
+	font-size: 14px;
+	line-height: 20px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* A large image card carries its title over the image. */
+.very-basic-seo-social__card.is-large {
+	position: relative;
+}
+
+.very-basic-seo-social__overlay {
+	background: rgba(0, 0, 0, 0.8);
+	border-radius: 4px;
+	bottom: 12px;
+	color: #fff;
+	font-size: 14px;
+	left: 12px;
+	line-height: 20px;
+	max-width: calc(100% - 24px);
+	overflow: hidden;
+	padding: 0 4px;
+	position: absolute;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* A summary card puts a square image beside the text. */
+.very-basic-seo-social__card.is-summary {
+	display: flex;
+}
+
+.very-basic-seo-social__card.is-summary .very-basic-seo-social__image {
+	aspect-ratio: 1 / 1;
+	flex: 0 0 auto;
+	width: 130px;
+}
+
+.very-basic-seo-social__card.is-summary .very-basic-seo-social__text {
+	justify-content: center;
+	min-width: 0;
+}
+
+/* The buttons that choose one of the sharing images. */
+.very-basic-seo-modal__image {
+	display: flex;
+	gap: 8px;
+}
