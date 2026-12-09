@@ -1,3 +1,6 @@
+# Build files.
+/very-basic-seo.zip
+
 # Local configuration overrides.
 /phpcs.xml
 /phpunit.xml
