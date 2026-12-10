@@ -9,7 +9,16 @@
  *
  * Writes go through `update_post_meta()` and `update_term_meta()`, so the
  * filters that keep this plugin from storing a value it would have anyway
- * still apply: a migrated setting that is the default is not stored.
+ * still apply: a migrated setting that is the default is not stored. That is
+ * why the rows are written one at a time rather than in bulk.
+ *
+ * The cost of writing one row at a time is the object cache: each write
+ * invalidates the object's meta cache and bumps the `last_changed` time of its
+ * cache group, which is the salt on every cached query of that kind. The time
+ * is bumped once for the whole run instead, see `WPCLI\suspend_last_changed()`.
+ * Nothing else here works around the cache: a value that is already what the
+ * migration would write is not written at all, as `update_metadata()` returns
+ * early when the stored value is identical, so a second run is cheap.
  *
  * @package VeryBasicSEO
  */
