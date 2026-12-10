@@ -34,7 +34,7 @@
  *
  * `fediverse:creator` and `twitter:creator` name the author of a page rather
  * than the site, so they are read from the post author's own profiles, see
- * `inc/social-profiles.php`, and fall back to the site's where the author has
+ * `inc/social/user-accounts.php`, and fall back to the site's where the author has
  * none: a single author site credits itself without every user filling their
  * profile in. Mastodon only shows the credit for the domains the account has
  * allowed, so a wrong account is not shown rather than shown wrongly.
@@ -65,7 +65,9 @@
  * - `inc/social/open-graph.php` builds the `og:` tags.
  * - `inc/social/cards.php` builds the `twitter:` tags.
  * - `inc/social/images.php` resolves the share image and describes it.
- * - `inc/social/profiles.php` names the site's and the author's accounts.
+ * - `inc/social/accounts.php` chooses the account a tag names.
+ * - `inc/social/networks.php` describes the networks an account is held on.
+ * - `inc/social/user-accounts.php` stores each user's own accounts.
  */
 
 namespace PWCC\VeryBasicSEO\Social;
@@ -79,10 +81,11 @@ use PWCC\VeryBasicSEO\MetaDescription;
 use PWCC\VeryBasicSEO\Placeholders;
 use PWCC\VeryBasicSEO\Robots;
 use PWCC\VeryBasicSEO\Settings;
+use PWCC\VeryBasicSEO\Social\Accounts;
 use PWCC\VeryBasicSEO\Social\Cards;
 use PWCC\VeryBasicSEO\Social\Images;
 use PWCC\VeryBasicSEO\Social\OpenGraph;
-use PWCC\VeryBasicSEO\Social\Profiles;
+use PWCC\VeryBasicSEO\Social\UserAccounts;
 use PWCC\VeryBasicSEO\Titles;
 use WP_Post;
 
@@ -162,8 +165,9 @@ function bootstrap() {
 	add_filter( 'add_post_metadata', __NAMESPACE__ . '\\prevent_storing_default', 10, 4 );
 	add_filter( 'update_post_metadata', __NAMESPACE__ . '\\prevent_storing_default', 10, 4 );
 
+	UserAccounts\bootstrap();
 	Images\bootstrap();
-	Profiles\bootstrap();
+	Accounts\bootstrap();
 }
 
 /**
@@ -435,7 +439,7 @@ function clean_value( $value ) {
 function render_social_tags() {
 	render_tags( OpenGraph\get_open_graph_tags(), 'property' );
 	render_tags( Cards\get_card_tags(), 'name' );
-	render_tags( Profiles\get_author_tags(), 'name' );
+	render_tags( Accounts\get_author_tags(), 'name' );
 }
 
 /**

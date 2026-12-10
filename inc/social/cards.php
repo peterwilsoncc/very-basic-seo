@@ -24,7 +24,7 @@ use PWCC\VeryBasicSEO\Settings;
 use PWCC\VeryBasicSEO\Social;
 use PWCC\VeryBasicSEO\Social\Images;
 use PWCC\VeryBasicSEO\Social\OpenGraph;
-use PWCC\VeryBasicSEO\Social\Profiles;
+use PWCC\VeryBasicSEO\Social\Accounts;
 use WP_Post;
 
 /**
@@ -34,7 +34,7 @@ use WP_Post;
  *                have no X profile or its URL holds no handle.
  */
 function get_card_site() {
-	return Profiles\get_site_handle( 'x' );
+	return Accounts\get_site_handle( 'x' );
 }
 
 /**
@@ -57,7 +57,7 @@ function get_card_tags() {
 		$tags = array(
 			'twitter:card'    => get_card_type(),
 			'twitter:site'    => get_card_site(),
-			'twitter:creator' => Profiles\get_author_handle( $post, 'x' ),
+			'twitter:creator' => Accounts\get_author_handle( $post, 'x' ),
 		);
 
 		$title       = $post instanceof WP_Post ? Social\get_post_template_value( $post, 'twitter_title' ) : '';

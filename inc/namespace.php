@@ -23,7 +23,6 @@ function bootstrap() {
 	Titles\bootstrap();
 	Robots\bootstrap();
 	Terms\bootstrap();
-	SocialProfiles\bootstrap();
 	Social\bootstrap();
 	Schema\bootstrap();
 	Sitemaps\bootstrap();

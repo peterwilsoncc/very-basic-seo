@@ -17,7 +17,6 @@ namespace PWCC\VeryBasicSEO\Settings;
 use PWCC\VeryBasicSEO\Placeholders;
 use PWCC\VeryBasicSEO\Robots;
 use PWCC\VeryBasicSEO\Social;
-use PWCC\VeryBasicSEO\SocialProfiles;
 
 use const PWCC\VeryBasicSEO\PLUGIN_VERSION;
 
@@ -1085,7 +1084,7 @@ function sanitize_settings( $settings ) {
 		 */
 		'post_type_archive_titles'       => array( get_archive_post_types(), $title ),
 		'post_type_archive_descriptions' => array( get_archive_post_types(), $description ),
-		'social_profiles'                => array( SocialProfiles\get_profile_names(), 'sanitize_url' ),
+		'social_profiles'                => array( Social\Networks\get_profile_names(), 'sanitize_url' ),
 	);
 
 	foreach ( $text_maps as $name => $map ) {
@@ -1921,7 +1920,7 @@ function register_social_fields() {
 		$page
 	);
 
-	foreach ( SocialProfiles\get_profile_labels() as $profile => $label ) {
+	foreach ( Social\Networks\get_profile_labels() as $profile => $label ) {
 		add_settings_field(
 			"very_basic_seo_social_profiles_{$profile}",
 			$label,

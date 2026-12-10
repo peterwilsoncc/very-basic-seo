@@ -26,7 +26,6 @@ use PWCC\VeryBasicSEO\Schema;
 use PWCC\VeryBasicSEO\Schema\ImageObject;
 use PWCC\VeryBasicSEO\Settings;
 use PWCC\VeryBasicSEO\Social;
-use PWCC\VeryBasicSEO\SocialProfiles;
 use WP_Post;
 use WP_User;
 
@@ -117,14 +116,14 @@ function get_node( $user ) {
  * Get the social profiles of a person.
  *
  * The profiles of whoever the site represents fall back to the settings one
- * profile at a time, see `Social\Profiles\get_profile_urls()`. Anybody else is
+ * profile at a time, see `Social\Accounts\get_profile_urls()`. Anybody else is
  * described by their own profiles alone: the site's accounts are not theirs.
  *
  * @param WP_User $user The user.
  * @return string[] The URLs.
  */
 function get_profile_urls( $user ) {
-	$urls = is_represented( $user ) ? Social\Profiles\get_profile_urls() : SocialProfiles\get_user_urls( $user->ID );
+	$urls = is_represented( $user ) ? Social\Accounts\get_profile_urls() : Social\UserAccounts\get_user_urls( $user->ID );
 
 	return array_values( $urls );
 }

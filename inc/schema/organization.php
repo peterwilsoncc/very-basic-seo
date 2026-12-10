@@ -70,7 +70,7 @@ function get_node() {
 		$node['logo'] = $logo;
 	}
 
-	$node['sameAs'] = array_values( Social\Profiles\get_profile_urls() );
+	$node['sameAs'] = array_values( Social\Accounts\get_profile_urls() );
 
 	return Schema\remove_empty_values( $node );
 }
