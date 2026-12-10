@@ -337,6 +337,40 @@ class Test_WPCLI_Yoast extends Test_Case {
 	}
 
 	/**
+	 * Test the front page sharing values Yoast SEO holds are reported.
+	 *
+	 * Yoast SEO writes them to `wpseo_titles`, and older versions wrote them
+	 * to `wpseo_social`, so both are read.
+	 *
+	 * @dataProvider data_build_social_reports_front_page_sharing
+	 *
+	 * @param array $titles The `wpseo_titles` option.
+	 * @param array $social The `wpseo_social` option.
+	 */
+	public function test_build_social_reports_front_page_sharing( $titles, $social ) {
+		$notices = array();
+
+		YoastSettings\build( $titles, $social, $notices );
+
+		$this->assertNotEmpty( $notices, 'The front page sharing values should be reported.' );
+	}
+
+	/**
+	 * Data provider for test_build_social_reports_front_page_sharing.
+	 *
+	 * @return array[] Test data.
+	 */
+	public function data_build_social_reports_front_page_sharing() {
+		return array(
+			'title in wpseo_titles'  => array( array( 'open_graph_frontpage_title' => 'Shared front page' ), array() ),
+			'description in titles'  => array( array( 'open_graph_frontpage_desc' => 'A description.' ), array() ),
+			'image in wpseo_titles'  => array( array( 'open_graph_frontpage_image_id' => 13 ), array() ),
+			'legacy title in social' => array( array(), array( 'og_frontpage_title' => 'Shared front page' ) ),
+			'legacy image in social' => array( array(), array( 'og_frontpage_image_id' => 13 ) ),
+		);
+	}
+
+	/**
 	 * Test the settings this plugin holds are kept unless the migration overwrites.
 	 *
 	 * @dataProvider data_merge_settings
