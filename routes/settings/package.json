@@ -1,0 +1,8 @@
+{
+	"name": "very-basic-seo-settings-route",
+	"private": true,
+	"route": {
+		"path": "/",
+		"page": "very-basic-seo"
+	}
+}
