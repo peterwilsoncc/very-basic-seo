@@ -8,6 +8,7 @@
 namespace PWCC\VeryBasicSEO\Tests;
 
 use PWCC\VeryBasicSEO\Settings;
+use PWCC\VeryBasicSEO\WPCLI;
 use PWCC\VeryBasicSEO\WPCLI\Yoast;
 use PWCC\VeryBasicSEO\WPCLI\Yoast\Meta;
 use PWCC\VeryBasicSEO\WPCLI\Yoast\Settings as YoastSettings;
@@ -39,6 +40,8 @@ class Test_WPCLI_Yoast extends Test_Case {
 	 * @beforeClass
 	 */
 	public static function require_command_files() {
+		require_once dirname( __DIR__, 3 ) . '/inc/wpcli/namespace.php';
+
 		$directory = dirname( __DIR__, 3 ) . '/inc/wpcli/yoast';
 
 		require_once $directory . '/namespace.php';
@@ -657,6 +660,191 @@ class Test_WPCLI_Yoast extends Test_Case {
 			'this plugin'            => array( 'very_basic_seo', false ),
 			'a value that is not'    => array( null, false ),
 		);
+	}
+
+	/**
+	 * Test a meta write bumps its cache group's `last_changed` time.
+	 *
+	 * The behaviour the migration suspends. Asserted here so a change to
+	 * WordPress's own hooks is caught: without it the tests below would pass
+	 * whether the migration suspended anything or not.
+	 *
+	 * @dataProvider data_last_changed_groups
+	 *
+	 * @param string $group    Cache group whose time is bumped.
+	 * @param string $callback Function that writes the meta.
+	 * @param string $meta_key Meta key to write.
+	 */
+	public function test_a_meta_write_bumps_last_changed( $group, $callback, $meta_key ) {
+		$before = wp_cache_get_last_changed( $group );
+
+		call_user_func( $callback, $this->get_last_changed_object_id( $group ), $meta_key, 'a value' );
+
+		$this->assertNotSame( $before, wp_cache_get_last_changed( $group ), "The {$group} time should be bumped." );
+	}
+
+	/**
+	 * Test the migration does not bump `last_changed` as it writes.
+	 *
+	 * @dataProvider data_last_changed_groups
+	 *
+	 * @param string $group    Cache group whose time should not be bumped.
+	 * @param string $callback Function that writes the meta.
+	 * @param string $meta_key Meta key to write.
+	 */
+	public function test_suspend_last_changed( $group, $callback, $meta_key ) {
+		WPCLI\suspend_last_changed();
+
+		$before = wp_cache_get_last_changed( $group );
+
+		call_user_func( $callback, $this->get_last_changed_object_id( $group ), $meta_key, 'a value' );
+
+		$this->assertSame( $before, wp_cache_get_last_changed( $group ), "The {$group} time should not be bumped." );
+
+		WPCLI\resume_last_changed();
+	}
+
+	/**
+	 * Test the hooks are put back, and the group bumped once, when a run ends.
+	 *
+	 * @dataProvider data_last_changed_groups
+	 *
+	 * @param string $group    Cache group whose time should be bumped once.
+	 * @param string $callback Function that writes the meta.
+	 * @param string $meta_key Meta key to write.
+	 */
+	public function test_resume_last_changed( $group, $callback, $meta_key ) {
+		$object_id = $this->get_last_changed_object_id( $group );
+
+		WPCLI\suspend_last_changed();
+
+		$before = wp_cache_get_last_changed( $group );
+
+		call_user_func( $callback, $object_id, $meta_key, 'a value' );
+
+		WPCLI\resume_last_changed( array( $group ) );
+
+		$resumed = wp_cache_get_last_changed( $group );
+
+		$this->assertNotSame( $before, $resumed, 'The time should be bumped when the run ends.' );
+
+		// The hooks are back, so a write after the run bumps the time again.
+		call_user_func( $callback, $object_id, $meta_key, 'another value' );
+
+		$this->assertNotSame( $resumed, wp_cache_get_last_changed( $group ), 'The hooks should be put back.' );
+	}
+
+	/**
+	 * Test a group a run did not write to is left as it was.
+	 */
+	public function test_resume_last_changed_leaves_other_groups() {
+		WPCLI\suspend_last_changed();
+
+		$terms = wp_cache_get_last_changed( 'terms' );
+		$users = wp_cache_get_last_changed( 'users' );
+
+		update_post_meta( self::$ids['post'], '_very_basic_seo_title', 'A title' );
+
+		WPCLI\resume_last_changed( array( 'posts' ) );
+
+		$this->assertSame( $terms, wp_cache_get_last_changed( 'terms' ), 'The terms time should be left alone.' );
+		$this->assertSame( $users, wp_cache_get_last_changed( 'users' ), 'The users time should be left alone.' );
+	}
+
+	/**
+	 * Data provider for:
+	 * - test_a_meta_write_bumps_last_changed
+	 * - test_suspend_last_changed
+	 * - test_resume_last_changed
+	 *
+	 * @return array[] Test data.
+	 */
+	public function data_last_changed_groups() {
+		return array(
+			'posts' => array( 'posts', 'update_post_meta', '_very_basic_seo_title' ),
+			'terms' => array( 'terms', 'update_term_meta', '_very_basic_seo_title' ),
+			'users' => array( 'users', 'update_user_meta', 'very_basic_seo_x' ),
+		);
+	}
+
+	/**
+	 * Get the fixture a cache group's `last_changed` test writes meta to.
+	 *
+	 * @param string $group Cache group name.
+	 * @return int The object ID.
+	 */
+	public function get_last_changed_object_id( $group ) {
+		$ids = array(
+			'posts' => 'post',
+			'terms' => 'category',
+			'users' => 'user',
+		);
+
+		return self::$ids[ $ids[ $group ] ];
+	}
+
+	/**
+	 * Test the cache groups the steps of a run write to.
+	 *
+	 * @dataProvider data_written_cache_groups
+	 *
+	 * @param string[] $steps    The steps the run was asked for.
+	 * @param string[] $expected The cache groups that should be bumped.
+	 */
+	public function test_written_cache_groups( $steps, $expected ) {
+		$this->assertSameSets( $expected, Yoast\get_written_cache_groups( $steps ) );
+	}
+
+	/**
+	 * Data provider for test_written_cache_groups.
+	 *
+	 * @return array[] Test data.
+	 */
+	public function data_written_cache_groups() {
+		return array(
+			'every step'           => array(
+				array( 'settings', 'posts', 'terms', 'users', 'cron' ),
+				array( 'posts', 'terms', 'users' ),
+			),
+			'the posts alone'      => array( array( 'posts' ), array( 'posts' ) ),
+			'the settings alone'   => array( array( 'settings' ), array() ),
+			'the cron tasks alone' => array( array( 'cron' ), array() ),
+		);
+	}
+
+	/**
+	 * Test a migration writes one meta row per setting and no more.
+	 *
+	 * A write is a cache invalidation on a site with a persistent object
+	 * cache, so a run that writes what is already stored is a run that empties
+	 * the cache for nothing.
+	 */
+	public function test_a_second_run_writes_nothing() {
+		$post_id = self::$ids['post'];
+		$notices = array();
+
+		update_post_meta( $post_id, '_yoast_wpseo_title', '%%title%% %%sep%% %%sitename%%' );
+
+		Meta\migrate_post( $post_id, Meta\get_post_map(), false, true, $notices );
+
+		$writes = 0;
+
+		add_action(
+			'updated_post_meta',
+			static function () use ( &$writes ) {
+				++$writes;
+			}
+		);
+		add_action(
+			'added_post_meta',
+			static function () use ( &$writes ) {
+				++$writes;
+			}
+		);
+
+		Meta\migrate_post( $post_id, Meta\get_post_map(), false, true, $notices );
+
+		$this->assertSame( 0, $writes, 'A second run should write nothing.' );
 	}
 
 	/**

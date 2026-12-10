@@ -179,24 +179,36 @@ function migrate( $args, $assoc_args ) {
 
 	$notices = array();
 
-	if ( in_array( 'settings', $steps, true ) ) {
-		$notices = array_merge( $notices, Settings\migrate( $dry_run, $overwrite ) );
-	}
+	/*
+	 * The settings are written one meta row at a time, so that the filters
+	 * keeping a default out of the database are applied to each. Left alone,
+	 * every one of those writes would invalidate the cached queries of the
+	 * whole site; the groups this run writes to are bumped once at the end.
+	 */
+	WPCLI\suspend_last_changed();
 
-	if ( in_array( 'posts', $steps, true ) ) {
-		$notices = array_merge( $notices, Meta\migrate_posts( $dry_run, $overwrite, get_batch_size( $assoc_args ) ) );
-	}
+	try {
+		if ( in_array( 'settings', $steps, true ) ) {
+			$notices = array_merge( $notices, Settings\migrate( $dry_run, $overwrite ) );
+		}
 
-	if ( in_array( 'terms', $steps, true ) ) {
-		$notices = array_merge( $notices, Meta\migrate_terms( $dry_run, $overwrite ) );
-	}
+		if ( in_array( 'posts', $steps, true ) ) {
+			$notices = array_merge( $notices, Meta\migrate_posts( $dry_run, $overwrite, get_batch_size( $assoc_args ) ) );
+		}
 
-	if ( in_array( 'users', $steps, true ) ) {
-		$notices = array_merge( $notices, Meta\migrate_users( $dry_run, $overwrite ) );
-	}
+		if ( in_array( 'terms', $steps, true ) ) {
+			$notices = array_merge( $notices, Meta\migrate_terms( $dry_run, $overwrite ) );
+		}
 
-	if ( in_array( 'cron', $steps, true ) ) {
-		cancel_scheduled_tasks( $dry_run );
+		if ( in_array( 'users', $steps, true ) ) {
+			$notices = array_merge( $notices, Meta\migrate_users( $dry_run, $overwrite ) );
+		}
+
+		if ( in_array( 'cron', $steps, true ) ) {
+			cancel_scheduled_tasks( $dry_run );
+		}
+	} finally {
+		WPCLI\resume_last_changed( $dry_run ? array() : get_written_cache_groups( $steps ) );
 	}
 
 	report_notices( $notices );
@@ -257,8 +269,7 @@ function drop( $args, $assoc_args ) {
 	drop_tables( $dry_run );
 
 	if ( ! $dry_run ) {
-		// The rows are deleted in bulk rather than one at a time, so the object cache is left holding them.
-		wp_cache_flush();
+		WPCLI\flush_cache_groups( array( 'post_meta', 'user_meta' ), array( 'posts', 'users' ) );
 	}
 
 	WP_CLI::success( $dry_run ? 'Dry run complete.' : 'Yoast SEO\'s data has been removed.' );
@@ -284,6 +295,26 @@ function get_requested_steps( $assoc_args ) {
 	);
 
 	return $requested ? $requested : $steps;
+}
+
+/**
+ * Get the cache groups the steps of a run write to.
+ *
+ * Only the groups a step wrote to have their `last_changed` time bumped, so a
+ * run that migrates posts alone leaves the cached term and user queries of the
+ * site as it found them.
+ *
+ * @param string[] $steps The steps the run was asked for.
+ * @return string[] Cache group names, eg `posts`.
+ */
+function get_written_cache_groups( $steps ) {
+	$groups = array(
+		'posts' => 'posts',
+		'terms' => 'terms',
+		'users' => 'users',
+	);
+
+	return array_values( array_intersect_key( $groups, array_flip( $steps ) ) );
 }
 
 /**
