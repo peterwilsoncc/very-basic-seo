@@ -140,26 +140,28 @@ function bump_last_changed( $groups ) {
 }
 
 /**
- * Clear the object cache of rows a command deleted with one query.
+ * Clear the meta cache of the objects a bulk `DELETE` took rows from.
  *
- * A bulk `DELETE` leaves the object cache holding every row it removed, so the
- * groups those rows belong to are flushed. An object cache that can not flush
- * one group is flushed whole, which is reported: it is the site's entire cache.
+ * A bulk `DELETE` leaves the object cache holding every row it removed, and
+ * the object cache is the only place a reader would look. The objects are
+ * named rather than the group flushed: a flush would throw away the meta of
+ * every post on the site to invalidate the few the command touched, and an
+ * object cache that can not flush one group would be flushed whole.
  *
- * @param string[] $groups The cache groups the deleted rows belong to, eg `post_meta`.
- * @param string[] $bump   Cache groups to bump the `last_changed` time of, eg `posts`.
+ * `clean_post_cache()` and its siblings are deliberately not used. Deleting a
+ * meta row does not change the object itself, and each of them bumps the
+ * group's `last_changed` time, which is the per-object invalidation this is
+ * written to avoid, see `suspend_last_changed()`.
+ *
+ * @param int[]  $ids   IDs of the objects rows were deleted from.
+ * @param string $group Cache group the rows belong to, eg `post_meta`.
  */
-function flush_cache_groups( $groups, $bump ) {
-	if ( wp_cache_supports( 'flush_group' ) ) {
-		foreach ( $groups as $group ) {
-			wp_cache_flush_group( $group );
-		}
-	} else {
-		WP_CLI::warning( 'This object cache can not flush one group, so the whole cache was flushed.' );
-		wp_cache_flush();
+function clear_meta_caches( $ids, $group ) {
+	if ( ! $ids ) {
+		return;
 	}
 
-	bump_last_changed( $bump );
+	wp_cache_delete_multiple( $ids, $group );
 }
 
 /**

@@ -65,11 +65,15 @@ const OPTION_TAXONOMY_META = 'wpseo_taxonomy_meta';
 const META_PREFIX = '_yoast_wpseo_';
 
 /**
- * Number of objects migrated per batch when no batch size is given.
+ * Number of objects read, written or deleted per batch.
+ *
+ * `migrate` takes its batch size from `--batch-size` and falls back to this;
+ * `drop` always uses it. It bounds what the command holds at once, so a site
+ * of any size is migrated in the same memory.
  *
  * @var int
  */
-const DEFAULT_BATCH_SIZE = 500;
+const BATCH_SIZE = 500;
 
 /**
  * Patterns matching the options Yoast SEO and its add-ons store.
@@ -264,13 +268,12 @@ function drop( $args, $assoc_args ) {
 	deactivate( $dry_run );
 	cancel_scheduled_tasks( $dry_run );
 	delete_options( $dry_run );
-	delete_post_meta_rows( $dry_run );
-	delete_user_meta_rows( $dry_run );
-	drop_tables( $dry_run );
 
-	if ( ! $dry_run ) {
-		WPCLI\flush_cache_groups( array( 'post_meta', 'user_meta' ), array( 'posts', 'users' ) );
+	foreach ( array_keys( get_meta_tables() ) as $type ) {
+		report_deleted_meta_rows( $type, $dry_run, delete_meta_rows( $type, $dry_run ) );
 	}
+
+	drop_tables( $dry_run );
 
 	WP_CLI::success( $dry_run ? 'Dry run complete.' : 'Yoast SEO\'s data has been removed.' );
 }
@@ -324,7 +327,7 @@ function get_written_cache_groups( $steps ) {
  * @return int The batch size, at least one.
  */
 function get_batch_size( $assoc_args ) {
-	$size = (int) Utils\get_flag_value( $assoc_args, 'batch-size', DEFAULT_BATCH_SIZE );
+	$size = (int) Utils\get_flag_value( $assoc_args, 'batch-size', BATCH_SIZE );
 
 	return max( 1, $size );
 }
@@ -549,7 +552,7 @@ function get_option_names() {
 	$conditions = array_fill( 0, count( OPTION_PATTERNS ), 'option_name LIKE %s' );
 	$sql        = 'SELECT option_name FROM ' . $wpdb->options . ' WHERE ' . implode( ' OR ', $conditions );
 
-	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- One-off command, the conditions are built above and each pattern is a placeholder.
+	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared -- One-off command, the conditions are built above and each pattern is a placeholder.
 	$names = $wpdb->get_col( $wpdb->prepare( $sql, OPTION_PATTERNS ) );
 
 	$names = array_values( array_filter( (array) $names, __NAMESPACE__ . '\\is_yoast_option_name' ) );
@@ -584,75 +587,183 @@ function is_yoast_option_name( $name ) {
 }
 
 /**
- * Delete Yoast SEO's post meta.
+ * Get the meta tables `drop` deletes Yoast SEO's rows from.
  *
- * @param bool $dry_run Whether to report the rows rather than delete them.
+ * Yoast SEO itself keeps a term's settings in the `wpseo_taxonomy_meta` option
+ * rather than term meta, but its add-ons are free to use term meta, so the
+ * table is swept with the rest.
+ *
+ * @return array[] {
+ *     Each table, keyed by meta type.
+ *
+ *     @type string   $table    The table name.
+ *     @type string   $column   The column holding the object ID.
+ *     @type string   $group    Cache group the rows are cached in, eg `post_meta`.
+ *     @type string   $bump     Cache group whose `last_changed` time the rows salt, eg `posts`.
+ *     @type string   $noun     Name of the object the rows belong to, singular.
+ *     @type string[] $prefixes Prefixes of the meta keys to delete.
+ * }
  */
-function delete_post_meta_rows( $dry_run ) {
+function get_meta_tables() {
 	global $wpdb;
 
-	$pattern = $wpdb->esc_like( META_PREFIX ) . '%';
-	$from    = 'FROM ' . $wpdb->postmeta . ' WHERE meta_key LIKE %s';
-
-	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- One-off command, the clause is built above and the pattern is a placeholder.
-	$count = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) ' . $from, $pattern ) );
-
-	if ( ! $count ) {
-		WP_CLI::log( 'No Yoast SEO post meta is stored.' );
-		return;
-	}
-
-	if ( ! $dry_run ) {
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- One-off command, the clause is built above and the pattern is a placeholder.
-		$wpdb->query( $wpdb->prepare( 'DELETE ' . $from, $pattern ) );
-	}
-
-	$noun = Utils\pluralize( 'post meta row', $count );
-
-	WPCLI\report(
-		$dry_run,
-		sprintf( 'Deleted %d %s.', $count, $noun ),
-		sprintf( '%d %s to delete.', $count, $noun )
+	return array(
+		'post' => array(
+			'table'    => $wpdb->postmeta,
+			'column'   => 'post_id',
+			'group'    => 'post_meta',
+			'bump'     => 'posts',
+			'noun'     => 'post',
+			'prefixes' => array( 'wpseo', '_yoast' ),
+		),
+		'term' => array(
+			'table'    => $wpdb->termmeta,
+			'column'   => 'term_id',
+			'group'    => 'term_meta',
+			'bump'     => 'terms',
+			'noun'     => 'term',
+			'prefixes' => array( 'wpseo', '_yoast' ),
+		),
+		'user' => array(
+			'table'    => $wpdb->usermeta,
+			'column'   => 'user_id',
+			'group'    => 'user_meta',
+			'bump'     => 'users',
+			'noun'     => 'user',
+			'prefixes' => array( 'wpseo', '_yoast' ),
+		),
 	);
 }
 
 /**
- * Delete Yoast SEO's user meta.
+ * Delete Yoast SEO's meta of one kind of object.
  *
- * Its own keys alone: the social profile fields it adds to WordPress's contact
- * methods are ordinary user meta that the site may still be using.
+ * Read and deleted a batch of objects at a time, keyed on the object ID, so
+ * the command holds one batch of IDs rather than every ID of a large site.
+ * Each batch is deleted before its cache is cleared, so a request arriving
+ * between the two can not read a deleted row back into the cache.
  *
- * @param bool $dry_run Whether to report the rows rather than delete them.
+ * The `last_changed` time of the objects' cache group is bumped once, after
+ * the last batch, rather than once per object. See
+ * `WPCLI\suspend_last_changed()` for why that matters.
+ *
+ * The user profile fields Yoast SEO adds to WordPress's own contact methods,
+ * eg `facebook` and `twitter`, do not carry either prefix, so they are left
+ * alone: they are ordinary contact methods the site may still be using.
+ *
+ * @param string $type    Meta type, a key of `get_meta_tables()`.
+ * @param bool   $dry_run Whether to count the rows rather than delete them.
+ * @return array {
+ *     What was deleted.
+ *
+ *     @type int $rows    Number of meta rows.
+ *     @type int $objects Number of objects they belonged to.
+ * }
  */
-function delete_user_meta_rows( $dry_run ) {
+function delete_meta_rows( $type, $dry_run ) {
 	global $wpdb;
 
-	$patterns = array(
-		$wpdb->esc_like( 'wpseo' ) . '%',
-		$wpdb->esc_like( '_yoast' ) . '%',
+	$meta     = get_meta_tables()[ $type ];
+	$where    = get_meta_key_conditions( $meta['prefixes'] );
+	$patterns = get_meta_key_patterns( $meta['prefixes'] );
+
+	$select = "SELECT {$meta['column']} AS object_id, COUNT(*) AS meta_rows FROM {$meta['table']}"
+		. " WHERE ( {$where} ) AND {$meta['column']} > %d"
+		. ' GROUP BY object_id ORDER BY object_id ASC LIMIT ' . BATCH_SIZE;
+
+	$after   = 0;
+	$objects = 0;
+	$rows    = 0;
+
+	while ( true ) {
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared -- One-off command, the statement is built above and every value is a placeholder.
+		$found = $wpdb->get_results( $wpdb->prepare( $select, array_merge( $patterns, array( $after ) ) ) );
+
+		if ( ! $found ) {
+			break;
+		}
+
+		$ids      = array_map( 'intval', wp_list_pluck( $found, 'object_id' ) );
+		$objects += count( $ids );
+		$rows    += array_sum( array_map( 'intval', wp_list_pluck( $found, 'meta_rows' ) ) );
+		$after    = (int) end( $ids );
+
+		if ( $dry_run ) {
+			continue;
+		}
+
+		$delete = "DELETE FROM {$meta['table']} WHERE ( {$where} ) AND {$meta['column']} IN ("
+			. implode( ', ', array_fill( 0, count( $ids ), '%d' ) ) . ')';
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared -- One-off command, the statement is built above and every value is a placeholder.
+		$wpdb->query( $wpdb->prepare( $delete, array_merge( $patterns, $ids ) ) );
+
+		WPCLI\clear_meta_caches( $ids, $meta['group'] );
+	}
+
+	if ( $rows && ! $dry_run ) {
+		// Once for the run, not once per object.
+		WPCLI\bump_last_changed( array( $meta['bump'] ) );
+	}
+
+	return array(
+		'rows'    => $rows,
+		'objects' => $objects,
 	);
+}
 
-	$from = 'FROM ' . $wpdb->usermeta . ' WHERE meta_key LIKE %s OR meta_key LIKE %s';
+/**
+ * Report the meta rows a step of `drop` deleted.
+ *
+ * @param string $type    Meta type, a key of `get_meta_tables()`.
+ * @param bool   $dry_run Whether the run is a dry run.
+ * @param array  $deleted What was deleted, see `delete_meta_rows()`.
+ */
+function report_deleted_meta_rows( $type, $dry_run, $deleted ) {
+	$meta = get_meta_tables()[ $type ];
 
-	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- One-off command, the clause is built above and each pattern is a placeholder.
-	$count = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) ' . $from, $patterns ) );
-
-	if ( ! $count ) {
-		WP_CLI::log( 'No Yoast SEO user meta is stored.' );
+	if ( ! $deleted['rows'] ) {
+		WP_CLI::log( sprintf( 'No Yoast SEO %s meta is stored.', $meta['noun'] ) );
 		return;
 	}
 
-	if ( ! $dry_run ) {
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- One-off command, the clause is built above and each pattern is a placeholder.
-		$wpdb->query( $wpdb->prepare( 'DELETE ' . $from, $patterns ) );
-	}
-
-	$noun = Utils\pluralize( 'user meta row', $count );
+	$rows    = Utils\pluralize( $meta['noun'] . ' meta row', $deleted['rows'] );
+	$objects = Utils\pluralize( $meta['noun'], $deleted['objects'] );
 
 	WPCLI\report(
 		$dry_run,
-		sprintf( 'Deleted %d %s.', $count, $noun ),
-		sprintf( '%d %s to delete.', $count, $noun )
+		sprintf( 'Deleted %d %s from %d %s.', $deleted['rows'], $rows, $deleted['objects'], $objects ),
+		sprintf( '%d %s to delete from %d %s.', $deleted['rows'], $rows, $deleted['objects'], $objects )
+	);
+}
+
+/**
+ * Get the `WHERE` conditions matching a set of meta key prefixes.
+ *
+ * @param string[] $prefixes The meta key prefixes.
+ * @return string The conditions, to be given the patterns as placeholders.
+ */
+function get_meta_key_conditions( $prefixes ) {
+	return implode( ' OR ', array_fill( 0, count( $prefixes ), 'meta_key LIKE %s' ) );
+}
+
+/**
+ * Get the `LIKE` patterns matching a set of meta key prefixes.
+ *
+ * The prefixes are escaped: `_` is a single character wildcard to `LIKE`, and
+ * one of them starts with it.
+ *
+ * @param string[] $prefixes The meta key prefixes.
+ * @return string[] The patterns.
+ */
+function get_meta_key_patterns( $prefixes ) {
+	global $wpdb;
+
+	return array_map(
+		static function ( $prefix ) use ( $wpdb ) {
+			return $wpdb->esc_like( $prefix ) . '%';
+		},
+		$prefixes
 	);
 }
 

@@ -631,6 +631,199 @@ class Test_WPCLI_Yoast extends Test_Case {
 	}
 
 	/**
+	 * Test `drop` deletes Yoast SEO's meta of every kind of object.
+	 *
+	 * @dataProvider data_meta_tables
+	 *
+	 * @param string $type     Meta type, a key of `get_meta_tables()`.
+	 * @param string $getter   Function reading the object's meta.
+	 * @param string $setter   Function writing the object's meta.
+	 * @param string $fixture  Name of the fixture the meta is written to.
+	 * @param string $meta_key A Yoast SEO meta key of that kind.
+	 */
+	public function test_drop_deletes_meta( $type, $getter, $setter, $fixture, $meta_key ) {
+		$object_id = self::$ids[ $fixture ];
+
+		call_user_func( $setter, $object_id, $meta_key, 'a value' );
+		call_user_func( $setter, $object_id, 'kept_by_another_plugin', 'a value' );
+
+		Yoast\delete_meta_rows( $type, false );
+
+		$this->assertSame( '', call_user_func( $getter, $object_id, $meta_key, true ), 'The Yoast SEO meta should be deleted.' );
+		$this->assertSame( 'a value', call_user_func( $getter, $object_id, 'kept_by_another_plugin', true ), 'Other meta should be left alone.' );
+	}
+
+	/**
+	 * Test a dry run of `drop` deletes no meta.
+	 *
+	 * @dataProvider data_meta_tables
+	 *
+	 * @param string $type     Meta type, a key of `get_meta_tables()`.
+	 * @param string $getter   Function reading the object's meta.
+	 * @param string $setter   Function writing the object's meta.
+	 * @param string $fixture  Name of the fixture the meta is written to.
+	 * @param string $meta_key A Yoast SEO meta key of that kind.
+	 */
+	public function test_drop_dry_run_deletes_no_meta( $type, $getter, $setter, $fixture, $meta_key ) {
+		$object_id = self::$ids[ $fixture ];
+
+		call_user_func( $setter, $object_id, $meta_key, 'a value' );
+
+		Yoast\delete_meta_rows( $type, true );
+
+		$this->assertSame( 'a value', call_user_func( $getter, $object_id, $meta_key, true ) );
+	}
+
+	/**
+	 * Test `drop` clears the meta cache of the objects it deleted rows from.
+	 *
+	 * The rows are deleted with one query, which the object cache knows
+	 * nothing about, so a reader would be served the deleted rows from cache.
+	 *
+	 * @dataProvider data_meta_tables
+	 *
+	 * @param string $type     Meta type, a key of `get_meta_tables()`.
+	 * @param string $getter   Function reading the object's meta.
+	 * @param string $setter   Function writing the object's meta.
+	 * @param string $fixture  Name of the fixture the meta is written to.
+	 * @param string $meta_key A Yoast SEO meta key of that kind.
+	 * @param string $group    Cache group the rows are cached in.
+	 */
+	public function test_drop_clears_the_meta_cache( $type, $getter, $setter, $fixture, $meta_key, $group ) {
+		$object_id = self::$ids[ $fixture ];
+
+		call_user_func( $setter, $object_id, $meta_key, 'a value' );
+
+		// Prime the cache, as a request reading the object would.
+		call_user_func( $getter, $object_id, $meta_key, true );
+		$this->assertNotFalse( wp_cache_get( $object_id, $group ), 'The meta cache should be primed.' );
+
+		Yoast\delete_meta_rows( $type, false );
+
+		$this->assertFalse( wp_cache_get( $object_id, $group ), 'The meta cache should be cleared.' );
+	}
+
+	/**
+	 * Test `drop` bumps the objects' `last_changed` time once.
+	 *
+	 * @dataProvider data_meta_tables
+	 *
+	 * @param string $type     Meta type, a key of `get_meta_tables()`.
+	 * @param string $getter   Function reading the object's meta.
+	 * @param string $setter   Function writing the object's meta.
+	 * @param string $fixture  Name of the fixture the meta is written to.
+	 * @param string $meta_key A Yoast SEO meta key of that kind.
+	 * @param string $group    Cache group the rows are cached in.
+	 * @param string $bump     Cache group whose time the rows salt.
+	 */
+	public function test_drop_bumps_last_changed_once( $type, $getter, $setter, $fixture, $meta_key, $group, $bump ) {
+		call_user_func( $setter, self::$ids[ $fixture ], $meta_key, 'a value' );
+
+		$bumps = 0;
+
+		add_action(
+			'wp_cache_set_last_changed',
+			static function ( $bumped ) use ( &$bumps, $bump ) {
+				if ( $bumped === $bump ) {
+					++$bumps;
+				}
+			}
+		);
+
+		Yoast\delete_meta_rows( $type, false );
+
+		$this->assertSame( 1, $bumps, "The {$bump} time should be bumped once." );
+	}
+
+	/**
+	 * Test a dry run of `drop` bumps no `last_changed` time.
+	 *
+	 * @dataProvider data_meta_tables
+	 *
+	 * @param string $type     Meta type, a key of `get_meta_tables()`.
+	 * @param string $getter   Function reading the object's meta.
+	 * @param string $setter   Function writing the object's meta.
+	 * @param string $fixture  Name of the fixture the meta is written to.
+	 * @param string $meta_key A Yoast SEO meta key of that kind.
+	 * @param string $group    Cache group the rows are cached in.
+	 * @param string $bump     Cache group whose time the rows salt.
+	 */
+	public function test_drop_dry_run_bumps_no_last_changed( $type, $getter, $setter, $fixture, $meta_key, $group, $bump ) {
+		call_user_func( $setter, self::$ids[ $fixture ], $meta_key, 'a value' );
+
+		$before = wp_cache_get_last_changed( $bump );
+
+		Yoast\delete_meta_rows( $type, true );
+
+		$this->assertSame( $before, wp_cache_get_last_changed( $bump ) );
+	}
+
+	/**
+	 * Data provider for:
+	 * - test_drop_deletes_meta
+	 * - test_drop_dry_run_deletes_no_meta
+	 * - test_drop_clears_the_meta_cache
+	 * - test_drop_bumps_last_changed_once
+	 * - test_drop_dry_run_bumps_no_last_changed
+	 *
+	 * @return array[] Test data.
+	 */
+	public function data_meta_tables() {
+		return array(
+			'post meta' => array( 'post', 'get_post_meta', 'update_post_meta', 'post', '_yoast_wpseo_title', 'post_meta', 'posts' ),
+			'term meta' => array( 'term', 'get_term_meta', 'update_term_meta', 'category', '_yoast_wpseo_title', 'term_meta', 'terms' ),
+			'user meta' => array( 'user', 'get_user_meta', 'update_user_meta', 'user', 'wpseo_title', 'user_meta', 'users' ),
+		);
+	}
+
+	/**
+	 * Test `drop` deletes the meta of every object, not just the first batch.
+	 *
+	 * The rows are read and deleted a batch of objects at a time, so that a
+	 * site of any size is dropped in the same memory. The batch is walked by
+	 * object ID: a cursor that skipped or repeated one would leave rows
+	 * behind.
+	 */
+	public function test_drop_deletes_every_batch() {
+		$post_ids = self::factory()->post->create_many( Yoast\BATCH_SIZE + 3 );
+
+		foreach ( $post_ids as $post_id ) {
+			update_post_meta( $post_id, '_yoast_wpseo_title', 'A title' );
+		}
+
+		Yoast\delete_meta_rows( 'post', false );
+
+		$remaining = array_filter(
+			$post_ids,
+			static function ( $post_id ) {
+				return '' !== get_post_meta( $post_id, '_yoast_wpseo_title', true );
+			}
+		);
+
+		$this->assertSame( array(), array_values( $remaining ), 'Every post should have its Yoast SEO meta deleted.' );
+	}
+
+	/**
+	 * Test the contact methods Yoast SEO shares with WordPress are kept.
+	 *
+	 * The social profile fields it adds to the user profile screen are
+	 * ordinary contact methods, which a theme or another plugin may read.
+	 */
+	public function test_drop_keeps_the_contact_methods() {
+		$user_id = self::$ids['user'];
+
+		update_user_meta( $user_id, 'twitter', 'example' );
+		update_user_meta( $user_id, 'facebook', 'https://facebook.com/example' );
+		update_user_meta( $user_id, 'wpseo_title', 'A title' );
+
+		Yoast\delete_meta_rows( 'user', false );
+
+		$this->assertSame( 'example', get_user_meta( $user_id, 'twitter', true ), 'The X contact method should be kept.' );
+		$this->assertSame( 'https://facebook.com/example', get_user_meta( $user_id, 'facebook', true ), 'The Facebook contact method should be kept.' );
+		$this->assertSame( '', get_user_meta( $user_id, 'wpseo_title', true ), 'The Yoast SEO meta should be deleted.' );
+	}
+
+	/**
 	 * Test a name is recognised as Yoast SEO's.
 	 *
 	 * @dataProvider data_is_yoast_option_name
