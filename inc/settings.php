@@ -94,6 +94,7 @@ function get_default_settings() {
 		'post_type_titles'                   => array(),
 		'post_type_descriptions'             => array(),
 		'post_type_schema_types'             => array(),
+		'post_type_share_images'             => array(),
 		'noindex_taxonomies'                 => array(),
 		'taxonomy_titles'                    => array(),
 		'taxonomy_descriptions'              => array(),
@@ -782,6 +783,52 @@ function sanitize_schema_types( $value ) {
 }
 
 /**
+ * Get the image a post type's posts are shared with by default.
+ *
+ * The default of the post type alone: the image a post is shared with also
+ * depends on the post and the settings, see `Social\get_post_image_id()`.
+ *
+ * @param string $post_type Post type name.
+ * @return int Attachment ID of the image, 0 if the post type has none.
+ */
+function get_post_type_share_image( $post_type ) {
+	$images = get_setting( 'post_type_share_images' );
+
+	return is_array( $images ) && isset( $images[ $post_type ] ) ? (int) $images[ $post_type ] : 0;
+}
+
+/**
+ * Sanitize the images post types are shared with.
+ *
+ * Supported post types alone, and a post type without an image is not
+ * recorded.
+ *
+ * @param mixed $value Value to sanitize.
+ * @return int[] Attachment IDs, keyed by post type.
+ */
+function sanitize_share_images( $value ) {
+	if ( ! is_array( $value ) ) {
+		return array();
+	}
+
+	$sanitized = array();
+
+	foreach ( Robots\get_supported_post_types() as $post_type ) {
+		if ( ! isset( $value[ $post_type ] ) || ! is_scalar( $value[ $post_type ] ) ) {
+			continue;
+		}
+
+		$image_id = absint( $value[ $post_type ] );
+
+		if ( $image_id ) {
+			$sanitized[ $post_type ] = $image_id;
+		}
+	}
+
+	return $sanitized;
+}
+
+/**
  * Get a taxonomy's title template.
  *
  * @param string $taxonomy Taxonomy name.
@@ -909,6 +956,10 @@ function get_rest_schema_properties() {
 				'enum' => array_keys( get_schema_types() ),
 			),
 		),
+		'post_type_share_images'             => array(
+			'type'                 => 'object',
+			'additionalProperties' => $integer,
+		),
 		'noindex_taxonomies'                 => $names,
 		'taxonomy_titles'                    => $text_map,
 		'taxonomy_descriptions'              => $text_map,
@@ -1022,6 +1073,7 @@ function sanitize_settings( $settings ) {
 	}
 
 	$sanitized['post_type_schema_types'] = sanitize_schema_types( $settings['post_type_schema_types'] ?? null );
+	$sanitized['post_type_share_images'] = sanitize_share_images( $settings['post_type_share_images'] ?? null );
 
 	return $sanitized;
 }
@@ -1501,6 +1553,24 @@ function register_post_types_fields() {
 				'key'          => $post_type,
 				'placeholders' => 'post',
 				'description'  => __( 'The description of posts of this type. The excerpt is the post\'s own, or a description made from its content.', 'very-basic-seo' ),
+			)
+		);
+
+		add_settings_field(
+			"very_basic_seo_post_type_share_images_{$post_type}",
+			__( 'Share image', 'very-basic-seo' ),
+			__NAMESPACE__ . '\\render_media_field',
+			$page,
+			$section,
+			array(
+				'label_for'   => "very_basic_seo_post_type_share_images_{$post_type}",
+				'setting'     => 'post_type_share_images',
+				'key'         => $post_type,
+				'description' => sprintf(
+					/* translators: %s: Post type name, plural. */
+					__( 'The image %s are shared with when they have no image or featured image of their own. When empty, the default image of the social settings is used.', 'very-basic-seo' ),
+					$post_type_object->labels->name
+				),
 			)
 		);
 	}

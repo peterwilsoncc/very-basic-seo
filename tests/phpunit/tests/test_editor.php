@@ -9,6 +9,7 @@ namespace PWCC\VeryBasicSEO\Tests;
 
 use PWCC\VeryBasicSEO\Editor;
 use PWCC\VeryBasicSEO\Placeholders;
+use PWCC\VeryBasicSEO\Social;
 
 /**
  * Test the block editor integration.
@@ -138,6 +139,35 @@ class Test_Editor extends Test_Case {
 		$this->assertSame( 'The page title', $data['postTypeTitles']['page'], 'Pages should have their own template.' );
 		$this->assertSame( $default, $data['postTypeTitles']['vbs_editor'], 'The custom post type should have the default template.' );
 		$this->assertArrayNotHasKey( 'attachment', $data['postTypeTitles'], 'Attachments should not be included.' );
+	}
+
+	/**
+	 * Test the editor data includes each supported post type's share image.
+	 *
+	 * The editor resolves the share image chain for its previews, so a post
+	 * type's default has to reach it as a URL.
+	 */
+	public function test_editor_data_post_type_share_images() {
+		register_post_type( 'vbs_editor', array( 'public' => true ) );
+
+		$image = self::factory()->attachment->create_object(
+			array(
+				'file'           => 'post-type.jpg',
+				'post_mime_type' => 'image/jpeg',
+			)
+		);
+
+		$this->set_option(
+			'very_basic_seo',
+			array( 'post_type_share_images' => array( 'page' => $image ) )
+		);
+
+		$data = Editor\get_editor_data();
+
+		$this->assertSame( '', $data['postTypeShareImages']['post'], 'Posts should have no share image.' );
+		$this->assertSame( wp_get_attachment_image_url( $image, Social\IMAGE_SIZE ), $data['postTypeShareImages']['page'], 'Pages should have their own share image.' );
+		$this->assertSame( '', $data['postTypeShareImages']['vbs_editor'], 'The custom post type should have no share image.' );
+		$this->assertArrayNotHasKey( 'attachment', $data['postTypeShareImages'], 'Attachments should not be included.' );
 	}
 
 	/**

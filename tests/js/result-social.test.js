@@ -22,6 +22,7 @@ import {
 	getDefaultImage,
 	getImageSize,
 	getImageUrl,
+	getPostTypeImage,
 	getSharedImage,
 	getSharedValue,
 } from '../../src/editor/result-social';
@@ -53,6 +54,7 @@ describe( 'the values a post is shared with', () => {
 				summary_large_image: 'Summary with large image',
 			},
 			defaultImage: '',
+			postTypeShareImages: {},
 			imageSize: 'very_basic_seo_share',
 			placeholders: {
 				'%%title%%': 'A saved post',
@@ -68,6 +70,36 @@ describe( 'the values a post is shared with', () => {
 		expect( getDefaultCardType() ).toBe( 'summary' );
 		expect( getCardTypes() ).toEqual( {} );
 		expect( getDefaultImage() ).toBe( '' );
+		expect( getPostTypeImage( 'post' ) ).toBe( '' );
+	} );
+
+	it( 'reads the share image of a post type', () => {
+		setGlobals( {
+			postTypeShareImages: { post: 'https://example.com/post-type.jpg' },
+		} );
+
+		expect( getPostTypeImage( 'post' ) ).toBe(
+			'https://example.com/post-type.jpg'
+		);
+	} );
+
+	it( 'shares no post type image for a post type without one', () => {
+		setGlobals( {
+			postTypeShareImages: { post: 'https://example.com/post-type.jpg' },
+		} );
+
+		expect( getPostTypeImage( 'page' ) ).toBe( '' );
+	} );
+
+	it( 'shares the post type image before the default image', () => {
+		expect(
+			getSharedImage( [
+				'',
+				'',
+				'https://example.com/post-type.jpg',
+				'https://example.com/default.jpg',
+			] )
+		).toBe( 'https://example.com/post-type.jpg' );
 	} );
 
 	it( 'reads the card of the settings', () => {

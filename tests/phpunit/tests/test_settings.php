@@ -346,19 +346,19 @@ class Test_Settings extends Test_Case {
 	 */
 	public function data_settings_sanitized() {
 		return array(
-			'plain text'                      => array( array( 'home_description' => 'A description.' ), array( 'home_description' => 'A description.' ) ),
-			'HTML removed'                    => array( array( 'home_description' => '<p>A <strong>bold</strong> description.</p>' ), array( 'home_description' => 'A bold description.' ) ),
-			'line breaks kept'                => array( array( 'home_description' => "  Line one.\nLine two.  " ), array( 'home_description' => "Line one.\nLine two." ) ),
-			'unknown removed'                 => array(
+			'plain text'                       => array( array( 'home_description' => 'A description.' ), array( 'home_description' => 'A description.' ) ),
+			'HTML removed'                     => array( array( 'home_description' => '<p>A <strong>bold</strong> description.</p>' ), array( 'home_description' => 'A bold description.' ) ),
+			'line breaks kept'                 => array( array( 'home_description' => "  Line one.\nLine two.  " ), array( 'home_description' => "Line one.\nLine two." ) ),
+			'unknown removed'                  => array(
 				array(
 					'home_description' => 'A description.',
 					'unknown'          => 'value',
 				),
 				array( 'home_description' => 'A description.' ),
 			),
-			'non-string'                      => array( array( 'home_description' => array( 'value' ) ), array( 'home_description' => '' ) ),
-			'not an array'                    => array( 'a string', array( 'home_description' => '' ) ),
-			'checkboxes on'                   => array(
+			'non-string'                       => array( array( 'home_description' => array( 'value' ) ), array( 'home_description' => '' ) ),
+			'not an array'                     => array( 'a string', array( 'home_description' => '' ) ),
+			'checkboxes on'                    => array(
 				array(
 					'noindex_date_archives'        => '1',
 					'noindex_author_archives'      => 'on',
@@ -370,7 +370,7 @@ class Test_Settings extends Test_Case {
 					'noindex_post_format_archives' => true,
 				),
 			),
-			'checkboxes off'                  => array(
+			'checkboxes off'                   => array(
 				array(
 					'noindex_date_archives'        => '0',
 					'noindex_author_archives'      => false,
@@ -378,31 +378,31 @@ class Test_Settings extends Test_Case {
 				),
 				array(),
 			),
-			'checkboxes unset'                => array( array( 'home_description' => 'A description.' ), array( 'home_description' => 'A description.' ) ),
-			'post types'                      => array(
+			'checkboxes unset'                 => array( array( 'home_description' => 'A description.' ), array( 'home_description' => 'A description.' ) ),
+			'post types'                       => array(
 				array( 'noindex_post_types' => array( 'page', 'post' ) ),
 				array( 'noindex_post_types' => array( 'post', 'page' ) ),
 			),
-			'post types, unsupported removed' => array(
+			'post types, unsupported removed'  => array(
 				array( 'noindex_post_types' => array( 'post', 'attachment', 'revision', 'unregistered', array( 'page' ), 1 ) ),
 				array( 'noindex_post_types' => array( 'post' ) ),
 			),
-			'post types, not an array'        => array( array( 'noindex_post_types' => 'post' ), array() ),
-			'title separator'                 => array( array( 'title_separator' => '—' ), array( 'title_separator' => '—' ) ),
-			'title separator, unknown'        => array( array( 'title_separator' => '%' ), array() ),
-			'site represents'                 => array( array( 'site_represents' => 'person' ), array( 'site_represents' => 'person' ) ),
-			'site represents, unknown'        => array( array( 'site_represents' => 'robot' ), array() ),
-			'person user ID'                  => array( array( 'person_user_id' => '42' ), array( 'person_user_id' => 42 ) ),
-			'person user ID, not a number'    => array( array( 'person_user_id' => 'twelve' ), array( 'person_user_id' => 0 ) ),
-			'card type'                       => array( array( 'twitter_card_type' => 'summary_large_image' ), array( 'twitter_card_type' => 'summary_large_image' ) ),
-			'card type, unknown'              => array( array( 'twitter_card_type' => 'player' ), array() ),
-			'attachment ID'                   => array( array( 'organization_logo' => '42' ), array( 'organization_logo' => 42 ) ),
-			'attachment ID, not a number'     => array( array( 'organization_logo' => 'twelve' ), array( 'organization_logo' => 0 ) ),
-			'text map'                        => array(
+			'post types, not an array'         => array( array( 'noindex_post_types' => 'post' ), array() ),
+			'title separator'                  => array( array( 'title_separator' => '—' ), array( 'title_separator' => '—' ) ),
+			'title separator, unknown'         => array( array( 'title_separator' => '%' ), array() ),
+			'site represents'                  => array( array( 'site_represents' => 'person' ), array( 'site_represents' => 'person' ) ),
+			'site represents, unknown'         => array( array( 'site_represents' => 'robot' ), array() ),
+			'person user ID'                   => array( array( 'person_user_id' => '42' ), array( 'person_user_id' => 42 ) ),
+			'person user ID, not a number'     => array( array( 'person_user_id' => 'twelve' ), array( 'person_user_id' => 0 ) ),
+			'card type'                        => array( array( 'twitter_card_type' => 'summary_large_image' ), array( 'twitter_card_type' => 'summary_large_image' ) ),
+			'card type, unknown'               => array( array( 'twitter_card_type' => 'player' ), array() ),
+			'attachment ID'                    => array( array( 'organization_logo' => '42' ), array( 'organization_logo' => 42 ) ),
+			'attachment ID, not a number'      => array( array( 'organization_logo' => 'twelve' ), array( 'organization_logo' => 0 ) ),
+			'text map'                         => array(
 				array( 'post_type_titles' => array( 'post' => '  A <strong>title</strong>  ' ) ),
 				array( 'post_type_titles' => array( 'post' => 'A title' ) ),
 			),
-			'text map, empty removed'         => array(
+			'text map, empty removed'          => array(
 				array(
 					'post_type_titles' => array(
 						'post' => '   ',
@@ -411,7 +411,7 @@ class Test_Settings extends Test_Case {
 				),
 				array( 'post_type_titles' => array( 'page' => 'A title' ) ),
 			),
-			'text map, unknown key removed'   => array(
+			'text map, unknown key removed'    => array(
 				array(
 					'post_type_titles' => array(
 						'unregistered' => 'A title',
@@ -420,24 +420,24 @@ class Test_Settings extends Test_Case {
 				),
 				array( 'post_type_titles' => array( 'post' => 'A post title' ) ),
 			),
-			'text map, not an array'          => array( array( 'post_type_titles' => 'A title' ), array() ),
-			'template tokens kept'            => array(
+			'text map, not an array'           => array( array( 'post_type_titles' => 'A title' ), array() ),
+			'template tokens kept'             => array(
 				array( 'post_type_descriptions' => array( 'post' => 'Read %%title%% on %%sitename%%, %%date%%.' ) ),
 				array( 'post_type_descriptions' => array( 'post' => 'Read %%title%% on %%sitename%%, %%date%%.' ) ),
 			),
-			'home template tokens kept'       => array(
+			'home template tokens kept'        => array(
 				array( 'home_description' => 'Welcome to %%sitename%% on %%date%%.' ),
 				array( 'home_description' => 'Welcome to %%sitename%% on %%date%%.' ),
 			),
-			'title template is one line'      => array(
+			'title template is one line'       => array(
 				array( 'post_type_titles' => array( 'post' => "%%title%%\n%%sep%%  %%sitename%%" ) ),
 				array( 'post_type_titles' => array( 'post' => '%%title%% %%sep%% %%sitename%%' ) ),
 			),
-			'description keeps line breaks'   => array(
+			'description keeps line breaks'    => array(
 				array( 'post_type_descriptions' => array( 'post' => "Line one.\nLine two." ) ),
 				array( 'post_type_descriptions' => array( 'post' => "Line one.\nLine two." ) ),
 			),
-			'social profiles'                 => array(
+			'social profiles'                  => array(
 				array(
 					'social_profiles' => array(
 						'mastodon' => 'https://example.com/@example',
@@ -446,6 +446,33 @@ class Test_Settings extends Test_Case {
 				),
 				array( 'social_profiles' => array( 'mastodon' => 'https://example.com/@example' ) ),
 			),
+			'share image'                      => array(
+				array( 'post_type_share_images' => array( 'post' => '42' ) ),
+				array( 'post_type_share_images' => array( 'post' => 42 ) ),
+			),
+			'share image, not a number'        => array(
+				array( 'post_type_share_images' => array( 'post' => 'twelve' ) ),
+				array(),
+			),
+			'share image, none removed'        => array(
+				array(
+					'post_type_share_images' => array(
+						'post' => '0',
+						'page' => '42',
+					),
+				),
+				array( 'post_type_share_images' => array( 'page' => 42 ) ),
+			),
+			'share image, unknown key removed' => array(
+				array(
+					'post_type_share_images' => array(
+						'unregistered' => '42',
+						'post'         => '7',
+					),
+				),
+				array( 'post_type_share_images' => array( 'post' => 7 ) ),
+			),
+			'share image, not an array'        => array( array( 'post_type_share_images' => '42' ), array() ),
 		);
 	}
 

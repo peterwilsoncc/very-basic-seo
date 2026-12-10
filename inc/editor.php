@@ -63,6 +63,7 @@ function get_build_dir() {
  *     @type string   $cardType             The card type of the settings, which a post is shared as unless it chooses another.
  *     @type string[] $cardTypes            Label of each card a post can be shared as, keyed by card type.
  *     @type string   $defaultImage         URL of the default share image of the settings, an empty string if there is none.
+ *     @type string[] $postTypeShareImages  URL of the default share image of the post type, keyed by post type, an empty string where there is none.
  *     @type string   $imageSize            Name of the image size a page is shared at.
  *     @type string[] $placeholders         Value of every placeholder of the post context, keyed by token.
  *     @type array[]  $placeholderLabels    Token and label of every placeholder of the post context, in order.
@@ -73,12 +74,14 @@ function get_editor_data() {
 	$post_type_titles       = array();
 	$post_type_descriptions = array();
 	$post_type_schema_types = array();
+	$post_type_share_images = array();
 
 	foreach ( Robots\get_supported_post_types() as $post_type ) {
 		$post_type_robots[ $post_type ]       = Robots\get_post_type_robots( $post_type );
 		$post_type_titles[ $post_type ]       = Settings\get_post_type_title( $post_type );
 		$post_type_descriptions[ $post_type ] = Settings\get_post_type_description( $post_type );
 		$post_type_schema_types[ $post_type ] = Settings\get_post_type_schema_type( $post_type );
+		$post_type_share_images[ $post_type ] = Social\get_image_url( Settings\get_post_type_share_image( $post_type ) );
 	}
 
 	return array(
@@ -92,6 +95,7 @@ function get_editor_data() {
 		'cardType'             => (string) Settings\get_setting( 'twitter_card_type' ),
 		'cardTypes'            => Settings\get_twitter_card_types(),
 		'defaultImage'         => Social\get_image_url( (int) Settings\get_setting( 'default_share_image' ) ),
+		'postTypeShareImages'  => $post_type_share_images,
 		'imageSize'            => Social\get_image_size(),
 		'placeholders'         => Placeholders\get_context_values( 'post', get_post() ),
 		'placeholderLabels'    => get_placeholder_labels(),

@@ -42,6 +42,7 @@ import {
 	getCardType,
 	getCardTypes,
 	getDefaultImage,
+	getPostTypeImage,
 	getImageUrl,
 	getSharedImage,
 	getSharedValue,
@@ -76,12 +77,13 @@ function useImageUrl( imageId ) {
  * @return {Object} The title, description, image, card and URL of each preview.
  */
 export function useSocialResult( values, result, edited ) {
-	const { featuredId, permalink, site } = useSelect( ( select ) => {
+	const { featuredId, permalink, postType, site } = useSelect( ( select ) => {
 		const editor = select( editorStore );
 
 		return {
 			featuredId: editor.getEditedPostAttribute( 'featured_media' ),
 			permalink: editor.getPermalink(),
+			postType: editor.getCurrentPostType(),
 			site: select( coreStore ).getEntityRecord( 'root', 'site' ),
 		};
 	}, [] );
@@ -99,6 +101,7 @@ export function useSocialResult( values, result, edited ) {
 	const ogImage = getSharedImage( [
 		ownImage,
 		featuredImage,
+		getPostTypeImage( postType ),
 		getDefaultImage(),
 		site?.site_icon_url,
 	] );

@@ -127,6 +127,7 @@ class Test_Social extends Test_Case {
 		self::$ids['cropped']  = self::create_image( $factory, 'cropped.jpg', 'The cropped image.', true );
 		self::$ids['featured'] = self::create_image( $factory, 'featured.jpg', 'The featured image.' );
 		self::$ids['default']  = self::create_image( $factory, 'default.jpg', 'The default image.' );
+		self::$ids['type']     = self::create_image( $factory, 'post-type.jpg', 'The post type image.' );
 		self::$ids['icon']     = self::create_image( $factory, 'icon.jpg', 'The site icon.' );
 	}
 
@@ -448,7 +449,9 @@ class Test_Social extends Test_Case {
 		}
 
 		foreach ( $settings as $setting => $value ) {
-			$settings[ $setting ] = $this->replace_id_placeholders( (string) $value );
+			$settings[ $setting ] = is_array( $value )
+				? array_map( array( $this, 'replace_id_placeholders' ), $value )
+				: $this->replace_id_placeholders( (string) $value );
 		}
 
 		$this->set_settings( array_merge( array( 'opengraph' => true ), $settings ) );
@@ -478,12 +481,39 @@ class Test_Social extends Test_Case {
 	 */
 	public function data_shared_image() {
 		return array(
-			'no image'            => array( array(), array(), false, null ),
-			'the featured image'  => array( array(), array(), true, 'featured' ),
-			'an image of its own' => array( array( 'og_image' => '{image}' ), array(), true, 'image' ),
-			'the default image'   => array( array(), array( 'default_share_image' => '{default}' ), false, 'default' ),
-			'before the default'  => array( array(), array( 'default_share_image' => '{default}' ), true, 'featured' ),
-			'the site icon'       => array( array(), array(), false, 'icon', array( 'site_icon' => '{icon}' ) ),
+			'no image'                    => array( array(), array(), false, null ),
+			'the featured image'          => array( array(), array(), true, 'featured' ),
+			'an image of its own'         => array( array( 'og_image' => '{image}' ), array(), true, 'image' ),
+			'the default image'           => array( array(), array( 'default_share_image' => '{default}' ), false, 'default' ),
+			'before the default'          => array( array(), array( 'default_share_image' => '{default}' ), true, 'featured' ),
+			'the site icon'               => array( array(), array(), false, 'icon', array( 'site_icon' => '{icon}' ) ),
+
+			// The post type's default image.
+			'the post type image'         => array( array(), array( 'post_type_share_images' => array( 'post' => '{type}' ) ), false, 'type' ),
+			'after the featured image'    => array( array(), array( 'post_type_share_images' => array( 'post' => '{type}' ) ), true, 'featured' ),
+			'after the post\'s own image' => array(
+				array( 'og_image' => '{image}' ),
+				array( 'post_type_share_images' => array( 'post' => '{type}' ) ),
+				false,
+				'image',
+			),
+			'before the default image'    => array(
+				array(),
+				array(
+					'post_type_share_images' => array( 'post' => '{type}' ),
+					'default_share_image'    => '{default}',
+				),
+				false,
+				'type',
+			),
+			'before the site icon'        => array(
+				array(),
+				array( 'post_type_share_images' => array( 'post' => '{type}' ) ),
+				false,
+				'type',
+				array( 'site_icon' => '{icon}' ),
+			),
+			'another post type\'s image'  => array( array(), array( 'post_type_share_images' => array( 'page' => '{type}' ) ), false, null ),
 		);
 	}
 
