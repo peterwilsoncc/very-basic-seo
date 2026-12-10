@@ -8,6 +8,7 @@
 namespace PWCC\VeryBasicSEO\Tests;
 
 use PWCC\VeryBasicSEO\Settings;
+use PWCC\VeryBasicSEO\Social;
 use PWCC\VeryBasicSEO\WPCLI;
 use PWCC\VeryBasicSEO\WPCLI\Yoast;
 use PWCC\VeryBasicSEO\WPCLI\Yoast\Meta;
@@ -508,6 +509,36 @@ class Test_WPCLI_Yoast extends Test_Case {
 		$this->assertSame( 'Shared: %%title%%', get_post_meta( $post_id, '_very_basic_seo_og_title', true ), 'Unexpected Open Graph title.' );
 		$this->assertSame( '17', get_post_meta( $post_id, '_very_basic_seo_og_image', true ), 'Unexpected Open Graph image.' );
 		$this->assertNotEmpty( $notices, 'The dropped placeholder should be reported.' );
+	}
+
+	/**
+	 * Test a sharing image is migrated to a post that has none of its own.
+	 *
+	 * The sharing images are registered with a default of `0` rather than an
+	 * empty string, so a post without one has a value to read even though it
+	 * has no row of its own. The migration asks whether the row exists for
+	 * that reason.
+	 *
+	 * The meta is registered again here: the test suite unregisters the
+	 * plugin's meta keys between tests, which leaves nothing to return the
+	 * default the test is about.
+	 */
+	public function test_migrate_post_migrates_an_unset_image() {
+		Social\register_social_meta();
+
+		$post_id  = self::$ids['post'];
+		$meta_key = Social\get_setting_meta_key( 'og_image' );
+		$notices  = array();
+
+		$this->assertSame( 0, get_post_meta( $post_id, $meta_key, true ), 'A post without an image should read as the registered default.' );
+
+		update_post_meta( $post_id, '_yoast_wpseo_opengraph-image-id', '17' );
+
+		$result = Meta\migrate_post( $post_id, Meta\get_post_map(), false, false, $notices );
+
+		$this->assertTrue( $result['migrated'], 'The image should be migrated.' );
+		$this->assertFalse( $result['kept'], 'The post should have no settings to keep.' );
+		$this->assertSame( '17', get_post_meta( $post_id, $meta_key, true ), 'Unexpected Open Graph image.' );
 	}
 
 	/**
