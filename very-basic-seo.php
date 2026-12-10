@@ -58,5 +58,6 @@ require_once __DIR__ . '/inc/rest.php';
 require_once __DIR__ . '/inc/redirects/namespace.php';
 require_once __DIR__ . '/inc/redirects/out-of-range.php';
 require_once __DIR__ . '/inc/redirects/file-not-found-guesses.php';
+require_once __DIR__ . '/inc/wpcli/namespace.php';
 
 bootstrap();
