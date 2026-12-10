@@ -45,6 +45,22 @@ export function getDefaultImage() {
 }
 
 /**
+ * Get the image a post type's posts are shared with by default.
+ *
+ * Used when the post has neither an image of its own nor a featured image,
+ * and before the default image of the settings.
+ *
+ * @param {string} postType Post type name.
+ * @return {string} URL of the post type's share image, an empty string if it
+ *                  has none.
+ */
+export function getPostTypeImage( postType ) {
+	const images = window.veryBasicSeoEditor?.postTypeShareImages || {};
+
+	return images[ postType ] || '';
+}
+
+/**
  * Get the name of the image size a page is shared at.
  *
  * @return {string} The size, an empty string if PHP has not named one.

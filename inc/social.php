@@ -797,8 +797,9 @@ function get_shared_image_id() {
 /**
  * Get the image a post is shared with.
  *
- * The post's own image, then its featured image, then the default share image
- * of the settings, then the site icon.
+ * The post's own image, then its featured image, then the default image of
+ * its post type, then the default share image of the settings, then the site
+ * icon.
  *
  * @param WP_Post|int|null $post The post, null for a request without one.
  * @return int Attachment ID of the image, 0 if there is none.
@@ -817,6 +818,12 @@ function get_post_image_id( $post ) {
 
 		if ( $thumbnail_id ) {
 			return $thumbnail_id;
+		}
+
+		$post_type_id = Settings\get_post_type_share_image( $post->post_type );
+
+		if ( $post_type_id ) {
+			return $post_type_id;
 		}
 	}
 
