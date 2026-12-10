@@ -338,6 +338,60 @@ class Test_Post_Type_Archives extends Test_Case {
 	}
 
 	/**
+	 * Test the share images are sanitized against the post types with an archive.
+	 */
+	public function test_share_images_sanitized() {
+		$sanitized = Settings\sanitize_settings(
+			array(
+				'post_type_archive_share_images' => array(
+					'vbs_archive'    => '42',
+					'vbs_no_archive' => '7',
+					'vbs_default'    => '0',
+				),
+			)
+		);
+
+		$this->assertSame(
+			array( 'vbs_archive' => 42 ),
+			$sanitized['post_type_archive_share_images'],
+			'Only a post type with an archive should keep an image, and not one set to none.'
+		);
+	}
+
+	/**
+	 * Test an archive without an image of its own has none.
+	 */
+	public function test_share_image_default() {
+		$this->assertSame( 0, Settings\get_post_type_archive_share_image( 'vbs_archive' ) );
+	}
+
+	/**
+	 * Test the share image field is registered on the archives tab.
+	 *
+	 * The field has no placeholders, so it is not covered by
+	 * test_settings_fields_registered().
+	 */
+	public function test_share_image_field_registered() {
+		global $wp_settings_fields;
+
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		Settings\register_settings_fields();
+
+		$fields = array();
+		foreach ( $wp_settings_fields[ Settings\get_tab_page_slug( 'archives' ) ] ?? array() as $section ) {
+			$fields += $section;
+		}
+
+		$field_id = 'very_basic_seo_post_type_archive_share_images_vbs_archive';
+
+		$this->assertArrayHasKey( $field_id, $fields, 'The field should be registered.' );
+		$this->assertArrayNotHasKey( 'unimplemented', $fields[ $field_id ]['args'], 'The field should not be marked as not implemented.' );
+		$this->assertSame( 'post_type_archive_share_images', $fields[ $field_id ]['args']['setting'], 'The field should store the archive share images.' );
+		$this->assertSame( 'vbs_archive', $fields[ $field_id ]['args']['key'], 'The field should be keyed by post type.' );
+		$this->assertArrayNotHasKey( 'very_basic_seo_post_type_archive_share_images_vbs_no_archive', $fields, 'A post type without an archive should have no field.' );
+	}
+
+	/**
 	 * Test the templates fall back to the defaults.
 	 */
 	public function test_templates_default() {

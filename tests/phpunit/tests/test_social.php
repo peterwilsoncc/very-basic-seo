@@ -128,7 +128,17 @@ class Test_Social extends Test_Case {
 		self::$ids['featured'] = self::create_image( $factory, 'featured.jpg', 'The featured image.' );
 		self::$ids['default']  = self::create_image( $factory, 'default.jpg', 'The default image.' );
 		self::$ids['type']     = self::create_image( $factory, 'post-type.jpg', 'The post type image.' );
-		self::$ids['icon']     = self::create_image( $factory, 'icon.jpg', 'The site icon.' );
+		self::$ids['archive']  = self::create_image( $factory, 'archive.jpg', 'The archive image.' );
+
+		self::$ids['archived_post'] = $factory->post->create(
+			array(
+				'post_type'  => 'vbs_social_archive',
+				'post_title' => 'An archived post',
+				'post_name'  => 'ts-archived-post',
+				'post_date'  => $date,
+			)
+		);
+		self::$ids['icon']          = self::create_image( $factory, 'icon.jpg', 'The site icon.' );
 	}
 
 	/**
@@ -185,6 +195,19 @@ class Test_Social extends Test_Case {
 	 * every meta key as each test sets up.
 	 */
 	public function register_post_types() {
+		// A post type with an archive of its own, for the archive share image.
+		register_post_type(
+			'vbs_social_archive',
+			array(
+				'public'      => true,
+				'has_archive' => 'vbs-social-archives',
+				'labels'      => array(
+					'name'          => 'Archive items',
+					'singular_name' => 'Archive item',
+				),
+			)
+		);
+
 		Social\register_social_meta();
 		SocialProfiles\register_user_meta();
 	}
@@ -515,6 +538,84 @@ class Test_Social extends Test_Case {
 			),
 			'another post type\'s image'  => array( array(), array( 'post_type_share_images' => array( 'page' => '{type}' ) ), false, null ),
 		);
+	}
+
+	/**
+	 * Test the image a post type archive is shared with.
+	 *
+	 * The archive is a page of its own, so the posts listed on it are not
+	 * looked at: the archive's own image, then the default image of the post
+	 * type, then the default image of the settings, then the site icon.
+	 *
+	 * @dataProvider data_archive_shared_image
+	 *
+	 * @param array       $settings The plugin's settings, keyed by setting name.
+	 * @param string|null $expected Fixture name of the expected image, null for no image.
+	 * @param array       $options  Optional. Option values to set, keyed by option name.
+	 */
+	public function test_archive_shared_image( $settings, $expected, $options = array() ) {
+		foreach ( $options as $option => $value ) {
+			$this->set_option( $option, $this->replace_id_placeholders( (string) $value ) );
+		}
+
+		foreach ( $settings as $setting => $value ) {
+			$settings[ $setting ] = is_array( $value )
+				? array_map( array( $this, 'replace_id_placeholders' ), $value )
+				: $this->replace_id_placeholders( (string) $value );
+		}
+
+		$this->set_settings( array_merge( array( 'opengraph' => true ), $settings ) );
+
+		$tags = $this->get_social_tags( '/vbs-social-archives/' );
+
+		if ( null === $expected ) {
+			$this->assertArrayNotHasKey( 'og:image', $tags, 'The archive should be shared without an image.' );
+			return;
+		}
+
+		$this->assertSame( $this->get_image_url( $expected ), $tags['og:image'], 'The shared image.' );
+	}
+
+	/**
+	 * Data provider for test_archive_shared_image.
+	 *
+	 * @return array[] Test data.
+	 */
+	public function data_archive_shared_image() {
+		$archive   = array( 'post_type_archive_share_images' => array( 'vbs_social_archive' => '{archive}' ) );
+		$post_type = array( 'post_type_share_images' => array( 'vbs_social_archive' => '{type}' ) );
+		$default   = array( 'default_share_image' => '{default}' );
+
+		return array(
+			'no image'                   => array( array(), null ),
+			'the archive image'          => array( $archive, 'archive' ),
+			'the post type image'        => array( $post_type, 'type' ),
+			'before the post type image' => array( array_merge( $archive, $post_type ), 'archive' ),
+			'the default image'          => array( $default, 'default' ),
+			'before the default image'   => array( array_merge( $post_type, $default ), 'type' ),
+			'the site icon'              => array( array(), 'icon', array( 'site_icon' => '{icon}' ) ),
+			'before the site icon'       => array( $archive, 'archive', array( 'site_icon' => '{icon}' ) ),
+		);
+	}
+
+	/**
+	 * Test an archive's share image is not given to the posts it lists.
+	 *
+	 * The archive setting applies to the archive alone, so a post of the type
+	 * falls through it to the post type's own default.
+	 */
+	public function test_archive_shared_image_not_given_to_a_post() {
+		$this->set_settings(
+			array(
+				'opengraph'                      => true,
+				'post_type_archive_share_images' => array( 'vbs_social_archive' => self::$ids['archive'] ),
+				'post_type_share_images'         => array( 'vbs_social_archive' => self::$ids['type'] ),
+			)
+		);
+
+		$tags = $this->get_social_tags( '/vbs_social_archive/ts-archived-post/' );
+
+		$this->assertSame( $this->get_image_url( 'type' ), $tags['og:image'], 'The post should be shared with the post type\'s image.' );
 	}
 
 	/**

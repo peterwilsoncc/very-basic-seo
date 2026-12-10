@@ -106,6 +106,7 @@ function get_default_settings() {
 		'archive_descriptions'               => array(),
 		'post_type_archive_titles'           => array(),
 		'post_type_archive_descriptions'     => array(),
+		'post_type_archive_share_images'     => array(),
 		'remove_single_author_users_sitemap' => false,
 		'opengraph'                          => false,
 		'twitter_cards'                      => false,
@@ -798,22 +799,43 @@ function get_post_type_share_image( $post_type ) {
 }
 
 /**
+ * Get the image a post type's archive is shared with.
+ *
+ * The archive's own image alone: the image the archive is shared with also
+ * depends on the post type and the settings, see
+ * `Social\get_post_type_archive_image_id()`.
+ *
+ * @param string $post_type Post type name.
+ * @return int Attachment ID of the image, 0 if the archive has none.
+ */
+function get_post_type_archive_share_image( $post_type ) {
+	$images = get_setting( 'post_type_archive_share_images' );
+
+	return is_array( $images ) && isset( $images[ $post_type ] ) ? (int) $images[ $post_type ] : 0;
+}
+
+/**
  * Sanitize the images post types are shared with.
  *
- * Supported post types alone, and a post type without an image is not
+ * The given post types alone, and a post type without an image is not
  * recorded.
  *
- * @param mixed $value Value to sanitize.
+ * @param mixed         $value      Value to sanitize.
+ * @param string[]|null $post_types Optional. Post types to keep. Default the supported post types.
  * @return int[] Attachment IDs, keyed by post type.
  */
-function sanitize_share_images( $value ) {
+function sanitize_share_images( $value, $post_types = null ) {
 	if ( ! is_array( $value ) ) {
 		return array();
 	}
 
+	if ( null === $post_types ) {
+		$post_types = Robots\get_supported_post_types();
+	}
+
 	$sanitized = array();
 
-	foreach ( Robots\get_supported_post_types() as $post_type ) {
+	foreach ( $post_types as $post_type ) {
 		if ( ! isset( $value[ $post_type ] ) || ! is_scalar( $value[ $post_type ] ) ) {
 			continue;
 		}
@@ -971,6 +993,10 @@ function get_rest_schema_properties() {
 		'archive_descriptions'               => $text_map,
 		'post_type_archive_titles'           => $text_map,
 		'post_type_archive_descriptions'     => $text_map,
+		'post_type_archive_share_images'     => array(
+			'type'                 => 'object',
+			'additionalProperties' => $integer,
+		),
 		'remove_single_author_users_sitemap' => $boolean,
 		'opengraph'                          => $boolean,
 		'twitter_cards'                      => $boolean,
@@ -1072,8 +1098,9 @@ function sanitize_settings( $settings ) {
 		$sanitized[ $name ] = remove_default_templates( $name, $sanitized[ $name ] );
 	}
 
-	$sanitized['post_type_schema_types'] = sanitize_schema_types( $settings['post_type_schema_types'] ?? null );
-	$sanitized['post_type_share_images'] = sanitize_share_images( $settings['post_type_share_images'] ?? null );
+	$sanitized['post_type_schema_types']         = sanitize_schema_types( $settings['post_type_schema_types'] ?? null );
+	$sanitized['post_type_share_images']         = sanitize_share_images( $settings['post_type_share_images'] ?? null );
+	$sanitized['post_type_archive_share_images'] = sanitize_share_images( $settings['post_type_archive_share_images'] ?? null, get_archive_post_types() );
 
 	return $sanitized;
 }
@@ -1765,6 +1792,24 @@ function register_archives_fields() {
 				'setting'      => 'post_type_archive_descriptions',
 				'key'          => $post_type,
 				'placeholders' => 'post_type_archive',
+			)
+		);
+
+		add_settings_field(
+			"very_basic_seo_post_type_archive_share_images_{$post_type}",
+			__( 'Share image', 'very-basic-seo' ),
+			__NAMESPACE__ . '\\render_media_field',
+			$page,
+			$section,
+			array(
+				'label_for'   => "very_basic_seo_post_type_archive_share_images_{$post_type}",
+				'setting'     => 'post_type_archive_share_images',
+				'key'         => $post_type,
+				'description' => sprintf(
+					/* translators: %s: Post type name, plural. */
+					__( 'The image the %s archive is shared with. When empty, the share image of the post type is used, then the default image of the social settings.', 'very-basic-seo' ),
+					$post_type_object->labels->name
+				),
 			)
 		);
 	}
