@@ -21,12 +21,12 @@
 
 namespace PWCC\VeryBasicSEO\Terms;
 
+use PWCC\VeryBasicSEO\Editor;
 use PWCC\VeryBasicSEO\MetaDescription;
 use PWCC\VeryBasicSEO\Robots;
 use PWCC\VeryBasicSEO\Settings;
 use PWCC\VeryBasicSEO\Titles;
 use WP_Term;
-use const PWCC\VeryBasicSEO\PLUGIN_VERSION;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit; // Exit if accessed directly.
@@ -578,19 +578,24 @@ function enqueue_term_assets( $hook_suffix ) {
 	}
 
 	$plugin_file = dirname( __DIR__ ) . '/very-basic-seo.php';
+	$asset       = Editor\get_asset( Settings\ASSET_NAME );
+
+	if ( null === $asset ) {
+		return;
+	}
 
 	wp_enqueue_style(
 		Settings\ASSET_HANDLE,
-		plugins_url( 'assets/settings.css', $plugin_file ),
+		plugins_url( 'build/settings.css', $plugin_file ),
 		array(),
-		PLUGIN_VERSION
+		$asset['version']
 	);
 
 	wp_enqueue_script(
 		Settings\ASSET_HANDLE,
-		plugins_url( 'assets/settings.js', $plugin_file ),
-		array(),
-		PLUGIN_VERSION,
+		plugins_url( 'build/settings.js', $plugin_file ),
+		$asset['dependencies'],
+		$asset['version'],
 		true
 	);
 }

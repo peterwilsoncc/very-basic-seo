@@ -50,6 +50,13 @@ const ORIGIN = 'very-basic-seo';
 const SCRIPT_MODULE = 'very-basic-seo/entity-fields';
 
 /**
+ * Name of the script module, as it is built from src/entity-fields.module.js.
+ *
+ * @var string
+ */
+const SCRIPT_NAME = 'entity-fields.module';
+
+/**
  * Value of the option that leaves a setting on its default.
  *
  * A post stores nothing for a setting it leaves alone, which the REST API
@@ -98,15 +105,6 @@ function get_field_id( $setting ) {
 }
 
 /**
- * Get the path of the script module's asset file.
- *
- * @return string Path of the asset file.
- */
-function get_asset_file() {
-	return Editor\get_build_dir() . 'entity-fields.module.asset.php';
-}
-
-/**
  * Register the script module providing the JavaScript half of the fields.
  *
  * The module is a bridge and nothing more: `@wordpress/scripts` can not yet
@@ -114,11 +112,11 @@ function get_asset_file() {
  * built into the block editor script, which the module exports them from.
  */
 function register_script_module() {
-	if ( ! file_exists( get_asset_file() ) ) {
+	$asset = Editor\get_asset( SCRIPT_NAME );
+
+	if ( null === $asset ) {
 		return;
 	}
-
-	$asset = require get_asset_file();
 
 	wp_register_script_module(
 		SCRIPT_MODULE,

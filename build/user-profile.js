@@ -1,0 +1,1 @@
+!function(){const e=document.getElementById("very-basic-seo-profiles");if(!e)return;const t=document.querySelector(".user-description-wrap"),n=t?t.closest("table"):null;n&&n.after(e)}();
