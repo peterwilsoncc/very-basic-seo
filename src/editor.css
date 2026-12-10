@@ -259,3 +259,120 @@
 	display: flex;
 	gap: 8px;
 }
+
+/*
+ * The plugin's fields in the post settings sidebar.
+ *
+ * A row of the sidebar opens its fields in a popover that is as wide as what
+ * is in it, and no narrower than 320px with 16px of padding. A preview is as
+ * wide as its text, so the fields take the width the popover has without
+ * them: the popover then stays the size of the ones WordPress opens for its
+ * own settings.
+ *
+ * A note there is a help text rather than a warning.
+ */
+.very-basic-seo-field {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	width: 288px;
+	max-width: 100%;
+}
+
+.very-basic-seo-field__actions {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+
+.very-basic-seo-field__actions .components-button {
+	height: 32px;
+}
+
+/*
+ * The room the bar takes is kept while the field is empty, so the fields
+ * under it do not move as the first letter is written.
+ */
+.very-basic-seo-field__length {
+	min-height: 8px;
+}
+
+/* The bar says enough while the text fits: only a text that is cut is named. */
+.very-basic-seo-field .very-basic-seo-length {
+	margin-top: 6px;
+}
+
+.very-basic-seo-field .very-basic-seo-length__track {
+	height: 2px;
+}
+
+.very-basic-seo-field .very-basic-seo-length:not( .is-cut ) .very-basic-seo-length__status {
+	position: absolute;
+	overflow: hidden;
+	clip-path: inset( 50% );
+	width: 1px;
+	height: 1px;
+}
+
+.very-basic-seo-field .very-basic-seo-preview__label,
+.very-basic-seo-field .very-basic-seo-social__label {
+	margin: 0 0 8px;
+	font-size: 11px;
+	font-weight: 500;
+	line-height: 1.4;
+	text-transform: uppercase;
+}
+
+.very-basic-seo-field .very-basic-seo-preview__result {
+	box-sizing: border-box;
+	width: 100%;
+	padding: 12px;
+	border-color: #ddd;
+	border-radius: 4px;
+}
+
+.very-basic-seo-field .very-basic-seo-preview__site {
+	gap: 8px;
+}
+
+.very-basic-seo-field .very-basic-seo-preview__names {
+	min-width: 0;
+}
+
+.very-basic-seo-field .very-basic-seo-preview__result .very-basic-seo-preview__title {
+	font-size: 16px;
+	line-height: 22px;
+}
+
+.very-basic-seo-field .very-basic-seo-preview__description {
+	font-size: 13px;
+	line-height: 20px;
+}
+
+/* A help text, and no room kept for it while it has nothing to say. */
+.very-basic-seo-field .very-basic-seo-preview__noindex {
+	color: #757575;
+	font-size: 12px;
+}
+
+.very-basic-seo-field .very-basic-seo-preview__noindex.is-hidden {
+	display: none;
+}
+
+.very-basic-seo-field .very-basic-seo-social {
+	margin-bottom: 0;
+}
+
+.very-basic-seo-field .very-basic-seo-social__card.is-facebook {
+	border-color: #ddd;
+	border-radius: 4px;
+}
+
+/* The preview's label, where it has no device to choose. */
+.very-basic-seo-preview__label {
+	margin: 0 0 8px;
+	font-size: 11px;
+	font-weight: 500;
+	line-height: 1.4;
+	text-transform: uppercase;
+}

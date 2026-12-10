@@ -28,6 +28,7 @@ function bootstrap() {
 	Sitemaps\bootstrap();
 	Settings\bootstrap();
 	Editor\bootstrap();
+	Fields\bootstrap();
 	Rest\bootstrap();
 	Redirects\bootstrap();
 	WPCLI\bootstrap();
