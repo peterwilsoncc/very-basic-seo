@@ -1712,13 +1712,11 @@ function register_archives_fields() {
 		__NAMESPACE__ . '\\render_checkbox_field',
 		$page,
 		'very_basic_seo_users_sitemap',
-		unimplemented(
-			array(
-				'label_for'   => 'very_basic_seo_remove_single_author_users_sitemap',
-				'setting'     => 'remove_single_author_users_sitemap',
-				'label'       => __( 'Leave the users sitemap out on sites with one author', 'very-basic-seo' ),
-				'description' => __( 'The users sitemap repeats the home page on a site with a single author. It is already left out when author archives are hidden from search engines.', 'very-basic-seo' ),
-			)
+		array(
+			'label_for'   => 'very_basic_seo_remove_single_author_users_sitemap',
+			'setting'     => 'remove_single_author_users_sitemap',
+			'label'       => __( 'Leave the users sitemap out on sites with one author', 'very-basic-seo' ),
+			'description' => __( 'The users sitemap repeats the home page on a site with a single author. It is already left out when author archives are hidden from search engines.', 'very-basic-seo' ),
 		)
 	);
 }
