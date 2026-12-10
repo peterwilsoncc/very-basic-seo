@@ -54,9 +54,25 @@ PLUGIN_SLUG="very-basic-seo"
 # A file the zip file must hold, so a failed build is not committed.
 #
 # `npm run plugin-zip` builds the zip file whether or not the build before it
-# succeeded, and the editor assets are the only thing the build branch carries
+# succeeded, and the built assets are the only thing the build branch carries
 # that the source branch does not.
 BUILD_ARTIFACT="build/editor.js"
+
+# Files the zip file must hold as well, for a commit that has routes to build.
+#
+# `npm run build` runs `@wordpress/scripts` and then `@wordpress/build`, which
+# write to the same directory. A zip file built after the second failed still
+# holds the first's assets, so BUILD_ARTIFACT alone no longer says the build
+# succeeded. Without these the settings page falls back to the form the plugin
+# renders itself, see `is_boot_page_available()`, and nothing reports it.
+#
+# Required only of a commit whose source tree has ROUTE_SOURCE, so the commits
+# from before the settings page was built are built as they were.
+ROUTE_SOURCE="routes"
+ROUTE_ARTIFACTS=(
+	"build/routes.php"
+	"build/routes/settings/content.min.asset.php"
+)
 
 # Files of the build branch that are not in the zip file.
 #
@@ -266,6 +282,13 @@ for commit in "${COMMITS[@]}"; do
 
 	[ -f "$ZIP_TREE/$PLUGIN_SLUG/$BUILD_ARTIFACT" ] \
 		|| fail "The zip file built for $commit has no $BUILD_ARTIFACT, so the build failed."
+
+	if [ -d "$SOURCE_TREE/$ROUTE_SOURCE" ]; then
+		for artifact in "${ROUTE_ARTIFACTS[@]}"; do
+			[ -f "$ZIP_TREE/$PLUGIN_SLUG/$artifact" ] \
+				|| fail "The zip file built for $commit has no $artifact, so the route build failed."
+		done
+	fi
 
 	# Replace the build tree with the contents of the zip file.
 	cd "$BUILD_TREE"

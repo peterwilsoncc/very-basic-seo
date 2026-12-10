@@ -51,6 +51,28 @@ function get_build_dir() {
 }
 
 /**
+ * Get the path of the block editor script's asset file.
+ *
+ * @return string Path of the asset file.
+ */
+function get_asset_file() {
+	return get_build_dir() . 'editor.asset.php';
+}
+
+/**
+ * Whether the block editor script has been built.
+ *
+ * A checkout that `npm run build` has not been run in has no script to
+ * enqueue. The plugin's entity fields are built into that script, so they are
+ * not registered either, see `PWCC\VeryBasicSEO\Fields\bootstrap()`.
+ *
+ * @return bool Whether the script has been built.
+ */
+function has_build() {
+	return file_exists( get_asset_file() );
+}
+
+/**
  * Get the data passed to the block editor script.
  *
  * @return array {
@@ -140,13 +162,11 @@ function get_placeholder_labels() {
  * The editor data is available to the script as `veryBasicSeoEditor`.
  */
 function enqueue_editor_assets() {
-	$asset_file = get_build_dir() . 'editor.asset.php';
-
-	if ( ! file_exists( $asset_file ) ) {
+	if ( ! has_build() ) {
 		return;
 	}
 
-	$asset = require $asset_file;
+	$asset = require get_asset_file();
 
 	wp_enqueue_script(
 		SCRIPT_HANDLE,
