@@ -373,25 +373,49 @@ function build_social( $titles, $social, &$notices ) {
 		$notices[] = sprintf( 'Dropped the card type %s, which Very Basic SEO does not offer.', $card_type );
 	}
 
-	$frontpage = array(
-		'open_graph_frontpage_title'    => $titles,
-		'open_graph_frontpage_desc'     => $titles,
-		'open_graph_frontpage_image_id' => $titles,
-		'og_frontpage_title'            => $social,
-		'og_frontpage_desc'             => $social,
-		'og_frontpage_image_id'         => $social,
+	/*
+	 * The front page's sharing values. Yoast SEO 20 and later holds them in
+	 * `wpseo_titles`, earlier versions in `wpseo_social`, so both are read
+	 * and the newer location wins.
+	 */
+	$settings['home_og_title']       = Templates\convert_and_report(
+		first_value( $titles, 'open_graph_frontpage_title', $social, 'og_frontpage_title' ),
+		'home',
+		$notices
+	);
+	$settings['home_og_description'] = Templates\convert_and_report(
+		first_value( $titles, 'open_graph_frontpage_desc', $social, 'og_frontpage_desc' ),
+		'home',
+		$notices
+	);
+	$settings['home_share_image']    = absint(
+		first_value( $titles, 'open_graph_frontpage_image_id', $social, 'og_frontpage_image_id' )
 	);
 
-	foreach ( $frontpage as $key => $option ) {
-		if ( empty( $option[ $key ] ) ) {
-			continue;
-		}
+	return $settings;
+}
 
-		$notices[] = 'Yoast SEO holds a title, description or image for sharing the front page, which Very Basic SEO has no setting for.';
-		break;
+/**
+ * Get the first of two of Yoast SEO's options that holds a value.
+ *
+ * A setting Yoast SEO moved between options is read from both, newer first.
+ *
+ * @param array  $first       The option checked first.
+ * @param string $first_key   Key of the setting in that option.
+ * @param array  $second      The option checked second.
+ * @param string $second_key  Key of the setting in that option.
+ * @return mixed The value, an empty string when neither option holds one.
+ */
+function first_value( $first, $first_key, $second, $second_key ) {
+	if ( ! empty( $first[ $first_key ] ) ) {
+		return $first[ $first_key ];
 	}
 
-	return $settings;
+	if ( ! empty( $second[ $second_key ] ) ) {
+		return $second[ $second_key ];
+	}
+
+	return '';
 }
 
 /**

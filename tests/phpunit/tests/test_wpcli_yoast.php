@@ -384,36 +384,50 @@ class Test_WPCLI_Yoast extends Test_Case {
 	}
 
 	/**
-	 * Test the front page sharing values Yoast SEO holds are reported.
+	 * Test the front page sharing values Yoast SEO holds are migrated.
 	 *
 	 * Yoast SEO writes them to `wpseo_titles`, and older versions wrote them
-	 * to `wpseo_social`, so both are read.
+	 * to `wpseo_social`, so both are read and the newer location wins.
 	 *
-	 * @dataProvider data_build_social_reports_front_page_sharing
+	 * @dataProvider data_build_social_migrates_front_page_sharing
 	 *
-	 * @param array $titles The `wpseo_titles` option.
-	 * @param array $social The `wpseo_social` option.
+	 * @param array  $titles   The `wpseo_titles` option.
+	 * @param array  $social   The `wpseo_social` option.
+	 * @param string $setting  Name of the setting the value should reach.
+	 * @param mixed  $expected The value the setting should hold.
 	 */
-	public function test_build_social_reports_front_page_sharing( $titles, $social ) {
+	public function test_build_social_migrates_front_page_sharing( $titles, $social, $setting, $expected ) {
 		$notices = array();
 
-		YoastSettings\build( $titles, $social, $notices );
+		$settings = YoastSettings\build( $titles, $social, $notices );
 
-		$this->assertNotEmpty( $notices, 'The front page sharing values should be reported.' );
+		$this->assertSame( $expected, $settings[ $setting ], "Unexpected value for {$setting}." );
 	}
 
 	/**
-	 * Data provider for test_build_social_reports_front_page_sharing.
+	 * Data provider for test_build_social_migrates_front_page_sharing.
 	 *
 	 * @return array[] Test data.
 	 */
-	public function data_build_social_reports_front_page_sharing() {
+	public function data_build_social_migrates_front_page_sharing() {
 		return array(
-			'title in wpseo_titles'  => array( array( 'open_graph_frontpage_title' => 'Shared front page' ), array() ),
-			'description in titles'  => array( array( 'open_graph_frontpage_desc' => 'A description.' ), array() ),
-			'image in wpseo_titles'  => array( array( 'open_graph_frontpage_image_id' => 13 ), array() ),
-			'legacy title in social' => array( array(), array( 'og_frontpage_title' => 'Shared front page' ) ),
-			'legacy image in social' => array( array(), array( 'og_frontpage_image_id' => 13 ) ),
+			'title in wpseo_titles'        => array( array( 'open_graph_frontpage_title' => 'Shared %%sitename%%' ), array(), 'home_og_title', 'Shared %%sitename%%' ),
+			'description in wpseo_titles'  => array( array( 'open_graph_frontpage_desc' => 'A description.' ), array(), 'home_og_description', 'A description.' ),
+			'image in wpseo_titles'        => array( array( 'open_graph_frontpage_image_id' => 13 ), array(), 'home_share_image', 13 ),
+			'legacy title in wpseo_social' => array( array(), array( 'og_frontpage_title' => 'Shared front page' ), 'home_og_title', 'Shared front page' ),
+			'legacy image in wpseo_social' => array( array(), array( 'og_frontpage_image_id' => 13 ), 'home_share_image', 13 ),
+
+			// The newer location wins where both hold a value.
+			'both, the newer wins'         => array(
+				array( 'open_graph_frontpage_title' => 'The newer one' ),
+				array( 'og_frontpage_title' => 'The older one' ),
+				'home_og_title',
+				'The newer one',
+			),
+
+			// Nothing held is nothing migrated.
+			'neither'                      => array( array(), array(), 'home_og_title', '' ),
+			'neither, image'               => array( array(), array(), 'home_share_image', 0 ),
 		);
 	}
 
