@@ -9,8 +9,8 @@
  * tools get wrong: the URL line keeps its scheme, and a mobile description
  * runs to three lines.
  *
- * The title and the description are cut to the width Google gives them,
- * measured with a canvas. See measure.js.
+ * The result itself is the settings page's too: see search-result.jsx. This
+ * is what the editor knows of the post being written.
  *
  * The title follows PHP: the post's own title, then the post type's title.
  * A post with neither is left to WordPress, which builds a title of its own,
@@ -41,11 +41,11 @@ import { __ } from '@wordpress/i18n';
  * Internal dependencies
  */
 import { getPostTypeDescription } from './description';
-import { cutToWidth } from './measure';
 import { replace } from './placeholders';
 import { getTemplateTitle } from './result-title';
 import { getPostTypeRobots, doesSiteDiscourageSearchIndexing } from './robots';
 import { REST_FIELD } from './rest';
+import SearchResult from './search-result.jsx';
 
 /**
  * Get the devices the preview can be shown for.
@@ -57,31 +57,6 @@ function getDevices() {
 		{ label: __( 'Mobile result', 'very-basic-seo' ), value: 'mobile' },
 		{ label: __( 'Desktop result', 'very-basic-seo' ), value: 'desktop' },
 	];
-}
-
-/**
- * Get a URL as Google displays it.
- *
- * Google keeps the scheme and the host, then shows the path as a breadcrumb.
- *
- * @param {string} url The URL.
- * @return {string} The URL as Google shows it, eg `https://example.com › blog`.
- */
-export function getBreadcrumb( url ) {
-	let parsed;
-
-	try {
-		parsed = new URL( url );
-	} catch {
-		return url;
-	}
-
-	const segments = parsed.pathname
-		.split( '/' )
-		.filter( ( segment ) => segment.length > 0 )
-		.map( ( segment ) => decodeURIComponent( segment ) );
-
-	return [ parsed.origin, ...segments ].join( ' › ' );
 }
 
 /**
@@ -192,7 +167,8 @@ export function useResultText( postType, title, description ) {
  * @param {string}                  props.robots         The post's robots setting.
  * @param {Object}                  props.result         The result's text, from useResultText().
  * @param {string}                  props.device         The device the result is shown on.
- * @param {(value: string) => void} props.onChangeDevice Called with the device chosen.
+ * @param {(value: string) => void} props.onChangeDevice Called with the device chosen. Without it the
+ *                                                       device is fixed, and no choice is offered.
  * @return {Element} The preview.
  */
 export default function GooglePreview( {
@@ -233,65 +209,29 @@ export default function GooglePreview( {
 					'very-basic-seo'
 				);
 
-	// Cut as Google does, by the width of the text rather than its length.
-	const shownTitle = useMemo(
-		() => cutToWidth( result.title, 'title', device ),
-		[ result.title, device ]
-	);
-	const shownDescription = useMemo(
-		() => cutToWidth( result.description, 'description', device ),
-		[ result.description, device ]
-	);
-
 	return (
 		<div className="very-basic-seo-preview">
-			<RadioControl
-				className="very-basic-seo-preview__device"
-				label={ __( 'Google preview', 'very-basic-seo' ) }
-				selected={ device }
-				options={ getDevices() }
-				onChange={ onChangeDevice }
+			{ onChangeDevice ? (
+				<RadioControl
+					className="very-basic-seo-preview__device"
+					label={ __( 'Google preview', 'very-basic-seo' ) }
+					selected={ device }
+					options={ getDevices() }
+					onChange={ onChangeDevice }
+				/>
+			) : (
+				<p className="very-basic-seo-preview__label">
+					{ __( 'Google preview', 'very-basic-seo' ) }
+				</p>
+			) }
+			<SearchResult
+				siteName={ siteName }
+				iconUrl={ site?.site_icon_url || '' }
+				url={ url }
+				title={ result.title }
+				description={ result.description }
+				device={ device }
 			/>
-			<div className={ `very-basic-seo-preview__result is-${ device }` }>
-				<div className="very-basic-seo-preview__site">
-					{ site?.site_icon_url ? (
-						<img
-							className="very-basic-seo-preview__favicon"
-							src={ site.site_icon_url }
-							alt=""
-						/>
-					) : (
-						<span
-							className="very-basic-seo-preview__favicon is-placeholder"
-							aria-hidden="true"
-						/>
-					) }
-					<span className="very-basic-seo-preview__names">
-						<span className="very-basic-seo-preview__name">
-							{ siteName }
-						</span>
-						<span className="very-basic-seo-preview__url">
-							{ getBreadcrumb( url ) }
-						</span>
-					</span>
-					<span
-						className="very-basic-seo-preview__about"
-						aria-hidden="true"
-					>
-						⋮
-					</span>
-				</div>
-				<div
-					className={ `very-basic-seo-preview__title${
-						shownTitle.isCut ? ' is-cut' : ''
-					}` }
-				>
-					{ shownTitle.text }
-				</div>
-				<div className="very-basic-seo-preview__description">
-					{ shownDescription.text }
-				</div>
-			</div>
 			{ /* Always rendered, so the fields below it do not move. */ }
 			<p
 				className={ `very-basic-seo-preview__noindex${
