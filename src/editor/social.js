@@ -129,20 +129,31 @@ export function useSocialResult( values, result, edited ) {
 /**
  * One of the post's sharing titles or descriptions.
  *
- * @param {Object}                  props          Component props.
- * @param {Object}                  props.field    The setting, as returned by getTabs().
- * @param {string}                  props.value    The post's template.
- * @param {string}                  props.fallback What the post is shared with without a template.
- * @param {(value: string) => void} props.onChange Called with the template written.
+ * @param {Object}                  props             Component props.
+ * @param {Object}                  props.field       The setting, as returned by getTabs().
+ * @param {string}                  props.value       The post's template.
+ * @param {string}                  props.fallback    What the post is shared with without a template.
+ * @param {Object}                  props.values      What each variable comes to for this post, keyed by token.
+ * @param {boolean}                 props.focusOnOpen Whether the field takes the focus when its popover opens.
+ * @param {(value: string) => void} props.onChange    Called with the template written.
  * @return {Element} The control.
  */
-export function SocialTextControl( { field, value, fallback, onChange } ) {
+export function SocialTextControl( {
+	field,
+	value,
+	fallback,
+	values,
+	focusOnOpen,
+	onChange,
+} ) {
 	return (
 		<TokenField
 			label={ field.label }
 			help={ field.help }
 			placeholder={ fallback }
 			value={ value }
+			values={ values }
+			focusOnOpen={ focusOnOpen }
 			onChange={ onChange }
 			multiline={ 'social-description' === field.type }
 		/>
@@ -285,13 +296,14 @@ function PreviewImage( { image, className } ) {
  *
  * @param {Object} props        Component props.
  * @param {Object} props.result The values the post is shared with, from useSocialResult().
+ * @param {string} props.label  Label of the preview. Default `Facebook preview`.
  * @return {Element} The preview.
  */
-export function FacebookPreview( { result } ) {
+export function FacebookPreview( { result, label } ) {
 	return (
 		<div className="very-basic-seo-social">
 			<p className="very-basic-seo-social__label">
-				{ __( 'Facebook preview', 'very-basic-seo' ) }
+				{ label || __( 'Facebook preview', 'very-basic-seo' ) }
 			</p>
 			<div className="very-basic-seo-social__card is-facebook">
 				<PreviewImage
@@ -322,15 +334,16 @@ export function FacebookPreview( { result } ) {
  *
  * @param {Object} props        Component props.
  * @param {Object} props.result The values the post is shared with, from useSocialResult().
+ * @param {string} props.label  Label of the preview. Default `Card preview`.
  * @return {Element} The preview.
  */
-export function TwitterPreview( { result } ) {
+export function TwitterPreview( { result, label } ) {
 	const isLarge = 'summary_large_image' === result.card.type;
 
 	return (
 		<div className="very-basic-seo-social">
 			<p className="very-basic-seo-social__label">
-				{ __( 'Card preview', 'very-basic-seo' ) }
+				{ label || __( 'Card preview', 'very-basic-seo' ) }
 			</p>
 			<div
 				className={ `very-basic-seo-social__card is-twitter ${
