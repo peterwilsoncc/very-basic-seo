@@ -13,8 +13,9 @@
  *   sitemaps, either by their own setting or their taxonomy's default, and
  *   the post format sitemap is removed if post format archives are hidden.
  *   See `inc/sitemaps/taxonomies.php`.
- * - The users sitemap is removed if author archives are hidden, see
- *   `remove_users_provider()` below.
+ * - The users sitemap is removed if author archives are hidden, and, where
+ *   the setting asks for it, on a site written by one author. See
+ *   `inc/sitemaps/users.php`.
  *
  * Core does not include date archives in its sitemaps, so the date archive
  * setting needs no handling.
@@ -24,8 +25,6 @@
 
 namespace PWCC\VeryBasicSEO\Sitemaps;
 
-use PWCC\VeryBasicSEO\Settings;
-
 if ( ! defined( 'ABSPATH' ) ) {
 	exit; // Exit if accessed directly.
 }
@@ -34,23 +33,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * Bootstrap the sitemaps functionality.
  */
 function bootstrap() {
-	add_filter( 'wp_sitemaps_add_provider', __NAMESPACE__ . '\\remove_users_provider', 10, 2 );
-
 	Posts\bootstrap();
 	Taxonomies\bootstrap();
-}
-
-/**
- * Remove the users sitemap if author archives are hidden from search engines.
- *
- * @param \WP_Sitemaps_Provider|false $provider Sitemap provider, false if already removed.
- * @param string                      $name     Provider name.
- * @return \WP_Sitemaps_Provider|false The provider, false to remove it.
- */
-function remove_users_provider( $provider, $name ) {
-	if ( 'users' === $name && Settings\get_setting( 'noindex_author_archives' ) ) {
-		return false;
-	}
-
-	return $provider;
+	Users\bootstrap();
 }
