@@ -1,0 +1,115 @@
+/*
+ * The settings page.
+ *
+ * The page is laid out as the screens WordPress builds the same way are, eg
+ * Settings > Connectors: one centred column, with the standard gutter around
+ * it. The values are design tokens: the build adds the fallback of each.
+ */
+.very-basic-seo-settings {
+	box-sizing: border-box;
+	display: flex;
+	flex-direction: column;
+	gap: var(--wpds-dimension-gap-lg);
+
+	/*
+	 * A layer of its own: a control that lifts part of itself over the rest,
+	 * as a group of toggles does the one that is chosen, is still under the
+	 * header the page scrolls beneath.
+	 */
+	isolation: isolate;
+	margin: 0 auto;
+	max-width: 680px;
+	padding: var(--wpds-dimension-padding-2xl);
+	width: 100%;
+}
+
+.very-basic-seo-settings__loading {
+	display: flex;
+	justify-content: center;
+	padding-block: var(--wpds-dimension-padding-3xl);
+}
+
+/*
+ * The gap is the one rhythm: the text of the column adds nothing to it. The
+ * text under a control is not the column's, and keeps the space the control
+ * gives it.
+ */
+.very-basic-seo-settings__intro,
+.very-basic-seo-settings__note,
+.very-basic-seo-settings .dataforms-layouts-card__field-description p {
+	color: var(--wpds-color-foreground-content-neutral-weak);
+	margin: 0;
+	text-wrap: pretty;
+}
+
+/* The text above a card's fields. */
+.very-basic-seo-settings .dataforms-layouts-card__field-description {
+	display: flex;
+	flex-direction: column;
+	gap: var(--wpds-dimension-gap-sm);
+}
+
+/*
+ * A group of toggles is as wide as its options, not as the card: two short
+ * options stretched across it read as two buttons rather than as one choice.
+ */
+.very-basic-seo-settings .components-toggle-group-control {
+	display: inline-flex;
+	inline-size: fit-content;
+	max-inline-size: 100%;
+}
+
+.very-basic-seo-settings .components-toggle-group-control > * {
+	flex: none;
+	min-inline-size: 40px;
+}
+
+/*
+ * A preview of a page as a search result.
+ *
+ * The result is as wide as the card rather than as Google makes it: its text
+ * is cut at Google's width either way.
+ */
+.very-basic-seo-settings .very-basic-seo-preview__result {
+	box-sizing: border-box;
+	width: 100%;
+}
+
+/* An image field. */
+.very-basic-seo-image__row {
+	align-items: center;
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--wpds-dimension-gap-lg);
+}
+
+.very-basic-seo-image__actions {
+	display: flex;
+	gap: var(--wpds-dimension-gap-sm);
+}
+
+.very-basic-seo-image__preview {
+	background: var(--wpds-color-background-surface-neutral-weak);
+	border: var(--wpds-border-width-xs) solid var(--wpds-color-stroke-surface-neutral);
+	border-radius: var(--wpds-border-radius-sm);
+	box-sizing: border-box;
+	flex: none;
+	height: 80px;
+	overflow: hidden;
+}
+
+/* The shape a page is shared in, 1200 by 630. */
+.very-basic-seo-image__preview.is-share {
+	aspect-ratio: 1200 / 630;
+}
+
+.very-basic-seo-image__preview.is-square {
+	aspect-ratio: 1;
+}
+
+.very-basic-seo-image__preview img {
+	display: block;
+	height: 100%;
+	object-fit: cover;
+	width: 100%;
+}
