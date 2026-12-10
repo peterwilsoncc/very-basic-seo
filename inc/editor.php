@@ -10,6 +10,7 @@
 
 namespace PWCC\VeryBasicSEO\Editor;
 
+use PWCC\VeryBasicSEO\Fields;
 use PWCC\VeryBasicSEO\Placeholders;
 use PWCC\VeryBasicSEO\Robots;
 use PWCC\VeryBasicSEO\Settings;
@@ -55,6 +56,7 @@ function get_build_dir() {
  * @return array {
  *     Editor data.
  *
+ *     @type bool     $hasEntityFields      Whether the settings are fields of the post, which the editor shows itself.
  *     @type string[] $postTypeRobots       Default robots setting, index or noindex, keyed by post type.
  *     @type bool     $siteDiscouraged      Whether the site is discouraging search engines, which overrides every setting.
  *     @type string[] $postTypeTitles       Title template of the post type, keyed by post type.
@@ -85,6 +87,7 @@ function get_editor_data() {
 	}
 
 	return array(
+		'hasEntityFields'      => Fields\is_supported(),
 		'postTypeRobots'       => $post_type_robots,
 		'siteDiscouraged'      => Robots\does_site_discourage_search_indexing(),
 		'postTypeTitles'       => $post_type_titles,

@@ -54,6 +54,7 @@ require_once __DIR__ . '/inc/sitemaps/taxonomies.php';
 require_once __DIR__ . '/inc/sitemaps/users.php';
 require_once __DIR__ . '/inc/settings.php';
 require_once __DIR__ . '/inc/editor.php';
+require_once __DIR__ . '/inc/fields.php';
 require_once __DIR__ . '/inc/rest.php';
 require_once __DIR__ . '/inc/redirects/namespace.php';
 require_once __DIR__ . '/inc/redirects/out-of-range.php';
