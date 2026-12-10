@@ -13,6 +13,9 @@
 # committed empty rather than skipped, so every source commit has a build
 # commit to match it.
 #
+# The branch carries a `composer.json` of its own, written from the source
+# commit's, see `write_composer_json()`.
+#
 # The node version is set up from the `.nvmrc` of each commit being built
 # rather than once for the run: a commit built with the version it was written
 # for is the one the plugin shipped.
@@ -59,8 +62,16 @@ BUILD_ARTIFACT="build/editor.js"
 #
 # Kept as the build branch has them, rather than rebuilt from the source
 # branch: they describe the build branch itself. The `.gitignore` is what
-# keeps the zip file's `package.json` out of the branch.
+# keeps the zip file's `package.json` and `composer.json` out of the branch;
+# the manifest the branch does carry is written past it, see
+# `write_composer_json()`.
 PRESERVED_PATHS=( .gitignore .gitattributes )
+
+# Keys of the source `composer.json` left out of the build branch's.
+#
+# They configure the development repository, which the build branch is not: it
+# holds the plugin as it is installed. See `write_composer_json()`.
+COMPOSER_DEV_KEYS=( require-dev config )
 
 REPO_DIR="$( git rev-parse --show-toplevel )"
 WORK_DIR="$( mktemp -d )"
@@ -122,6 +133,37 @@ setup_node() {
 	fi
 
 	echo "Neither fnm nor nvm is installed, using node $installed from the PATH."
+}
+
+# Write the build branch's `composer.json` from the source commit's.
+#
+# The plugin is a `wordpress-plugin` package, and the build branch is the one
+# that is installed: it holds the editor assets the source branch does not.
+# So the branch ships a manifest, rather than relying on the one the zip file
+# carries, which is the development repository's.
+#
+# Every key is carried through in the order it is written, bar the dev-only
+# ones, see COMPOSER_DEV_KEYS. A key added to the source manifest reaches the
+# build branch without this script being changed.
+#
+# Run from the build tree, with node already set up for the commit.
+#
+# $1 Path to the source commit's `composer.json`.
+# $2 Path to write the build branch's to.
+write_composer_json() {
+	local source="$1" target="$2"
+
+	COMPOSER_DEV_KEYS="${COMPOSER_DEV_KEYS[*]}" node -e '
+		const fs = require( "fs" );
+		const [ source, target ] = process.argv.slice( 1 );
+		const manifest = JSON.parse( fs.readFileSync( source, "utf8" ) );
+
+		for ( const key of process.env.COMPOSER_DEV_KEYS.split( " " ) ) {
+			delete manifest[ key ];
+		}
+
+		fs.writeFileSync( target, JSON.stringify( manifest, null, 4 ) + "\n" );
+	' "$source" "$target"
 }
 
 # Get the commit of the source branch the build branch was last built from.
@@ -235,6 +277,14 @@ for commit in "${COMMITS[@]}"; do
 			git checkout --quiet HEAD -- "$path"
 		fi
 	done
+
+	# Written after the zip file's copy, which it replaces. Added with
+	# --force: the branch's own `.gitignore` keeps the zip file's manifest
+	# out, and `git add --all` would skip this one with it.
+	if [ -f "$SOURCE_TREE/composer.json" ]; then
+		write_composer_json "$SOURCE_TREE/composer.json" composer.json
+		git add --force -- composer.json
+	fi
 
 	git add --all
 
