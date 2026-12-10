@@ -285,11 +285,18 @@ function get_elements_with_default( $options, $fallback ) {
  * Add the plugin's rows to the form of each supported post type.
  *
  * Runs late on `init`, once the post types are registered.
+ *
+ * The filter of an entity is named for its kind and its name, in lower case:
+ * the form of the `page` post type is filtered on
+ * `get_entity_view_config_posttype_page`. WordPress has a function that
+ * builds the name, `wp_get_entity_view_config_hook_name()`, which is not used
+ * here: Plugin Check reads a call to it as the plugin requiring the version
+ * it was added in, whatever the call is guarded by.
  */
 function add_form_filters() {
 	foreach ( Robots\get_supported_post_types() as $post_type ) {
 		add_filter(
-			wp_get_entity_view_config_hook_name( 'postType', $post_type ),
+			strtolower( "get_entity_view_config_posttype_{$post_type}" ),
 			__NAMESPACE__ . '\\filter_view_config'
 		);
 	}
