@@ -612,8 +612,8 @@ class Test_Out_Of_Range_Redirects extends Test_Case {
 	 * Test out of range redirects send the speculative redirect headers.
 	 *
 	 * Applies to redirects performed by WordPress Core and those performed by the
-	 * plugin: the `X-Robots-Tag: noindex, follow` header and a `Cache-Control`
-	 * header capping the cache at a day. No other headers are sent by the plugin.
+	 * plugin: a `Cache-Control` header capping the cache at a day. No other
+	 * headers are sent by the plugin.
 	 *
 	 * @dataProvider data_out_of_range_redirect_headers
 	 *

@@ -18,8 +18,8 @@ namespace PWCC\VeryBasicSEO\Tests;
  * - Guesses matching the requested slug exactly, eg after a post type or
  *   permalink structure change, retain the 301 status.
  * - Guesses matching the requested slug as a prefix only are speculative so
- *   keep the 301 status and add the `X-Robots-Tag: noindex, follow` header and
- *   a `Cache-Control` header capping the cache at a day.
+ *   keep the 301 status and add a `Cache-Control` header capping the cache at
+ *   a day.
  *
  * Core's guess does not order its results, so where multiple posts match the
  * tests accept any of them.

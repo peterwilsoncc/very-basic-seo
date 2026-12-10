@@ -53,7 +53,6 @@ abstract class Test_Case extends WP_UnitTestCase {
 	 * @var string[]
 	 */
 	const SPECULATIVE_REDIRECT_HEADERS = array(
-		'X-Robots-Tag'  => 'noindex, follow',
 		'Cache-Control' => 'max-age=' . DAY_IN_SECONDS,
 	);
 
