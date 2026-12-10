@@ -8,7 +8,6 @@
 namespace PWCC\VeryBasicSEO\Tests;
 
 use PWCC\VeryBasicSEO\Social;
-use PWCC\VeryBasicSEO\SocialProfiles;
 
 /**
  * Test the accounts the sharing tags name.
@@ -18,9 +17,9 @@ use PWCC\VeryBasicSEO\SocialProfiles;
  * site's. Covers `article:publisher`, `twitter:site`, `twitter:creator`,
  * `fediverse:creator` and the `rel="me"` links of the front page.
  *
- * Covers the `Social\Profiles` namespace, `inc/social/profiles.php`. The
- * profiles themselves - their names, patterns and user meta, the
- * `SocialProfiles` namespace - are covered by Test_Social_Profiles.
+ * Covers the `Social\Accounts` namespace, `inc/social/accounts.php`. The
+ * networks themselves are covered by Test_Social_Networks, and each user's
+ * own accounts by Test_Social_User_Accounts.
  */
 class Test_Social_Accounts extends Social_Test_Case {
 	/**
@@ -374,7 +373,7 @@ class Test_Social_Accounts extends Social_Test_Case {
 			)
 		);
 
-		update_user_meta( self::$ids['author'], SocialProfiles\get_user_meta_key( 'x' ), 'https://x.com/writer' );
+		update_user_meta( self::$ids['author'], Social\UserAccounts\get_user_meta_key( 'x' ), 'https://x.com/writer' );
 
 		$tags = $this->get_social_tags( '/2025/06/15/ts-authored-post/' );
 
@@ -393,7 +392,7 @@ class Test_Social_Accounts extends Social_Test_Case {
 			)
 		);
 
-		update_user_meta( self::$ids['author'], SocialProfiles\get_user_meta_key( 'mastodon' ), 'https://mastodon.example/@writer' );
+		update_user_meta( self::$ids['author'], Social\UserAccounts\get_user_meta_key( 'mastodon' ), 'https://mastodon.example/@writer' );
 
 		$tags = $this->get_social_tags( '/2025/06/15/ts-authored-post/' );
 
@@ -408,7 +407,7 @@ class Test_Social_Accounts extends Social_Test_Case {
 			array( 'social_profiles' => array( 'mastodon' => 'https://mastodon.example/@example' ) )
 		);
 
-		update_user_meta( self::$ids['author'], SocialProfiles\get_user_meta_key( 'mastodon' ), 'https://social.example.org/@writer' );
+		update_user_meta( self::$ids['author'], Social\UserAccounts\get_user_meta_key( 'mastodon' ), 'https://social.example.org/@writer' );
 
 		$tags = $this->get_social_tags( '/2025/06/15/ts-authored-post/' );
 
@@ -442,7 +441,7 @@ class Test_Social_Accounts extends Social_Test_Case {
 			)
 		);
 
-		update_user_meta( self::$ids['author'], SocialProfiles\get_user_meta_key( 'x' ), 'https://x.com/i/communities/123' );
+		update_user_meta( self::$ids['author'], Social\UserAccounts\get_user_meta_key( 'x' ), 'https://x.com/i/communities/123' );
 
 		$tags = $this->get_social_tags( '/2025/06/15/ts-authored-post/' );
 
@@ -572,8 +571,8 @@ class Test_Social_Accounts extends Social_Test_Case {
 			)
 		);
 
-		update_user_meta( $other, SocialProfiles\get_user_meta_key( 'x' ), 'https://x.com/theowner' );
-		update_user_meta( self::$ids['author'], SocialProfiles\get_user_meta_key( 'x' ), 'https://x.com/thewriter' );
+		update_user_meta( $other, Social\UserAccounts\get_user_meta_key( 'x' ), 'https://x.com/theowner' );
+		update_user_meta( self::$ids['author'], Social\UserAccounts\get_user_meta_key( 'x' ), 'https://x.com/thewriter' );
 
 		$tags = $this->get_social_tags( '/2025/06/15/ts-authored-post/' );
 

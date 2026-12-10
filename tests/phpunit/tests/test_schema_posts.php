@@ -8,8 +8,8 @@
 namespace PWCC\VeryBasicSEO\Tests;
 
 use PWCC\VeryBasicSEO\Schema;
+use PWCC\VeryBasicSEO\Social;
 use PWCC\VeryBasicSEO\Settings;
-use PWCC\VeryBasicSEO\SocialProfiles;
 
 /**
  * Test the structured data of a post.
@@ -108,7 +108,7 @@ class Test_Schema_Posts extends Test_Case {
 	 * Register the user meta the tests read.
 	 */
 	public function register_post_types() {
-		SocialProfiles\register_user_meta();
+		Social\UserAccounts\register_user_meta();
 		Schema\register_schema_meta();
 	}
 

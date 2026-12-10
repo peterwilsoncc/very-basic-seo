@@ -8,7 +8,7 @@
 namespace PWCC\VeryBasicSEO\Tests;
 
 use PWCC\VeryBasicSEO\Schema\Person;
-use PWCC\VeryBasicSEO\SocialProfiles;
+use PWCC\VeryBasicSEO\Social;
 
 /**
  * Test the structured data.
@@ -87,7 +87,7 @@ class Test_Schema extends Test_Case {
 	 * Register the user meta the tests read.
 	 */
 	public function register_post_types() {
-		SocialProfiles\register_user_meta();
+		Social\UserAccounts\register_user_meta();
 	}
 
 	/**
@@ -272,7 +272,7 @@ class Test_Schema extends Test_Case {
 			)
 		);
 
-		update_user_meta( self::$ids['user'], SocialProfiles\get_user_meta_key( 'x' ), 'https://x.com/theperson' );
+		update_user_meta( self::$ids['user'], Social\UserAccounts\get_user_meta_key( 'x' ), 'https://x.com/theperson' );
 
 		$person = $this->get_node( $this->get_graph(), 'Person' );
 

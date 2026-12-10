@@ -7,7 +7,8 @@
 
 namespace PWCC\VeryBasicSEO\Tests;
 
-use PWCC\VeryBasicSEO\SocialProfiles;
+use PWCC\VeryBasicSEO\Social;
+
 
 /**
  * Test the social profiles.
@@ -31,7 +32,7 @@ class Test_Social_Profiles extends Test_Case {
 	/**
 	 * The profiles the plugin ships, and the user meta key of each.
 	 *
-	 * Written out rather than read from `SocialProfiles\get_profiles()`: the
+	 * Written out rather than read from `Social\Networks\get_profiles()`: the
 	 * tests store the meta the plugin reads, so the keys are part of what
 	 * they check.
 	 *
@@ -65,7 +66,7 @@ class Test_Social_Profiles extends Test_Case {
 	 * meta key as each test sets up.
 	 */
 	public function register_post_types() {
-		SocialProfiles\register_user_meta();
+		Social\UserAccounts\register_user_meta();
 	}
 
 	/**
@@ -81,7 +82,7 @@ class Test_Social_Profiles extends Test_Case {
 		$_REQUEST['_wpnonce']             = $nonce;
 		$_POST['very_basic_seo_profiles'] = wp_slash( $profiles );
 
-		SocialProfiles\save_user_fields( $user_id );
+		Social\UserAccounts\save_user_fields( $user_id );
 
 		unset( $_POST['_wpnonce'], $_REQUEST['_wpnonce'], $_POST['very_basic_seo_profiles'] );
 	}
@@ -92,7 +93,7 @@ class Test_Social_Profiles extends Test_Case {
 	public function test_profiles_are_described() {
 		$members = array( 'label', 'site_tag', 'author_tag', 'handle_pattern', 'handle_format' );
 
-		foreach ( SocialProfiles\get_profiles() as $name => $profile ) {
+		foreach ( Social\Networks\get_profiles() as $name => $profile ) {
 			$this->assertSameSets( $members, array_keys( $profile ), "The {$name} profile should carry each member." );
 
 			foreach ( $members as $member ) {
@@ -107,7 +108,7 @@ class Test_Social_Profiles extends Test_Case {
 	 * Test the profiles the plugin ships.
 	 */
 	public function test_profiles_shipped() {
-		$this->assertSame( array_keys( self::META_KEYS ), SocialProfiles\get_profile_names() );
+		$this->assertSame( array_keys( self::META_KEYS ), Social\Networks\get_profile_names() );
 	}
 
 	/**
@@ -115,7 +116,7 @@ class Test_Social_Profiles extends Test_Case {
 	 */
 	public function test_user_meta_keys() {
 		foreach ( self::META_KEYS as $name => $meta_key ) {
-			$this->assertSame( $meta_key, SocialProfiles\get_user_meta_key( $name ) );
+			$this->assertSame( $meta_key, Social\UserAccounts\get_user_meta_key( $name ) );
 		}
 	}
 
@@ -123,7 +124,7 @@ class Test_Social_Profiles extends Test_Case {
 	 * Test the tags naming an account.
 	 */
 	public function test_profile_tags() {
-		$profiles = SocialProfiles\get_profiles();
+		$profiles = Social\Networks\get_profiles();
 
 		$this->assertSame( 'article:publisher', $profiles['facebook']['site_tag'] );
 		$this->assertSame( 'twitter:site', $profiles['x']['site_tag'] );
@@ -141,7 +142,7 @@ class Test_Social_Profiles extends Test_Case {
 	 * @param string $expected The expected handle.
 	 */
 	public function test_handle( $profile, $url, $expected ) {
-		$this->assertSame( $expected, SocialProfiles\get_handle( $profile, $url ) );
+		$this->assertSame( $expected, Social\Networks\get_handle( $profile, $url ) );
 	}
 
 	/**
@@ -184,7 +185,7 @@ class Test_Social_Profiles extends Test_Case {
 				'x'        => 'https://x.com/example',
 				'mastodon' => 'https://mastodon.example/@example',
 			),
-			SocialProfiles\get_user_urls( self::$ids['user'] )
+			Social\UserAccounts\get_user_urls( self::$ids['user'] )
 		);
 	}
 
@@ -192,14 +193,14 @@ class Test_Social_Profiles extends Test_Case {
 	 * Test a user without profiles has none.
 	 */
 	public function test_user_urls_without_profiles() {
-		$this->assertSame( array(), SocialProfiles\get_user_urls( self::$ids['user'] ) );
+		$this->assertSame( array(), Social\UserAccounts\get_user_urls( self::$ids['user'] ) );
 	}
 
 	/**
 	 * Test a request without a user has no profiles.
 	 */
 	public function test_user_urls_without_a_user() {
-		$this->assertSame( array(), SocialProfiles\get_user_urls( 0 ) );
+		$this->assertSame( array(), Social\UserAccounts\get_user_urls( 0 ) );
 	}
 
 	/**
@@ -208,8 +209,8 @@ class Test_Social_Profiles extends Test_Case {
 	public function test_user_url() {
 		update_user_meta( self::$ids['user'], self::META_KEYS['x'], 'https://x.com/example' );
 
-		$this->assertSame( 'https://x.com/example', SocialProfiles\get_user_url( self::$ids['user'], 'x' ) );
-		$this->assertSame( '', SocialProfiles\get_user_url( self::$ids['user'], 'mastodon' ) );
+		$this->assertSame( 'https://x.com/example', Social\UserAccounts\get_user_url( self::$ids['user'], 'x' ) );
+		$this->assertSame( '', Social\UserAccounts\get_user_url( self::$ids['user'], 'mastodon' ) );
 	}
 
 	/**
@@ -272,10 +273,10 @@ class Test_Social_Profiles extends Test_Case {
 		wp_set_current_user( self::$ids['admin'] );
 
 		ob_start();
-		SocialProfiles\render_user_fields( get_userdata( self::$ids['user'] ) );
+		Social\UserAccounts\render_user_fields( get_userdata( self::$ids['user'] ) );
 		$rendered = ob_get_clean();
 
-		foreach ( SocialProfiles\get_profiles() as $name => $profile ) {
+		foreach ( Social\Networks\get_profiles() as $name => $profile ) {
 			$this->assertStringContainsString( 'name="very_basic_seo_profiles[' . $name . ']"', $rendered, "The {$name} profile should have a field." );
 			$this->assertStringContainsString( $profile['label'], $rendered, "The {$name} profile should be labelled." );
 		}
@@ -290,7 +291,7 @@ class Test_Social_Profiles extends Test_Case {
 		update_user_meta( self::$ids['user'], self::META_KEYS['x'], 'https://x.com/example' );
 
 		ob_start();
-		SocialProfiles\render_user_fields( get_userdata( self::$ids['user'] ) );
+		Social\UserAccounts\render_user_fields( get_userdata( self::$ids['user'] ) );
 		$rendered = ob_get_clean();
 
 		$this->assertStringContainsString( 'value="https://x.com/example"', $rendered );
@@ -303,10 +304,10 @@ class Test_Social_Profiles extends Test_Case {
 		wp_set_current_user( self::$ids['admin'] );
 
 		ob_start();
-		SocialProfiles\render_user_fields( get_userdata( self::$ids['user'] ) );
+		Social\UserAccounts\render_user_fields( get_userdata( self::$ids['user'] ) );
 		$rendered = ob_get_clean();
 
-		$this->assertStringContainsString( 'id="' . SocialProfiles\SECTION_ID . '"', $rendered );
+		$this->assertStringContainsString( 'id="' . Social\UserAccounts\SECTION_ID . '"', $rendered );
 	}
 
 	/**
@@ -319,11 +320,11 @@ class Test_Social_Profiles extends Test_Case {
 	 */
 	public function test_script_screens( $hook_suffix, $expected ) {
 		// The queue is global, and a test before this one may have filled it.
-		wp_dequeue_script( SocialProfiles\ASSET_HANDLE );
+		wp_dequeue_script( Social\UserAccounts\ASSET_HANDLE );
 
-		SocialProfiles\enqueue_user_assets( $hook_suffix );
+		Social\UserAccounts\enqueue_user_assets( $hook_suffix );
 
-		$this->assertSame( $expected, wp_script_is( SocialProfiles\ASSET_HANDLE, 'enqueued' ) );
+		$this->assertSame( $expected, wp_script_is( Social\UserAccounts\ASSET_HANDLE, 'enqueued' ) );
 	}
 
 	/**
@@ -347,7 +348,7 @@ class Test_Social_Profiles extends Test_Case {
 		wp_set_current_user( self::$ids['user'] );
 
 		ob_start();
-		SocialProfiles\render_user_fields( get_userdata( self::$ids['admin'] ) );
+		Social\UserAccounts\render_user_fields( get_userdata( self::$ids['admin'] ) );
 
 		$this->assertSame( '', ob_get_clean() );
 	}
@@ -371,13 +372,13 @@ class Test_Social_Profiles extends Test_Case {
 			}
 		);
 
-		$names = SocialProfiles\get_profile_names();
+		$names = Social\Networks\get_profile_names();
 
 		$this->assertContains( 'tumblr', $names, 'A filtered profile should be offered.' );
 		$this->assertNotContains( 'wikipedia', $names, 'A removed profile should not be offered.' );
 
-		$this->assertSame( 'very_basic_seo_tumblr', SocialProfiles\get_user_meta_key( 'tumblr' ) );
-		$this->assertSame( 'example', SocialProfiles\get_handle( 'tumblr', 'https://example.tumblr.com/example' ) );
+		$this->assertSame( 'very_basic_seo_tumblr', Social\UserAccounts\get_user_meta_key( 'tumblr' ) );
+		$this->assertSame( 'example', Social\Networks\get_handle( 'tumblr', 'https://example.tumblr.com/example' ) );
 	}
 
 	/**
@@ -401,7 +402,7 @@ class Test_Social_Profiles extends Test_Case {
 				'handle_pattern' => '',
 				'handle_format'  => '',
 			),
-			SocialProfiles\get_profiles()['tumblr']
+			Social\Networks\get_profiles()['tumblr']
 		);
 	}
 }

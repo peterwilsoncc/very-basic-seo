@@ -8,7 +8,6 @@
 namespace PWCC\VeryBasicSEO\Tests;
 
 use PWCC\VeryBasicSEO\Social;
-use PWCC\VeryBasicSEO\SocialProfiles;
 
 /**
  * Base test case for the sharing tags.
@@ -204,7 +203,7 @@ abstract class Social_Test_Case extends Test_Case {
 		);
 
 		Social\register_social_meta();
-		SocialProfiles\register_user_meta();
+		Social\UserAccounts\register_user_meta();
 	}
 
 	/**
@@ -280,7 +279,7 @@ abstract class Social_Test_Case extends Test_Case {
 		);
 
 		foreach ( $profiles as $profile => $url ) {
-			update_user_meta( self::$ids['author'], SocialProfiles\get_user_meta_key( $profile ), $url );
+			update_user_meta( self::$ids['author'], Social\UserAccounts\get_user_meta_key( $profile ), $url );
 		}
 	}
 }

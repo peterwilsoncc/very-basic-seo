@@ -24,7 +24,7 @@ use PWCC\VeryBasicSEO\MetaDescription;
 use PWCC\VeryBasicSEO\Settings;
 use PWCC\VeryBasicSEO\Social;
 use PWCC\VeryBasicSEO\Social\Images;
-use PWCC\VeryBasicSEO\Social\Profiles;
+use PWCC\VeryBasicSEO\Social\Accounts;
 use PWCC\VeryBasicSEO\Titles;
 use WP_Post;
 
@@ -53,7 +53,7 @@ function get_open_graph_tags() {
 		$tags = array_merge( $tags, Images\get_image_tags( Images\get_shared_image_id(), 'og:image' ) );
 
 		if ( 'article' === $tags['og:type'] && $post instanceof WP_Post ) {
-			$profiles = Profiles\get_profile_urls();
+			$profiles = Accounts\get_profile_urls();
 
 			$tags['article:published_time'] = get_post_time( DATE_W3C, true, $post );
 			$tags['article:modified_time']  = get_post_modified_time( DATE_W3C, true, $post );
