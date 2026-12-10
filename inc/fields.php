@@ -98,6 +98,15 @@ function get_field_id( $setting ) {
 }
 
 /**
+ * Get the path of the script module's asset file.
+ *
+ * @return string Path of the asset file.
+ */
+function get_asset_file() {
+	return Editor\get_build_dir() . 'entity-fields.module.asset.php';
+}
+
+/**
  * Register the script module providing the JavaScript half of the fields.
  *
  * The module is a bridge and nothing more: `@wordpress/scripts` can not yet
@@ -105,11 +114,17 @@ function get_field_id( $setting ) {
  * built into the block editor script, which the module exports them from.
  */
 function register_script_module() {
+	if ( ! file_exists( get_asset_file() ) ) {
+		return;
+	}
+
+	$asset = require get_asset_file();
+
 	wp_register_script_module(
 		SCRIPT_MODULE,
-		plugins_url( 'src/entity-fields.module.js', dirname( __DIR__ ) . '/very-basic-seo.php' ),
+		plugins_url( 'build/entity-fields.module.js', dirname( __DIR__ ) . '/very-basic-seo.php' ),
 		array(),
-		'1'
+		$asset['version']
 	);
 }
 

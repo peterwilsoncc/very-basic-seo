@@ -1,0 +1,1 @@
+const e=window.veryBasicSeoEntityFields??{};export{e as default};
