@@ -231,7 +231,14 @@ function migrate_post( $post_id, $map, $dry_run, $overwrite, &$notices ) {
 			continue;
 		}
 
-		if ( ! $overwrite && '' !== (string) get_post_meta( $post_id, $setting['key'], true ) ) {
+		/*
+		 * Whether this plugin holds the setting is whether it has a row: a
+		 * setting given its default is deleted rather than stored, see each
+		 * `prevent_storing_default()`. Reading the value instead would find
+		 * the default registered for the meta key, which for an image is `0`
+		 * rather than an empty string.
+		 */
+		if ( ! $overwrite && metadata_exists( 'post', $post_id, $setting['key'] ) ) {
 			$kept = true;
 			continue;
 		}
@@ -328,7 +335,7 @@ function migrate_term( $term_id, $settings, $map, $dry_run, $overwrite, &$notice
 			continue;
 		}
 
-		if ( ! $overwrite && '' !== (string) get_term_meta( $term_id, $setting['key'], true ) ) {
+		if ( ! $overwrite && metadata_exists( 'term', $term_id, $setting['key'] ) ) {
 			$kept = true;
 			continue;
 		}
@@ -410,7 +417,7 @@ function migrate_user( $user_id, $map, $dry_run, $overwrite ) {
 
 		$meta_key = UserAccounts\get_user_meta_key( $profile );
 
-		if ( ! $overwrite && '' !== (string) get_user_meta( $user_id, $meta_key, true ) ) {
+		if ( ! $overwrite && metadata_exists( 'user', $user_id, $meta_key ) ) {
 			$kept = true;
 			continue;
 		}
