@@ -198,6 +198,7 @@ function build_post_types( $titles, &$notices ) {
 		'post_type_descriptions'         => array(),
 		'post_type_schema_types'         => array(),
 		'post_type_share_images'         => array(),
+		'noindex_post_type_archives'     => array(),
 		'post_type_archive_titles'       => array(),
 		'post_type_archive_descriptions' => array(),
 		'post_type_archive_share_images' => array(),
@@ -225,7 +226,7 @@ function build_post_types( $titles, &$notices ) {
 		$settings['post_type_archive_share_images'][ $post_type ] = absint( $titles[ "social-image-id-ptarchive-{$post_type}" ] ?? 0 );
 
 		if ( ! empty( $titles[ "noindex-ptarchive-{$post_type}" ] ) ) {
-			$notices[] = sprintf( 'Yoast SEO hides the %s archive from search engines, which Very Basic SEO has no setting for.', $post_type );
+			$settings['noindex_post_type_archives'][] = $post_type;
 		}
 	}
 

@@ -37104,8 +37104,12 @@ function getArchivesTab() {
 		fields.push(...archiveFields);
 		cards.push(card(`archive-${key}`, heading, archiveFields.map((field) => field.id)));
 	});
-	config.postTypeArchives.forEach((item) => {
-		const { name, label, defaults, preview: sample } = item;
+	config.postTypeArchives.forEach(({ name, label, defaults, preview: sample }) => {
+		const hide = listToggle("noindex_post_type_archives", name, (0, import_i18n.sprintf)(
+			/** translators: %s: Post type name, plural. */
+			(0, import_i18n.__)("Hide the %s archive from search engines", "very-basic-seo"),
+			label
+		));
 		const title = template({
 			setting: "post_type_archive_titles",
 			key: name,
@@ -37124,11 +37128,13 @@ function getArchivesTab() {
 			sample
 		});
 		const archiveFields = [
+			hide,
 			...preview({
 				id: `post-type-archive-${name}`,
 				sample,
 				title,
-				description
+				description,
+				isHidden: (item) => hide.getValue({ item })
 			}),
 			title,
 			description,
