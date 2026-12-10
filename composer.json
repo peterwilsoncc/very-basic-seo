@@ -1,0 +1,12 @@
+{
+    "name": "peterwilsoncc/very-basic-seo",
+    "description": "Very Basic SEO.",
+    "type": "wordpress-plugin",
+    "license": "MIT",
+    "authors": [
+        {
+            "name": "Peter Wilson",
+            "email": "peter@peterwilson.cc"
+        }
+    ]
+}
