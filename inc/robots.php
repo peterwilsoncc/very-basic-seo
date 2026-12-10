@@ -35,6 +35,7 @@ namespace PWCC\VeryBasicSEO\Robots;
 use PWCC\VeryBasicSEO\Settings;
 use PWCC\VeryBasicSEO\Terms;
 use WP_Post;
+use WP_Post_Type;
 use WP_Term;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -544,6 +545,22 @@ function does_site_discourage_search_indexing() {
 }
 
 /**
+ * Whether a post type's archive is hidden from search engines.
+ *
+ * The archive of a post type registered with `has_archive`, which is a page
+ * of its own and so has a setting of its own: a post type can be indexed
+ * while its archive is not, and the other way round.
+ *
+ * @param string $post_type Post type name.
+ * @return bool Whether the archive is hidden.
+ */
+function is_post_type_archive_noindexed( $post_type ) {
+	$noindexed = Settings\get_setting( 'noindex_post_type_archives' );
+
+	return is_array( $noindexed ) && in_array( $post_type, $noindexed, true );
+}
+
+/**
  * Whether the current request should not be indexed by search engines.
  *
  * Only considers the plugin's settings and the site-wide "Discourage search
@@ -565,6 +582,10 @@ function is_noindexed() {
 	// Posts, pages and the posts page.
 	if ( ( is_singular() || is_home() ) && $object instanceof WP_Post ) {
 		return is_post_noindexed( $object );
+	}
+
+	if ( is_post_type_archive() && $object instanceof WP_Post_Type ) {
+		return is_post_type_archive_noindexed( $object->name );
 	}
 
 	if ( is_date() ) {

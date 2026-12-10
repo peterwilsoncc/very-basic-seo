@@ -291,6 +291,22 @@ class Test_Settings extends Test_Case {
 		$this->assertSame( '', get_echo( 'PWCC\VeryBasicSEO\Settings\render_settings_page' ) );
 	}
 	/**
+	 * Register post types used by the test class.
+	 *
+	 * One post type with an archive of its own, so the settings a post type
+	 * archive has have a post type to be rendered and sanitized against.
+	 */
+	public function register_post_types() {
+		register_post_type(
+			'vbs_settings_arch',
+			array(
+				'public'      => true,
+				'has_archive' => 'vbs-settings-archives',
+			)
+		);
+	}
+
+	/**
 	 * Simulate a request for the settings page.
 	 *
 	 * Registers the page, its sections and fields as an administrator.
@@ -358,7 +374,7 @@ class Test_Settings extends Test_Case {
 
 			if ( 'array' === $type ) {
 				// Lists of names are arrays, text keyed by name is an object.
-				$type = in_array( $setting, array( 'noindex_post_types', 'noindex_taxonomies' ), true ) ? 'array' : 'object';
+				$type = in_array( $setting, array( 'noindex_post_types', 'noindex_taxonomies', 'noindex_post_type_archives' ), true ) ? 'array' : 'object';
 			}
 
 			$data[ $setting ] = array( $setting, $types[ $type ] );
@@ -538,6 +554,14 @@ class Test_Settings extends Test_Case {
 				array( 'noindex_post_types' => array( 'post' ) ),
 			),
 			'post types, not an array'         => array( array( 'noindex_post_types' => 'post' ), array() ),
+			'post type archives'               => array(
+				array( 'noindex_post_type_archives' => array( 'vbs_settings_arch' ) ),
+				array( 'noindex_post_type_archives' => array( 'vbs_settings_arch' ) ),
+			),
+			'post type archives, without an archive removed' => array(
+				array( 'noindex_post_type_archives' => array( 'vbs_settings_arch', 'post', 'page', 'unregistered' ) ),
+				array( 'noindex_post_type_archives' => array( 'vbs_settings_arch' ) ),
+			),
 			'title separator'                  => array( array( 'title_separator' => '—' ), array( 'title_separator' => '—' ) ),
 			'title separator, unknown'         => array( array( 'title_separator' => '%' ), array() ),
 			'site represents'                  => array( array( 'site_represents' => 'person' ), array( 'site_represents' => 'person' ) ),

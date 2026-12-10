@@ -70,6 +70,14 @@ class Test_Robots extends Test_Case {
 
 		self::$ids['static_front'] = self::$ids['page_noindex'];
 		self::$ids['blog']         = self::$ids['page_index'];
+
+		// A post of the post type with an archive, so the archive is not empty.
+		self::$ids['archive_post'] = $factory->post->create(
+			array(
+				'post_type' => 'vbs_robots_archive',
+				'post_name' => 'robots-archive-item',
+			)
+		);
 	}
 
 	/**
@@ -87,6 +95,20 @@ class Test_Robots extends Test_Case {
 			'vbs_robots_private',
 			array(
 				'public' => false,
+			)
+		);
+		register_post_type(
+			'vbs_robots_archive',
+			array(
+				'public'      => true,
+				'has_archive' => 'vbs-robots-archives',
+			)
+		);
+		register_post_type(
+			'vbs_robots_other',
+			array(
+				'public'      => true,
+				'has_archive' => 'vbs-robots-others',
 			)
 		);
 		register_post_type(
@@ -583,6 +605,58 @@ class Test_Robots extends Test_Case {
 
 			// Archive settings don't apply to posts in the archive.
 			'post in author archive'            => array( '/2025/06/15/robots-post-default/', 'noindex_author_archives', false ),
+		);
+	}
+
+	/**
+	 * Test the post type archive robots setting.
+	 *
+	 * The setting is a list of post types rather than a boolean, so it is
+	 * tested apart from the archives WordPress has no post type for.
+	 *
+	 * @dataProvider data_post_type_archive_robots
+	 *
+	 * @param string   $path             Path to request.
+	 * @param string[] $noindexed        Post types whose archive is hidden.
+	 * @param bool     $expected_noindex Whether the request should be noindexed.
+	 */
+	public function test_post_type_archive_robots( $path, $noindexed, $expected_noindex ) {
+		$this->set_option( 'very_basic_seo', array( 'noindex_post_type_archives' => $noindexed ) );
+		$this->go_to( home_url( $path ) );
+
+		$directives = $this->get_rendered_robots_directives();
+
+		if ( $expected_noindex ) {
+			$this->assertTrue( is_post_type_archive(), 'The request should be a post type archive.' );
+			$this->assertContains( 'noindex', $directives, 'The request should be noindexed.' );
+			$this->assertContains( 'follow', $directives, 'Links should be followed.' );
+		} else {
+			$this->assertNotContains( 'noindex', $directives, 'The request should be indexed.' );
+		}
+	}
+
+	/**
+	 * Data provider for test_post_type_archive_robots.
+	 *
+	 * @return array[] Test data.
+	 */
+	public function data_post_type_archive_robots() {
+		return array(
+			// Off by default.
+			'archive, no post type listed'          => array( '/vbs-robots-archives/', array(), false ),
+
+			// Listed.
+			'archive, listed'                       => array( '/vbs-robots-archives/', array( 'vbs_robots_archive' ), true ),
+			'archive, listed with another'          => array( '/vbs-robots-archives/', array( 'vbs_robots_other', 'vbs_robots_archive' ), true ),
+
+			// The setting names one archive, not every archive.
+			'archive, another post type listed'     => array( '/vbs-robots-archives/', array( 'vbs_robots_other' ), false ),
+			'other archive, this one listed'        => array( '/vbs-robots-others/', array( 'vbs_robots_archive' ), false ),
+			'date archive, post type listed'        => array( '/2025/06/', array( 'vbs_robots_archive' ), false ),
+			'home, post type listed'                => array( '/', array( 'vbs_robots_archive' ), false ),
+
+			// The archive is hidden, the posts in it are not.
+			'post of the post type, archive hidden' => array( '/vbs_robots_archive/robots-archive-item/', array( 'vbs_robots_archive' ), false ),
 		);
 	}
 

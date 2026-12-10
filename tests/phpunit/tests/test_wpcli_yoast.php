@@ -52,6 +52,29 @@ class Test_WPCLI_Yoast extends Test_Case {
 	}
 
 	/**
+	 * Register post types used by the test class.
+	 *
+	 * One post type with an archive of its own and one without, so the
+	 * migration of the post type archive settings has both to work with.
+	 */
+	public function register_post_types() {
+		register_post_type(
+			'vbs_yoast_arch',
+			array(
+				'public'      => true,
+				'has_archive' => 'vbs-yoast-archives',
+			)
+		);
+		register_post_type(
+			'vbs_yoast_other',
+			array(
+				'public'      => true,
+				'has_archive' => 'vbs-yoast-others',
+			)
+		);
+	}
+
+	/**
 	 * Create the shared fixtures.
 	 *
 	 * @param \WP_UnitTest_Factory $factory Factory instance.
@@ -295,6 +318,29 @@ class Test_WPCLI_Yoast extends Test_Case {
 		$this->assertSame( 'By %%author%%', $settings['archive_titles']['author'], 'Unexpected author archive title template.' );
 		$this->assertTrue( $settings['noindex_date_archives'], 'Date archives should be hidden from search engines.' );
 		$this->assertTrue( $settings['noindex_post_format_archives'], 'A disabled archive should be hidden from search engines.' );
+	}
+
+	/**
+	 * Test a post type archive Yoast SEO hides is migrated.
+	 *
+	 * Yoast SEO hides a post type's archive apart from the post type itself,
+	 * and so does this plugin, under `noindex_post_type_archives`.
+	 */
+	public function test_build_settings_hides_a_post_type_archive() {
+		$notices = array();
+
+		$settings = YoastSettings\build(
+			array(
+				'noindex-ptarchive-vbs_yoast_arch' => true,
+				'title-ptarchive-vbs_yoast_arch'   => '%%pt_plural%% %%sep%% %%sitename%%',
+			),
+			array(),
+			$notices
+		);
+
+		$this->assertContains( 'vbs_yoast_arch', $settings['noindex_post_type_archives'], 'The archive should be hidden from search engines.' );
+		$this->assertNotContains( 'vbs_yoast_other', $settings['noindex_post_type_archives'], 'An archive Yoast SEO does not hide should be left alone.' );
+		$this->assertNotContains( 'vbs_yoast_arch', $settings['noindex_post_types'], 'Hiding the archive should not hide the post type.' );
 	}
 
 	/**

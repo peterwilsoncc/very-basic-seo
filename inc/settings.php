@@ -148,6 +148,7 @@ function get_default_settings() {
 		'noindex_post_format_archives'       => false,
 		'archive_titles'                     => array(),
 		'archive_descriptions'               => array(),
+		'noindex_post_type_archives'         => array(),
 		'post_type_archive_titles'           => array(),
 		'post_type_archive_descriptions'     => array(),
 		'post_type_archive_share_images'     => array(),
@@ -1035,6 +1036,7 @@ function get_rest_schema_properties() {
 		'noindex_post_format_archives'       => $boolean,
 		'archive_titles'                     => $text_map,
 		'archive_descriptions'               => $text_map,
+		'noindex_post_type_archives'         => $names,
 		'post_type_archive_titles'           => $text_map,
 		'post_type_archive_descriptions'     => $text_map,
 		'post_type_archive_share_images'     => array(
@@ -1110,6 +1112,9 @@ function sanitize_settings( $settings ) {
 	// Supported post types and taxonomies only, in the order they are registered.
 	$sanitized['noindex_post_types'] = sanitize_name_list( $settings['noindex_post_types'] ?? null, Robots\get_supported_post_types() );
 	$sanitized['noindex_taxonomies'] = sanitize_name_list( $settings['noindex_taxonomies'] ?? null, get_supported_taxonomies() );
+
+	// Post types with an archive of their own, which is a smaller list again.
+	$sanitized['noindex_post_type_archives'] = sanitize_name_list( $settings['noindex_post_type_archives'] ?? null, get_archive_post_types() );
 
 	$title       = __NAMESPACE__ . '\\sanitize_title_template';
 	$description = __NAMESPACE__ . '\\sanitize_description_template';
@@ -1809,6 +1814,21 @@ function register_archives_fields() {
 			sprintf( __( '%s archive', 'very-basic-seo' ), $post_type_object->labels->name ),
 			'__return_null',
 			$page
+		);
+
+		add_settings_field(
+			"very_basic_seo_noindex_post_type_archives_{$post_type}",
+			__( 'Search results', 'very-basic-seo' ),
+			__NAMESPACE__ . '\\render_name_checkbox_field',
+			$page,
+			$section,
+			array(
+				'label_for' => "very_basic_seo_noindex_post_type_archives_{$post_type}",
+				'setting'   => 'noindex_post_type_archives',
+				'value'     => $post_type,
+				/* translators: %s: Post type name, plural. */
+				'label'     => sprintf( __( 'Hide the %s archive from search engines', 'very-basic-seo' ), $post_type_object->labels->name ),
+			)
 		);
 
 		add_settings_field(

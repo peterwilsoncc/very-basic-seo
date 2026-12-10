@@ -647,65 +647,80 @@ function getArchivesTab() {
 		}
 	);
 
-	config.postTypeArchives.forEach( ( item ) => {
-		const { name, label, defaults, preview: sample } = item;
-
-		const title = template( {
-			setting: 'post_type_archive_titles',
-			key: name,
-			label: __( 'SEO title', 'very-basic-seo' ),
-			context: 'post_type_archive',
-			fallback: defaults.title,
-			sample,
-		} );
-
-		const description = template( {
-			setting: 'post_type_archive_descriptions',
-			key: name,
-			label: __( 'Meta description', 'very-basic-seo' ),
-			context: 'post_type_archive',
-			fallback: defaults.description,
-			multiline: true,
-			sample,
-		} );
-
-		const archiveFields = [
-			...preview( {
-				id: `post-type-archive-${ name }`,
-				sample,
-				title,
-				description,
-			} ),
-			title,
-			description,
-			image( {
-				setting: 'post_type_archive_share_images',
-				key: name,
-				label: __( 'Share image', 'very-basic-seo' ),
-				description: sprintf(
+	config.postTypeArchives.forEach(
+		( { name, label, defaults, preview: sample } ) => {
+			const hide = listToggle(
+				'noindex_post_type_archives',
+				name,
+				sprintf(
 					/* translators: %s: Post type name, plural. */
 					__(
-						'The image the %s archive is shared with. When empty, the share image of the post type is used, then the default image of the social settings.',
+						'Hide the %s archive from search engines',
 						'very-basic-seo'
 					),
 					label
-				),
-			} ),
-		];
+				)
+			);
 
-		fields.push( ...archiveFields );
-		cards.push(
-			card(
-				`post-type-archive-${ name }`,
-				sprintf(
-					/* translators: %s: Post type name, plural. */
-					__( '%s archive', 'very-basic-seo' ),
-					label
-				),
-				archiveFields.map( ( field ) => field.id )
-			)
-		);
-	} );
+			const title = template( {
+				setting: 'post_type_archive_titles',
+				key: name,
+				label: __( 'SEO title', 'very-basic-seo' ),
+				context: 'post_type_archive',
+				fallback: defaults.title,
+				sample,
+			} );
+
+			const description = template( {
+				setting: 'post_type_archive_descriptions',
+				key: name,
+				label: __( 'Meta description', 'very-basic-seo' ),
+				context: 'post_type_archive',
+				fallback: defaults.description,
+				multiline: true,
+				sample,
+			} );
+
+			const archiveFields = [
+				hide,
+				...preview( {
+					id: `post-type-archive-${ name }`,
+					sample,
+					title,
+					description,
+					isHidden: ( item ) => hide.getValue( { item } ),
+				} ),
+				title,
+				description,
+				image( {
+					setting: 'post_type_archive_share_images',
+					key: name,
+					label: __( 'Share image', 'very-basic-seo' ),
+					description: sprintf(
+						/* translators: %s: Post type name, plural. */
+						__(
+							'The image the %s archive is shared with. When empty, the share image of the post type is used, then the default image of the social settings.',
+							'very-basic-seo'
+						),
+						label
+					),
+				} ),
+			];
+
+			fields.push( ...archiveFields );
+			cards.push(
+				card(
+					`post-type-archive-${ name }`,
+					sprintf(
+						/* translators: %s: Post type name, plural. */
+						__( '%s archive', 'very-basic-seo' ),
+						label
+					),
+					archiveFields.map( ( field ) => field.id )
+				)
+			);
+		}
+	);
 
 	cards.push(
 		card( 'users-sitemap', __( 'Users sitemap', 'very-basic-seo' ), [
