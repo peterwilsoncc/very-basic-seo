@@ -4,7 +4,7 @@
  * PHP builds the sharing tags from the title and the description the page is
  * rendered with, which a post can override with templates of its own, and
  * from the first image of its own, its featured image, the default share
- * image and the site icon. See `inc/social.php`.
+ * image and the site icon. See `inc/social/namespace.php`.
  *
  * The editor resolves the same chains, so the previews show what a network
  * would show. The templates are replaced as PHP replaces them, with the

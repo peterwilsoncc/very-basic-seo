@@ -4,7 +4,7 @@
  * The settings follow the chains PHP renders the tags with: the post's own
  * title, description and image, each falling back to what the page is
  * rendered with. A field left as it is shares the post the way it is already
- * shared, so nothing is stored for it. See `inc/social.php`.
+ * shared, so nothing is stored for it. See `inc/social/namespace.php`.
  *
  * The previews are approximations. Neither network publishes a specification
  * for the layout of a card, so the structure follows what each renders today:
