@@ -112,7 +112,7 @@ function build( $titles, $social, &$notices ) {
 	$settings = array_merge( $settings, build_post_types( $titles, $notices ) );
 	$settings = array_merge( $settings, build_taxonomies( $titles, $notices ) );
 	$settings = array_merge( $settings, build_archives( $titles, $notices ) );
-	$settings = array_merge( $settings, build_social( $social, $notices ) );
+	$settings = array_merge( $settings, build_social( $titles, $social, $notices ) );
 
 	return $settings;
 }
@@ -350,11 +350,13 @@ function build_archives( $titles, &$notices ) {
 /**
  * Build the sharing settings.
  *
+ * @param array    $titles  The `wpseo_titles` option, which holds the front
+ *                          page sharing values.
  * @param array    $social  The `wpseo_social` option.
  * @param string[] $notices Notices gathered so far. Passed by reference.
  * @return array The settings, keyed by setting name.
  */
-function build_social( $social, &$notices ) {
+function build_social( $titles, $social, &$notices ) {
 	$settings = array(
 		'opengraph'           => ! empty( $social['opengraph'] ),
 		'twitter_cards'       => ! empty( $social['twitter'] ),
@@ -370,8 +372,22 @@ function build_social( $social, &$notices ) {
 		$notices[] = sprintf( 'Dropped the card type %s, which Very Basic SEO does not offer.', $card_type );
 	}
 
-	if ( ! empty( $social['og_frontpage_title'] ) || ! empty( $social['og_frontpage_desc'] ) || ! empty( $social['og_frontpage_image_id'] ) ) {
+	$frontpage = array(
+		'open_graph_frontpage_title'    => $titles,
+		'open_graph_frontpage_desc'     => $titles,
+		'open_graph_frontpage_image_id' => $titles,
+		'og_frontpage_title'            => $social,
+		'og_frontpage_desc'             => $social,
+		'og_frontpage_image_id'         => $social,
+	);
+
+	foreach ( $frontpage as $key => $option ) {
+		if ( empty( $option[ $key ] ) ) {
+			continue;
+		}
+
 		$notices[] = 'Yoast SEO holds a title, description or image for sharing the front page, which Very Basic SEO has no setting for.';
+		break;
 	}
 
 	return $settings;
