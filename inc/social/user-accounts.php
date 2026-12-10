@@ -12,12 +12,11 @@
 
 namespace PWCC\VeryBasicSEO\Social\UserAccounts;
 
+use PWCC\VeryBasicSEO\Editor;
 use PWCC\VeryBasicSEO\Social\Networks;
 use WP_User;
 
 use function PWCC\VeryBasicSEO\prepare_output_url;
-
-use const PWCC\VeryBasicSEO\PLUGIN_VERSION;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit; // Exit if accessed directly.
@@ -38,6 +37,13 @@ const USER_META_PREFIX = 'very_basic_seo_';
  * @var string
  */
 const ASSET_HANDLE = 'very-basic-seo-user-profile';
+
+/**
+ * Name of the script, as it is built from src/user-profile.js.
+ *
+ * @var string
+ */
+const ASSET_NAME = 'user-profile';
 
 /**
  * ID of the element holding the social profile fields.
@@ -199,11 +205,17 @@ function enqueue_user_assets( $hook_suffix ) {
 		return;
 	}
 
+	$asset = Editor\get_asset( ASSET_NAME );
+
+	if ( null === $asset ) {
+		return;
+	}
+
 	wp_enqueue_script(
 		ASSET_HANDLE,
-		plugins_url( 'assets/user-profile.js', dirname( __DIR__, 2 ) . '/very-basic-seo.php' ),
-		array(),
-		PLUGIN_VERSION,
+		plugins_url( 'build/user-profile.js', dirname( __DIR__, 2 ) . '/very-basic-seo.php' ),
+		$asset['dependencies'],
+		$asset['version'],
 		true
 	);
 }

@@ -6,7 +6,16 @@
  *
  * The tab is kept in the URL fragment, and in the form's referer field so the
  * same tab is shown after the settings are saved.
+ *
+ * The form's styles are imported here, so `@wordpress/scripts` builds them
+ * alongside the script, to build/settings.css.
  */
+
+/**
+ * Internal dependencies
+ */
+import './settings.css';
+
 ( function () {
 	const wrapper = document.querySelector( '.very-basic-seo-nav-tab-wrapper' );
 

@@ -7,6 +7,7 @@
 
 namespace PWCC\VeryBasicSEO\Tests;
 
+use PWCC\VeryBasicSEO\Editor;
 use PWCC\VeryBasicSEO\Placeholders;
 use PWCC\VeryBasicSEO\Robots;
 use PWCC\VeryBasicSEO\Settings;
@@ -831,6 +832,10 @@ class Test_Settings extends Test_Case {
 	 * Test the script and styles are enqueued on the settings page.
 	 */
 	public function test_settings_assets_enqueued_on_settings_page() {
+		if ( null === Editor\get_asset( Settings\ASSET_NAME ) ) {
+			$this->markTestSkipped( 'The settings form assets have not been built.' );
+		}
+
 		Settings\enqueue_settings_assets( Settings\get_settings_page_hook_suffix() );
 
 		$this->assertTrue( wp_script_is( Settings\ASSET_HANDLE, 'enqueued' ), 'The script should be enqueued.' );

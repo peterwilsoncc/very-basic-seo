@@ -7,6 +7,7 @@
 
 namespace PWCC\VeryBasicSEO\Tests;
 
+use PWCC\VeryBasicSEO\Editor;
 use PWCC\VeryBasicSEO\Social;
 
 /**
@@ -240,6 +241,10 @@ class Test_Social_User_Accounts extends Test_Case {
 	 * @param bool   $expected    Whether the script is enqueued.
 	 */
 	public function test_script_screens( $hook_suffix, $expected ) {
+		if ( $expected && null === Editor\get_asset( Social\UserAccounts\ASSET_NAME ) ) {
+			$this->markTestSkipped( 'The user profile script has not been built.' );
+		}
+
 		// The queue is global, and a test before this one may have filled it.
 		wp_dequeue_script( Social\UserAccounts\ASSET_HANDLE );
 

@@ -7,8 +7,8 @@
 	"license": "MIT",
 	"scripts": {
 		"clean": "node -e \"require('fs').rmSync('build',{recursive:true,force:true})\"",
-		"build": "npm run clean && wp-scripts build src/editor.js && wp-build",
-		"start": "wp-scripts start src/editor.js",
+		"build": "npm run clean && wp-scripts build src/editor.js src/settings.js src/user-profile.js && wp-build",
+		"start": "wp-scripts start src/editor.js src/settings.js src/user-profile.js",
 		"start:settings": "wp-build --watch",
 		"lint:js": "wp-scripts lint-js",
 		"test:unit": "wp-scripts test-unit-js",
@@ -49,7 +49,6 @@
 		"vitest": "^5.1.2"
 	},
 	"files": [
-		"assets",
 		"build",
 		"inc",
 		"routes",

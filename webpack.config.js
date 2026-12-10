@@ -1,12 +1,13 @@
 /**
  * Extends the `@wordpress/scripts` webpack config.
  *
- * Two things are built here: the block editor script, from the entry point
- * `npm run build` passes on the command line, and the script module of the
- * plugin's entity fields, src/entity-fields.module.js, which has to be an
+ * Two kinds of thing are built here: the plugin's scripts, from the entry
+ * points `npm run build` passes on the command line, and the script module of
+ * the plugin's entity fields, src/entity-fields.module.js, which has to be an
  * entry point of its own because `@wordpress/scripts` only discovers modules
- * through a block's `viewScriptModule`. Building it gives it an asset file,
- * and so a version, see `PWCC\VeryBasicSEO\Fields\register_script_module()`.
+ * through a block's `viewScriptModule`. Building the module gives it an asset
+ * file, and so a version of its own, the way every script has one, see
+ * `PWCC\VeryBasicSEO\Editor\get_asset()`.
  *
  * The build directory is shared with `@wordpress/build`, which builds the
  * settings page, see routes/. Left to itself webpack empties the directory

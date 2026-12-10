@@ -26,8 +26,6 @@ use PWCC\VeryBasicSEO\Placeholders;
 use PWCC\VeryBasicSEO\Robots;
 use PWCC\VeryBasicSEO\Social;
 
-use const PWCC\VeryBasicSEO\PLUGIN_VERSION;
-
 if ( ! defined( 'ABSPATH' ) ) {
 	exit; // Exit if accessed directly.
 }
@@ -99,6 +97,13 @@ const OPTION_GROUP = 'very_basic_seo';
  * @var string
  */
 const ASSET_HANDLE = 'very-basic-seo-settings';
+
+/**
+ * Name of the settings form's script, as it is built from src/settings.js.
+ *
+ * @var string
+ */
+const ASSET_NAME = 'settings';
 
 /**
  * Bootstrap the settings page functionality.
@@ -3123,21 +3128,26 @@ function enqueue_settings_assets( $hook_suffix ) {
 	}
 
 	$plugin_file = dirname( __DIR__ ) . '/very-basic-seo.php';
+	$asset       = Editor\get_asset( ASSET_NAME );
 
 	wp_enqueue_media();
 
+	if ( null === $asset ) {
+		return;
+	}
+
 	wp_enqueue_style(
 		ASSET_HANDLE,
-		plugins_url( 'assets/settings.css', $plugin_file ),
+		plugins_url( 'build/settings.css', $plugin_file ),
 		array(),
-		PLUGIN_VERSION
+		$asset['version']
 	);
 
 	wp_enqueue_script(
 		ASSET_HANDLE,
-		plugins_url( 'assets/settings.js', $plugin_file ),
-		array( 'media-editor' ),
-		PLUGIN_VERSION,
+		plugins_url( 'build/settings.js', $plugin_file ),
+		array_merge( $asset['dependencies'], array( 'media-editor' ) ),
+		$asset['version'],
 		true
 	);
 }
