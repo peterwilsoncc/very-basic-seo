@@ -72,6 +72,7 @@ use PWCC\VeryBasicSEO\Settings;
 use PWCC\VeryBasicSEO\SocialProfiles;
 use PWCC\VeryBasicSEO\Titles;
 use WP_Post;
+use WP_Post_Type;
 
 use function PWCC\VeryBasicSEO\prepare_output_url;
 
@@ -791,7 +792,54 @@ function get_shared_description() {
  * @return int Attachment ID of the image, 0 if there is none.
  */
 function get_shared_image_id() {
+	if ( is_post_type_archive() ) {
+		$post_type = get_queried_object();
+
+		if ( $post_type instanceof WP_Post_Type ) {
+			return get_post_type_archive_image_id( $post_type->name );
+		}
+	}
+
 	return get_post_image_id( get_queried_post() );
+}
+
+/**
+ * Get the image a post type's archive is shared with.
+ *
+ * The archive's own image, then the default image of the post type, then the
+ * default share image of the settings, then the site icon. The posts listed
+ * on the archive are not looked at: the archive is a page of its own.
+ *
+ * @param string $post_type Post type name.
+ * @return int Attachment ID of the image, 0 if there is none.
+ */
+function get_post_type_archive_image_id( $post_type ) {
+	$archive_id = Settings\get_post_type_archive_share_image( $post_type );
+
+	if ( $archive_id ) {
+		return $archive_id;
+	}
+
+	$post_type_id = Settings\get_post_type_share_image( $post_type );
+
+	if ( $post_type_id ) {
+		return $post_type_id;
+	}
+
+	return get_default_image_id();
+}
+
+/**
+ * Get the image shared when nothing more specific has one.
+ *
+ * The default share image of the settings, then the site icon.
+ *
+ * @return int Attachment ID of the image, 0 if there is none.
+ */
+function get_default_image_id() {
+	$default = (int) Settings\get_setting( 'default_share_image' );
+
+	return $default ? $default : (int) get_option( 'site_icon' );
 }
 
 /**
@@ -827,9 +875,7 @@ function get_post_image_id( $post ) {
 		}
 	}
 
-	$default = (int) Settings\get_setting( 'default_share_image' );
-
-	return $default ? $default : (int) get_option( 'site_icon' );
+	return get_default_image_id();
 }
 
 /**
