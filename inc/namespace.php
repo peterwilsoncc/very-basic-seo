@@ -30,6 +30,7 @@ function bootstrap() {
 	Editor\bootstrap();
 	Rest\bootstrap();
 	Redirects\bootstrap();
+	WPCLI\bootstrap();
 }
 
 /**
