@@ -591,6 +591,9 @@ function enqueue_term_assets( $hook_suffix ) {
 		$asset['version']
 	);
 
+	// The build writes build/settings-rtl.css beside it.
+	wp_style_add_data( Settings\ASSET_HANDLE, 'rtl', 'replace' );
+
 	wp_enqueue_script(
 		Settings\ASSET_HANDLE,
 		plugins_url( 'build/settings.js', $plugin_file ),
