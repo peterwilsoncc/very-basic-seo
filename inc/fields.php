@@ -26,6 +26,7 @@
 
 namespace PWCC\VeryBasicSEO\Fields;
 
+use PWCC\VeryBasicSEO\Editor;
 use PWCC\VeryBasicSEO\Robots;
 use PWCC\VeryBasicSEO\Settings;
 use WP_View_Config_Data;
@@ -61,9 +62,14 @@ const DEFAULT_VALUE = 'default';
 
 /**
  * Bootstrap the entity fields.
+ *
+ * Nothing is registered where the block editor script has not been built: the
+ * JavaScript half of every field is built into that script, which the field's
+ * script module reads them from, see src/entity-fields.module.js. Registering
+ * the fields without it would give the sidebar rows that cannot be edited.
  */
 function bootstrap() {
-	if ( ! is_supported() ) {
+	if ( ! is_supported() || ! Editor\has_build() ) {
 		return;
 	}
 
