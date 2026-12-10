@@ -201,7 +201,7 @@ function enqueue_user_assets( $hook_suffix ) {
 
 	wp_enqueue_script(
 		ASSET_HANDLE,
-		plugins_url( 'assets/user-profile.js', dirname( __DIR__ ) . '/very-basic-seo.php' ),
+		plugins_url( 'assets/user-profile.js', dirname( __DIR__, 2 ) . '/very-basic-seo.php' ),
 		array(),
 		PLUGIN_VERSION,
 		true
