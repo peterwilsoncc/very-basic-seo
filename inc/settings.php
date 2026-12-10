@@ -129,6 +129,9 @@ function get_default_settings() {
 		'title_separator'                    => '-',
 		'home_title'                         => '',
 		'home_description'                   => '',
+		'home_og_title'                      => '',
+		'home_og_description'                => '',
+		'home_share_image'                   => 0,
 		'site_represents'                    => 'organization',
 		'person_user_id'                     => 0,
 		'person_image'                       => 0,
@@ -1005,6 +1008,9 @@ function get_rest_schema_properties() {
 		),
 		'home_title'                         => $string,
 		'home_description'                   => $string,
+		'home_og_title'                      => $string,
+		'home_og_description'                => $string,
+		'home_share_image'                   => $integer,
 		'site_represents'                    => array(
 			'type' => 'string',
 			'enum' => array_keys( get_site_representations() ),
@@ -1083,6 +1089,15 @@ function sanitize_settings( $settings ) {
 		$sanitized['home_description'] = sanitize_description_template( $settings['home_description'] );
 	}
 
+	// The front page's own sharing values, which have no default to remove.
+	if ( isset( $settings['home_og_title'] ) ) {
+		$sanitized['home_og_title'] = sanitize_description_template( $settings['home_og_title'] );
+	}
+
+	if ( isset( $settings['home_og_description'] ) ) {
+		$sanitized['home_og_description'] = sanitize_description_template( $settings['home_og_description'] );
+	}
+
 	if ( isset( $settings['organization_name'] ) && is_string( $settings['organization_name'] ) ) {
 		$sanitized['organization_name'] = sanitize_text_field( $settings['organization_name'] );
 	}
@@ -1099,7 +1114,7 @@ function sanitize_settings( $settings ) {
 		$sanitized['twitter_card_type'] = $settings['twitter_card_type'];
 	}
 
-	foreach ( array( 'organization_logo', 'person_image', 'default_share_image', 'person_user_id' ) as $name ) {
+	foreach ( array( 'organization_logo', 'person_image', 'default_share_image', 'home_share_image', 'person_user_id' ) as $name ) {
 		if ( isset( $settings[ $name ] ) && is_scalar( $settings[ $name ] ) ) {
 			$sanitized[ $name ] = absint( $settings[ $name ] );
 		}
@@ -1456,6 +1471,54 @@ function register_general_fields() {
 			'setting'      => 'home_description',
 			'placeholders' => 'home',
 			'description'  => __( 'The meta description of the front page. When empty, the site tagline is used if the front page displays the latest posts, or the page excerpt if it displays a static page.', 'very-basic-seo' ),
+		)
+	);
+
+	add_settings_section(
+		'very_basic_seo_home_sharing',
+		__( 'Home page sharing', 'very-basic-seo' ),
+		__NAMESPACE__ . '\\render_home_sharing_section',
+		$page
+	);
+
+	add_settings_field(
+		'very_basic_seo_home_og_title',
+		__( 'Share title', 'very-basic-seo' ),
+		__NAMESPACE__ . '\\render_text_field',
+		$page,
+		'very_basic_seo_home_sharing',
+		array(
+			'label_for'    => 'very_basic_seo_home_og_title',
+			'setting'      => 'home_og_title',
+			'placeholders' => 'home',
+			'description'  => __( 'The title the front page is shared with. When empty, its SEO title is used.', 'very-basic-seo' ),
+		)
+	);
+
+	add_settings_field(
+		'very_basic_seo_home_og_description',
+		__( 'Share description', 'very-basic-seo' ),
+		__NAMESPACE__ . '\\render_textarea_field',
+		$page,
+		'very_basic_seo_home_sharing',
+		array(
+			'label_for'    => 'very_basic_seo_home_og_description',
+			'setting'      => 'home_og_description',
+			'placeholders' => 'home',
+			'description'  => __( 'The description the front page is shared with. When empty, its meta description is used.', 'very-basic-seo' ),
+		)
+	);
+
+	add_settings_field(
+		'very_basic_seo_home_share_image',
+		__( 'Share image', 'very-basic-seo' ),
+		__NAMESPACE__ . '\\render_media_field',
+		$page,
+		'very_basic_seo_home_sharing',
+		array(
+			'label_for'   => 'very_basic_seo_home_share_image',
+			'setting'     => 'home_share_image',
+			'description' => __( 'The image the front page is shared with. When empty, the default image of the social settings is used.', 'very-basic-seo' ),
 		)
 	);
 
@@ -2406,6 +2469,15 @@ function render_unimplemented_note( $note ) {
 function render_post_types_section() {
 	?>
 	<p><?php esc_html_e( 'Posts of hidden post types are output with a noindex robots meta tag and left out of the sitemaps. Individual posts can override their post type\'s setting in the block editor.', 'very-basic-seo' ); ?></p>
+	<?php
+}
+
+/**
+ * Render the description of the home page sharing section.
+ */
+function render_home_sharing_section() {
+	?>
+	<p><?php esc_html_e( 'What the front page is shared with on social networks. These settings are used whether the front page displays the latest posts or a static page, and take the place of a static page\'s own sharing settings.', 'very-basic-seo' ); ?></p>
 	<?php
 }
 

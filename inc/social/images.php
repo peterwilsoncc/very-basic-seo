@@ -42,6 +42,14 @@ function bootstrap() {
  * @return int Attachment ID of the image, 0 if there is none.
  */
 function get_shared_image_id() {
+	if ( is_front_page() ) {
+		$home_id = (int) Settings\get_setting( 'home_share_image' );
+
+		if ( $home_id ) {
+			return $home_id;
+		}
+	}
+
 	if ( is_post_type_archive() ) {
 		$post_type = get_queried_object();
 

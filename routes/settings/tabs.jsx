@@ -242,6 +242,38 @@ function getGeneralTab() {
 		sample: config.homePreview,
 	} );
 
+	const homeShareTitle = template( {
+		setting: 'home_og_title',
+		label: __( 'Share title', 'very-basic-seo' ),
+		description: __(
+			'The title the front page is shared with. When empty, its SEO title is used.',
+			'very-basic-seo'
+		),
+		context: 'home',
+		sample: config.homePreview,
+	} );
+
+	const homeShareDescription = template( {
+		setting: 'home_og_description',
+		label: __( 'Share description', 'very-basic-seo' ),
+		description: __(
+			'The description the front page is shared with. When empty, its meta description is used.',
+			'very-basic-seo'
+		),
+		context: 'home',
+		multiline: true,
+		sample: config.homePreview,
+	} );
+
+	const homeShareImage = image( {
+		setting: 'home_share_image',
+		label: __( 'Share image', 'very-basic-seo' ),
+		description: __(
+			'The image the front page is shared with. When empty, the default image of the social settings is used.',
+			'very-basic-seo'
+		),
+	} );
+
 	const homePreview = preview( {
 		id: 'home',
 		sample: config.homePreview,
@@ -272,6 +304,9 @@ function getGeneralTab() {
 			...homePreview,
 			homeTitle,
 			homeDescription,
+			homeShareTitle,
+			homeShareDescription,
+			homeShareImage,
 			{
 				id: 'site_represents',
 				label: __( 'This site represents', 'very-basic-seo' ),
@@ -344,6 +379,9 @@ function getGeneralTab() {
 					...homePreview.map( ( field ) => field.id ),
 					'home_title',
 					'home_description',
+					homeShareTitle.id,
+					homeShareDescription.id,
+					homeShareImage.id,
 				] ),
 				card(
 					'knowledge-graph',

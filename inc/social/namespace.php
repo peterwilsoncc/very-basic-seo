@@ -407,6 +407,33 @@ function get_post_template_value( $post, $setting ) {
 }
 
 /**
+ * Get one of the front page's own sharing values.
+ *
+ * The front page is given its own title and description for sharing, as it
+ * is given its own SEO title and meta description: it is the front page
+ * whichever page displays it, so a static page's own values are not what is
+ * shared. Every page of it is the front page, the second and later pages
+ * included.
+ *
+ * @param string $setting Name of the setting, eg `home_og_title`.
+ * @return string The value, an empty string when the front page is not being
+ *                rendered or the setting is not set.
+ */
+function get_front_page_template_value( $setting ) {
+	if ( ! is_front_page() ) {
+		return '';
+	}
+
+	$template = Settings\get_setting( $setting );
+
+	if ( ! is_string( $template ) || '' === trim( $template ) ) {
+		return '';
+	}
+
+	return clean_value( Placeholders\replace( $template, 'home' ) );
+}
+
+/**
  * Get the post the current request is rendering, if it is rendering one.
  *
  * The posts page is a post like any other, as it is for the document title.
@@ -507,6 +534,12 @@ function get_shared_url() {
  * @return string The title, an empty string if there is none.
  */
 function get_shared_title() {
+	$front_page = get_front_page_template_value( 'home_og_title' );
+
+	if ( '' !== $front_page ) {
+		return $front_page;
+	}
+
 	$post = get_queried_post();
 
 	if ( $post instanceof WP_Post ) {
@@ -526,6 +559,12 @@ function get_shared_title() {
  * @return string The description, an empty string if there is none.
  */
 function get_shared_description() {
+	$front_page = get_front_page_template_value( 'home_og_description' );
+
+	if ( '' !== $front_page ) {
+		return $front_page;
+	}
+
 	$post = get_queried_post();
 
 	if ( $post instanceof WP_Post ) {
