@@ -16,9 +16,13 @@ import { afterEach, beforeAll, describe, expect, it } from 'vitest';
  */
 import {
 	BOUNDARY,
+	SOURCE,
+	TARGET,
 	getPlaceholders,
 	getTokenLabels,
 	joinParts,
+	moveToken,
+	removeToken,
 	splitTemplate,
 } from '../../src/editor/tokenizer';
 
@@ -198,5 +202,100 @@ describe( 'the placeholders PHP passes', () => {
 			'%%sitename%%': 'Site title',
 			'%%title%%': 'Title',
 		} );
+	} );
+} );
+
+describe( 'moveToken', () => {
+	it( 'moves a token to the start of a template', () => {
+		expect(
+			moveToken(
+				`${ TARGET }%%title%% %%sep%% ${ SOURCE }`,
+				'%%sitename%%'
+			)
+		).toEqual( {
+			template: '%%sitename%% %%title%% %%sep%%',
+			end: 12,
+		} );
+	} );
+
+	it( 'moves a token to the end of a template', () => {
+		expect(
+			moveToken(
+				`${ SOURCE } %%sep%% %%sitename%%${ TARGET }`,
+				'%%title%%'
+			)
+		).toEqual( {
+			template: '%%sep%% %%sitename%% %%title%%',
+			end: 30,
+		} );
+	} );
+
+	it( 'leaves one space where the token was', () => {
+		expect(
+			moveToken(
+				`%%title%% ${ SOURCE } %%sitename%%${ TARGET }`,
+				'%%sep%%'
+			).template
+		).toBe( '%%title%% %%sitename%% %%sep%%' );
+	} );
+
+	it( 'keeps the token a word of its own where it lands', () => {
+		expect(
+			moveToken( `Read${ TARGET }more ${ SOURCE }`, '%%title%%' ).template
+		).toBe( 'Read %%title%% more' );
+	} );
+
+	it( 'keeps the line a token is moved from', () => {
+		expect(
+			moveToken( `${ TARGET }One\n${ SOURCE }\nThree`, '%%title%%' )
+				.template
+		).toBe( '%%title%% One\n\nThree' );
+	} );
+
+	it( 'moves nothing when the token is put down beside itself', () => {
+		expect(
+			moveToken( `%%title%% ${ SOURCE } ${ TARGET }%%sep%%`, '%%x%%' )
+		).toBeNull();
+		expect(
+			moveToken( `%%title%%${ TARGET } ${ SOURCE } %%sep%%`, '%%x%%' )
+		).toBeNull();
+	} );
+
+	it( 'moves nothing without both places', () => {
+		expect( moveToken( `%%title%% ${ SOURCE }`, '%%x%%' ) ).toBeNull();
+	} );
+} );
+
+describe( 'removeToken', () => {
+	it( 'removes a token with the space after it', () => {
+		expect( removeToken( `%%title%% ${ SOURCE } %%sitename%%` ) ).toEqual( {
+			template: '%%title%% %%sitename%%',
+			offset: 10,
+		} );
+	} );
+
+	it( 'removes the last token with the space before it', () => {
+		expect( removeToken( `%%title%% %%sep%% ${ SOURCE }` ) ).toEqual( {
+			template: '%%title%% %%sep%%',
+			offset: 17,
+		} );
+	} );
+
+	it( 'removes the first token with the space after it', () => {
+		expect( removeToken( `${ SOURCE } %%sep%%` ) ).toEqual( {
+			template: '%%sep%%',
+			offset: 0,
+		} );
+	} );
+
+	it( 'leaves the text a token stood against as it is', () => {
+		expect( removeToken( `Read${ SOURCE }, then go` ) ).toEqual( {
+			template: 'Read, then go',
+			offset: 4,
+		} );
+	} );
+
+	it( 'removes nothing when no place is marked', () => {
+		expect( removeToken( '%%title%%' ) ).toBeNull();
 	} );
 } );

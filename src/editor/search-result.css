@@ -1,0 +1,138 @@
+/**
+ * Very Basic SEO: a page as a Google search result.
+ *
+ * Imported by the result itself, see search-result.jsx, so the block editor
+ * and the settings page each build it into their own stylesheet.
+ */
+
+/*
+ * The result.
+ *
+ * Google publishes no specification for the layout of a result and serves
+ * its bot interstitial to an automated browser, so these values were read
+ * from the rendered output of four SERP preview tools on 2026-12-03:
+ * Apollo Digital, Cloud Atlus, The Dev Toolset and RankPill.
+ *
+ * All four agree on the typography, which is what is used here:
+ *
+ * - Title: Arial 20px/26px #1a0dab, one line on desktop, two on mobile.
+ * - Site name: Arial 14px/20px #202124, over a URL line of Arial 12px/18px
+ *   #4d5156, after a 26px favicon.
+ * - Description: Arial 14px/22px grey, two lines.
+ *
+ * They disagree on where a title is cut: 545px, 580px, 600px and 600px. The
+ * 580px used here sits in the middle of that range. They disagree on the
+ * description too, from 920px to about 1270px, and on mobile sizes: a title
+ * of 20px or 18px, a description of 14px or 15px over two lines or three.
+ *
+ * Screenshots of real results show the URL line keeping its scheme, eg
+ * `https://en-au.wordpress.org`, where every one of the tools drops it, and
+ * a mobile description running to three lines where most allow two.
+ *
+ * The title and the description are cut to a width by measuring them with a
+ * canvas, in measure.js, so the clamping below only catches text that
+ * renders wider than it measured.
+ */
+.very-basic-seo-preview__result {
+	box-sizing: content-box;
+	padding: 12px 16px;
+	border: 1px solid #dadce0;
+	border-radius: 8px;
+	background: #fff;
+	font-family: arial, sans-serif;
+	max-width: 100%;
+}
+
+.very-basic-seo-preview__result.is-desktop {
+	width: 600px;
+}
+
+.very-basic-seo-preview__result.is-mobile {
+	width: 360px;
+}
+
+.very-basic-seo-preview__site {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	margin-bottom: 4px;
+}
+
+/* Google's "About this result" button sits at the end of the row. */
+.very-basic-seo-preview__about {
+	margin-left: auto;
+	color: #70757a;
+	font-size: 16px;
+	line-height: 1;
+}
+
+.very-basic-seo-preview__favicon {
+	flex: 0 0 auto;
+	width: 26px;
+	height: 26px;
+	border: 1px solid #ecedef;
+	border-radius: 50%;
+	object-fit: contain;
+	background: #f1f3f4;
+}
+
+.very-basic-seo-preview__names {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+}
+
+.very-basic-seo-preview__name {
+	overflow: hidden;
+	color: #202124;
+	font-size: 14px;
+	line-height: 20px;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.very-basic-seo-preview__url {
+	overflow: hidden;
+	color: #4d5156;
+	font-size: 12px;
+	line-height: 18px;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* On desktop the title is cut to one line, at 580px rather than at a length. */
+.very-basic-seo-preview__title {
+	overflow: hidden;
+	max-width: 580px;
+	color: #1a0dab;
+	font-size: 20px;
+	line-height: 26px;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* On mobile it keeps its size and wraps over two lines instead, and a
+   description is given three. */
+.very-basic-seo-preview__result.is-mobile .very-basic-seo-preview__title {
+	display: -webkit-box;
+	max-width: none;
+	line-height: 25px;
+	white-space: normal;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+}
+
+.very-basic-seo-preview__description {
+	display: -webkit-box;
+	overflow: hidden;
+	margin-top: 4px;
+	color: #4d5156;
+	font-size: 14px;
+	line-height: 22px;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+}
+
+.very-basic-seo-preview__result.is-mobile .very-basic-seo-preview__description {
+	-webkit-line-clamp: 3;
+}
