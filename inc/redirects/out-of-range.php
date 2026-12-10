@@ -3,16 +3,18 @@
  * Very Basic SEO: Redirect out of range pages.
  *
  * Requests for a page beyond the last page of a post split by page breaks, or
- * a comment page beyond the last comment page, redirect to page 1 with a 302
- * status and the `X-Robots-Tag: noindex, follow` header:
+ * a comment page beyond the last comment page, redirect to page 1 as
+ * speculative redirects: a 301 status, the `X-Robots-Tag: noindex, follow`
+ * header and a capped `Cache-Control`.
  *
- * - WordPress Core's `redirect_canonical()` performs most of these redirects
- *   with a 301 status, the status is modified to 302.
+ * - WordPress Core's `redirect_canonical()` performs most of these redirects,
+ *   the additional headers are added to them.
  * - Core does not redirect out of range pages of a static front page, eg
  *   /page/4/, or out of range comment pages, these are redirected by the
  *   plugin.
  *
- * A 302 status is used as the page may exist in the future.
+ * The cache is capped as the page may exist in the future, see
+ * `Redirects\filter_speculative_redirect_status()`.
  *
  * @package VeryBasicSEO
  */
@@ -43,7 +45,7 @@ function bootstrap() {
  *
  * Core's `redirect_canonical()` applies this filter immediately before
  * redirecting, the recorded URL is used to identify the redirect in
- * `Redirects\filter_temporary_redirect_status()`.
+ * `Redirects\filter_speculative_redirect_status()`.
  *
  * @param string|false $redirect_url The redirect URL.
  * @return string|false The unmodified redirect URL.
@@ -61,7 +63,7 @@ function record_out_of_range_canonical_redirect( $redirect_url ) {
 	// Only record redirects to page 1 of the post, ignoring query strings and fragments.
 	$page_one_url = Canonical\get_singular_page_url( $post, 1 );
 	if ( Redirects\strip_query_and_fragment( $redirect_url ) === Redirects\strip_query_and_fragment( $page_one_url ) ) {
-		Redirects\pending_temporary_redirect_url( $redirect_url );
+		Redirects\pending_speculative_redirect_url( $redirect_url );
 	}
 
 	return $redirect_url;
@@ -74,25 +76,33 @@ function record_out_of_range_canonical_redirect( $redirect_url ) {
  * `redirect_canonical()`. The following are not redirected by Core so are
  * redirected here:
  *
- * - Out of range pages of a static front page, eg /page/4/, with a 302.
- * - Out of range comment pages, with a 302.
+ * - Out of range pages of a static front page, eg /page/4/, speculatively.
+ * - Out of range comment pages, speculatively.
  * - Comment pages with comment pagination disabled and plain permalinks, with
- *   a 301 to match Core's redirect with pretty permalinks.
+ *   a plain 301 to match Core's redirect with pretty permalinks.
  */
 function redirect_out_of_range_request() {
 	if ( ! is_singular() || is_preview() ) {
 		return;
 	}
 
-	$post   = get_out_of_range_post();
-	$status = 302;
+	$post        = get_out_of_range_post();
+	$status      = Redirects\SPECULATIVE_REDIRECT_STATUS;
+	$speculative = true;
 
 	if ( ! $post ) {
-		$post   = get_queried_object();
-		$status = get_comment_page_redirect_status( $post );
+		$post    = get_queried_object();
+		$comment = get_comment_page_redirect( $post );
+
+		if ( ! $comment ) {
+			return;
+		}
+
+		$status      = $comment['status'];
+		$speculative = $comment['speculative'];
 	}
 
-	if ( ! $post instanceof WP_Post || ! $status ) {
+	if ( ! $post instanceof WP_Post ) {
 		return;
 	}
 
@@ -107,14 +117,14 @@ function redirect_out_of_range_request() {
 		$location  = remove_query_arg( array( 'page', 'paged', 'cpage' ), $location );
 	}
 
-	if ( 302 === $status ) {
+	if ( $speculative ) {
 		/*
-		 * Out of range redirect: mark it as temporary to send the additional
-		 * headers, see Redirects\filter_temporary_redirect_status().
+		 * Out of range redirect: mark it as speculative to send the additional
+		 * headers, see Redirects\filter_speculative_redirect_status().
 		 * `wp_safe_redirect()` sanitizes the location before calling
 		 * `wp_redirect()`.
 		 */
-		Redirects\pending_temporary_redirect_url( wp_sanitize_redirect( $location ) );
+		Redirects\pending_speculative_redirect_url( wp_sanitize_redirect( $location ) );
 	}
 
 	if ( wp_safe_redirect( $location, $status, 'Very Basic SEO' ) ) {
@@ -123,12 +133,17 @@ function redirect_out_of_range_request() {
 }
 
 /**
- * Get the status of the redirect for a comment page request.
+ * Get the redirect for a comment page request.
  *
  * @param WP_Post|mixed $post The queried post.
- * @return int|false The HTTP status code, false if the request should not redirect.
+ * @return array|false {
+ *     The redirect, false if the request should not redirect.
+ *
+ *     @type int  $status      The HTTP status code.
+ *     @type bool $speculative Whether the redirect is speculative.
+ * }
  */
-function get_comment_page_redirect_status( $post ) {
+function get_comment_page_redirect( $post ) {
 	if ( ! $post instanceof WP_Post ) {
 		return false;
 	}
@@ -138,13 +153,22 @@ function get_comment_page_redirect_status( $post ) {
 		return false;
 	}
 
-	// With comment pagination disabled, comment pages permanently redirect to the post.
+	/*
+	 * With comment pagination disabled the comment pages will not return, so
+	 * these redirect permanently without the speculative headers.
+	 */
 	if ( ! get_option( 'page_comments' ) ) {
-		return 301;
+		return array(
+			'status'      => 301,
+			'speculative' => false,
+		);
 	}
 
 	if ( $comment_page > get_comment_page_count( $post ) ) {
-		return 302;
+		return array(
+			'status'      => Redirects\SPECULATIVE_REDIRECT_STATUS,
+			'speculative' => true,
+		);
 	}
 
 	return false;

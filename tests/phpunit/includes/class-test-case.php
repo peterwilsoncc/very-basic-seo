@@ -41,6 +41,23 @@ abstract class Test_Case extends WP_UnitTestCase {
 	const REDIRECT_INTERCEPTED = 'Very Basic SEO tests: redirect intercepted.';
 
 	/**
+	 * The HTTP status code of the plugin's speculative redirects.
+	 *
+	 * @var int
+	 */
+	const SPECULATIVE_REDIRECT_STATUS = 301;
+
+	/**
+	 * The additional headers sent with the plugin's speculative redirects.
+	 *
+	 * @var string[]
+	 */
+	const SPECULATIVE_REDIRECT_HEADERS = array(
+		'X-Robots-Tag'  => 'noindex, follow',
+		'Cache-Control' => 'max-age=' . DAY_IN_SECONDS,
+	);
+
+	/**
 	 * Meta key storing a post's noindex directive.
 	 *
 	 * Written out rather than read from `Robots\POST_SETTINGS`: the tests

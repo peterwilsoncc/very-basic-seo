@@ -18,7 +18,8 @@ namespace PWCC\VeryBasicSEO\Tests;
  * - Guesses matching the requested slug exactly, eg after a post type or
  *   permalink structure change, retain the 301 status.
  * - Guesses matching the requested slug as a prefix only are speculative so
- *   redirect with a 302 status and the `X-Robots-Tag: noindex, follow` header.
+ *   keep the 301 status and add the `X-Robots-Tag: noindex, follow` header and
+ *   a `Cache-Control` header capping the cache at a day.
  *
  * Core's guess does not order its results, so where multiple posts match the
  * tests accept any of them.
@@ -130,11 +131,11 @@ class Test_404_Guess_Redirects extends Test_Case {
 	 */
 	public function assert_redirect_headers( $expected, $redirect ) {
 		$this->assertIsArray( $redirect, 'The request should redirect.' );
-		$this->assertSame( $expected, $redirect['headers'], 'Unexpected additional headers.' );
+		$this->assertSameSetsWithIndex( $expected, $redirect['headers'], 'Unexpected additional headers.' );
 	}
 
 	/**
-	 * Test guesses matching the requested slug exactly redirect with a 301.
+	 * Test guesses matching the requested slug exactly redirect with a plain 301.
 	 *
 	 * @dataProvider data_exact_guess_redirect
 	 *
@@ -170,7 +171,7 @@ class Test_404_Guess_Redirects extends Test_Case {
 	}
 
 	/**
-	 * Test guesses matching the requested slug as a prefix redirect with a 302.
+	 * Test guesses matching the requested slug as a prefix send the speculative headers.
 	 *
 	 * @dataProvider data_prefix_guess_redirect
 	 *
@@ -183,8 +184,8 @@ class Test_404_Guess_Redirects extends Test_Case {
 
 		$redirect = $this->get_template_redirect( $path );
 
-		$this->assert_redirect( $expected_location, 302, 'WordPress', $redirect );
-		$this->assert_redirect_headers( array( 'X-Robots-Tag' => 'noindex, follow' ), $redirect );
+		$this->assert_redirect( $expected_location, self::SPECULATIVE_REDIRECT_STATUS, 'WordPress', $redirect );
+		$this->assert_redirect_headers( self::SPECULATIVE_REDIRECT_HEADERS, $redirect );
 	}
 
 	/**
@@ -203,7 +204,7 @@ class Test_404_Guess_Redirects extends Test_Case {
 	}
 
 	/**
-	 * Test a prefix guess with multiple matches redirects to one of them with a 302.
+	 * Test a prefix guess with multiple matches redirects to one of them speculatively.
 	 *
 	 * Core's guess does not order its results so any match is accepted.
 	 */
@@ -219,18 +220,20 @@ class Test_404_Guess_Redirects extends Test_Case {
 			),
 			'The redirect should be to one of the matching posts.'
 		);
-		$this->assertSame( 302, $redirect['status'], 'Unexpected redirect status.' );
+		$this->assertSame( self::SPECULATIVE_REDIRECT_STATUS, $redirect['status'], 'Unexpected redirect status.' );
 		$this->assertSame( 'WordPress', $redirect['x_redirect_by'], 'Unexpected X-Redirect-By value.' );
-		$this->assert_redirect_headers( array( 'X-Robots-Tag' => 'noindex, follow' ), $redirect );
+		$this->assert_redirect_headers( self::SPECULATIVE_REDIRECT_HEADERS, $redirect );
 	}
 
 	/**
-	 * Test the status of a guess with exact and prefix matches depends on the post guessed.
+	 * Test the headers of a guess with exact and prefix matches depend on the post guessed.
 	 *
-	 * Core's guess does not order its results so either post may be guessed:
+	 * Both redirect with a 301, so the additional headers are what separates
+	 * them. Core's guess does not order its results so either post may be
+	 * guessed:
 	 *
-	 * - The exact match, a page, redirects with a 301.
-	 * - The prefix match, a post, redirects with a 302 and the X-Robots-Tag header.
+	 * - The exact match, a page, redirects without additional headers.
+	 * - The prefix match, a post, redirects with the speculative headers.
 	 */
 	public function test_guess_redirect_exact_and_prefix_matches() {
 		$redirect = $this->get_template_redirect( '/2025/06/15/guess-both/' );
@@ -242,12 +245,12 @@ class Test_404_Guess_Redirects extends Test_Case {
 		$this->assertContains( $redirect['location'], array( $exact_url, $prefix_url ), 'The redirect should be to one of the matching posts.' );
 		$this->assertSame( 'WordPress', $redirect['x_redirect_by'], 'Unexpected X-Redirect-By value.' );
 
+		$this->assertSame( 301, $redirect['status'], 'Both matches should redirect with a 301.' );
+
 		if ( $exact_url === $redirect['location'] ) {
-			$this->assertSame( 301, $redirect['status'], 'An exact match should redirect with a 301.' );
 			$this->assert_redirect_headers( array(), $redirect );
 		} else {
-			$this->assertSame( 302, $redirect['status'], 'A prefix match should redirect with a 302.' );
-			$this->assert_redirect_headers( array( 'X-Robots-Tag' => 'noindex, follow' ), $redirect );
+			$this->assert_redirect_headers( self::SPECULATIVE_REDIRECT_HEADERS, $redirect );
 		}
 	}
 
@@ -275,8 +278,8 @@ class Test_404_Guess_Redirects extends Test_Case {
 		// Follow the guess.
 		$redirect = $this->get_template_redirect( str_replace( home_url(), '', $guess['location'] ) );
 
-		$this->assert_redirect( $expected_location, 302, 'WordPress', $redirect );
-		$this->assert_redirect_headers( array( 'X-Robots-Tag' => 'noindex, follow' ), $redirect );
+		$this->assert_redirect( $expected_location, self::SPECULATIVE_REDIRECT_STATUS, 'WordPress', $redirect );
+		$this->assert_redirect_headers( self::SPECULATIVE_REDIRECT_HEADERS, $redirect );
 	}
 
 	/**
@@ -285,10 +288,10 @@ class Test_404_Guess_Redirects extends Test_Case {
 	 * @return array[] Test data.
 	 */
 	public function data_guess_redirect_out_of_range_page() {
-		$noindex = array( 'X-Robots-Tag' => 'noindex, follow' );
+		$speculative = self::SPECULATIVE_REDIRECT_HEADERS;
 
 		return array(
-			'prefix match, page 4' => array( '/2025/06/15/guess-prefix/4/', '/2025/06/15/guess-prefix-only-match/4/', 302, $noindex, '/2025/06/15/guess-prefix-only-match/' ),
+			'prefix match, page 4' => array( '/2025/06/15/guess-prefix/4/', '/2025/06/15/guess-prefix-only-match/4/', self::SPECULATIVE_REDIRECT_STATUS, $speculative, '/2025/06/15/guess-prefix-only-match/' ),
 			'exact match, page 4'  => array( '/2025/06/15/guess-exact-page/4/', '/guess-exact-page/4/', 301, array(), '/guess-exact-page/' ),
 		);
 	}

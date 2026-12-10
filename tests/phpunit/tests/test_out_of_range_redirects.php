@@ -10,11 +10,11 @@ namespace PWCC\VeryBasicSEO\Tests;
 /**
  * Test out of range page requests redirect to page 1.
  *
- * Posts split by page breaks redirect to page 1 with a 302 status when a page
+ * Posts split by page breaks redirect to page 1 with a 301 status when a page
  * beyond the last page is requested:
  *
  * - WordPress Core's `redirect_canonical()` performs most of these redirects
- *   with a 301 status, the plugin modifies the status to 302.
+ *   with a 301 status, the plugin adds the speculative redirect headers.
  * - Core does not redirect out of range pages of a static front page, eg
  *   /page/4/, the plugin performs these redirects.
  *
@@ -85,7 +85,7 @@ class Test_Out_Of_Range_Redirects extends Test_Case {
 	}
 
 	/**
-	 * Test out of range pages redirect to page 1 with a 302 status.
+	 * Test out of range pages redirect to page 1 with a 301 status.
 	 *
 	 * @dataProvider data_out_of_range_redirect
 	 *
@@ -93,7 +93,7 @@ class Test_Out_Of_Range_Redirects extends Test_Case {
 	 * @param string $expected_location Expected location path.
 	 */
 	public function test_out_of_range_redirect( $path, $expected_location ) {
-		$this->assert_redirect( $expected_location, 302, 'WordPress', $this->get_template_redirect( $path ) );
+		$this->assert_redirect( $expected_location, self::SPECULATIVE_REDIRECT_STATUS, 'WordPress', $this->get_template_redirect( $path ) );
 	}
 
 	/**
@@ -119,7 +119,7 @@ class Test_Out_Of_Range_Redirects extends Test_Case {
 	}
 
 	/**
-	 * Test out of range pages redirect to page 1 with a 302 status with a static front page.
+	 * Test out of range pages redirect to page 1 with a 301 status with a static front page.
 	 *
 	 * @dataProvider data_out_of_range_redirect_static_front_page
 	 *
@@ -130,7 +130,7 @@ class Test_Out_Of_Range_Redirects extends Test_Case {
 	public function test_out_of_range_redirect_static_front_page( $path, $expected_location, $expected_by ) {
 		$this->set_static_front_page();
 
-		$this->assert_redirect( $expected_location, 302, $expected_by, $this->get_template_redirect( $path ) );
+		$this->assert_redirect( $expected_location, self::SPECULATIVE_REDIRECT_STATUS, $expected_by, $this->get_template_redirect( $path ) );
 	}
 
 	/**
@@ -154,7 +154,7 @@ class Test_Out_Of_Range_Redirects extends Test_Case {
 	}
 
 	/**
-	 * Test out of range pages redirect to page 1 with a 302 status with plain permalinks.
+	 * Test out of range pages redirect to page 1 with a 301 status with plain permalinks.
 	 *
 	 * @dataProvider data_out_of_range_redirect_plain_permalinks
 	 *
@@ -164,7 +164,7 @@ class Test_Out_Of_Range_Redirects extends Test_Case {
 	public function test_out_of_range_redirect_plain_permalinks( $path, $expected_location ) {
 		$this->set_permalink_structure( '' );
 
-		$this->assert_redirect( $expected_location, 302, 'WordPress', $this->get_template_redirect( $path ) );
+		$this->assert_redirect( $expected_location, self::SPECULATIVE_REDIRECT_STATUS, 'WordPress', $this->get_template_redirect( $path ) );
 	}
 
 	/**
@@ -192,7 +192,7 @@ class Test_Out_Of_Range_Redirects extends Test_Case {
 		$this->set_permalink_structure( '' );
 		$this->set_static_front_page();
 
-		$this->assert_redirect( $expected_location, 302, 'WordPress', $this->get_template_redirect( $path ) );
+		$this->assert_redirect( $expected_location, self::SPECULATIVE_REDIRECT_STATUS, 'WordPress', $this->get_template_redirect( $path ) );
 	}
 
 	/**
@@ -239,7 +239,7 @@ class Test_Out_Of_Range_Redirects extends Test_Case {
 	}
 
 	/**
-	 * Test out of range comment pages redirect to the post with a 302 status.
+	 * Test out of range comment pages redirect to the post with a 301 status.
 	 *
 	 * The single post fixture has 10 comments, 5 per page: 2 comment pages.
 	 * The paged post fixture has no comments: 1 comment page.
@@ -250,7 +250,7 @@ class Test_Out_Of_Range_Redirects extends Test_Case {
 	 * @param string $expected_location Expected location path.
 	 */
 	public function test_out_of_range_comment_page_redirect( $path, $expected_location ) {
-		$this->assert_redirect( $expected_location, 302, 'Very Basic SEO', $this->get_template_redirect( $path ) );
+		$this->assert_redirect( $expected_location, self::SPECULATIVE_REDIRECT_STATUS, 'Very Basic SEO', $this->get_template_redirect( $path ) );
 	}
 
 	/**
@@ -280,7 +280,7 @@ class Test_Out_Of_Range_Redirects extends Test_Case {
 	public function test_out_of_range_comment_page_redirect_plain_permalinks( $path, $expected_location ) {
 		$this->set_permalink_structure( '' );
 
-		$this->assert_redirect( $expected_location, 302, 'Very Basic SEO', $this->get_template_redirect( $path ) );
+		$this->assert_redirect( $expected_location, self::SPECULATIVE_REDIRECT_STATUS, 'Very Basic SEO', $this->get_template_redirect( $path ) );
 	}
 
 	/**
@@ -367,7 +367,7 @@ class Test_Out_Of_Range_Redirects extends Test_Case {
 	 * With `default_comments_page` set to `oldest`, the post displays the first
 	 * comment page so WordPress Core permanently redirects comment page 1 to the
 	 * post. Core only does so with pretty permalinks. Out of range comment pages
-	 * redirect to the post with a 302.
+	 * redirect to the post speculatively.
 	 *
 	 * @dataProvider data_comment_page_redirect_oldest_first
 	 *
@@ -393,14 +393,14 @@ class Test_Out_Of_Range_Redirects extends Test_Case {
 	 */
 	public function data_comment_page_redirect_oldest_first() {
 		return array(
-			// Redirected by WordPress Core, status not modified.
+			// Redirected by WordPress Core, not a speculative redirect.
 			'comment page 1'                   => array( '/2025/06/15/rp-single-post/comment-page-1/', '/2025/06/15/rp-single-post/', 301, 'WordPress', 'pretty' ),
 			'comment page 1, query string'     => array( '/2025/06/15/rp-single-post/comment-page-1/?param=value', '/2025/06/15/rp-single-post/?param=value', 301, 'WordPress', 'pretty' ),
 
 			// Out of range, redirected by the plugin.
-			'comment page 3'                   => array( '/2025/06/15/rp-single-post/comment-page-3/', '/2025/06/15/rp-single-post/', 302, 'Very Basic SEO', 'pretty' ),
-			'comment page 3, query string'     => array( '/2025/06/15/rp-single-post/comment-page-3/?param=value', '/2025/06/15/rp-single-post/?param=value', 302, 'Very Basic SEO', 'pretty' ),
-			'comment page 3, plain permalinks' => array( '/?p={single_post}&cpage=3', '/?p={single_post}', 302, 'Very Basic SEO', 'plain' ),
+			'comment page 3'                   => array( '/2025/06/15/rp-single-post/comment-page-3/', '/2025/06/15/rp-single-post/', self::SPECULATIVE_REDIRECT_STATUS, 'Very Basic SEO', 'pretty' ),
+			'comment page 3, query string'     => array( '/2025/06/15/rp-single-post/comment-page-3/?param=value', '/2025/06/15/rp-single-post/?param=value', self::SPECULATIVE_REDIRECT_STATUS, 'Very Basic SEO', 'pretty' ),
+			'comment page 3, plain permalinks' => array( '/?p={single_post}&cpage=3', '/?p={single_post}', self::SPECULATIVE_REDIRECT_STATUS, 'Very Basic SEO', 'plain' ),
 		);
 	}
 
@@ -609,11 +609,11 @@ class Test_Out_Of_Range_Redirects extends Test_Case {
 	}
 
 	/**
-	 * Test out of range redirects send the X-Robots-Tag header.
+	 * Test out of range redirects send the speculative redirect headers.
 	 *
-	 * Applies to redirects performed by WordPress Core with a modified status and
-	 * those performed by the plugin. No other headers, eg cache headers, are sent
-	 * by the plugin.
+	 * Applies to redirects performed by WordPress Core and those performed by the
+	 * plugin: the `X-Robots-Tag: noindex, follow` header and a `Cache-Control`
+	 * header capping the cache at a day. No other headers are sent by the plugin.
 	 *
 	 * @dataProvider data_out_of_range_redirect_headers
 	 *
@@ -626,8 +626,8 @@ class Test_Out_Of_Range_Redirects extends Test_Case {
 		$redirect = $this->get_template_redirect( $path );
 
 		$this->assertIsArray( $redirect, 'The request should redirect.' );
-		$this->assertSame( 302, $redirect['status'], 'The redirect should use a 302 status.' );
-		$this->assertSame( array( 'X-Robots-Tag' => 'noindex, follow' ), $redirect['headers'], 'Unexpected additional headers.' );
+		$this->assertSame( self::SPECULATIVE_REDIRECT_STATUS, $redirect['status'], 'The redirect should use a 301 status.' );
+		$this->assertSameSetsWithIndex( self::SPECULATIVE_REDIRECT_HEADERS, $redirect['headers'], 'Unexpected additional headers.' );
 	}
 
 	/**

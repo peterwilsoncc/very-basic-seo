@@ -9,8 +9,9 @@
  * - Guesses matching the requested slug exactly, eg after a post type or
  *   permalink structure change, retain Core's 301 status.
  * - Guesses matching the requested slug as a prefix only are speculative so
- *   are temporary redirects: a 302 status and the
- *   `X-Robots-Tag: noindex, follow` header.
+ *   keep the 301 status but add the `X-Robots-Tag: noindex, follow` header
+ *   and a `Cache-Control` header capping the cache at a day, allowing the
+ *   guess to be revised.
  *
  * @package VeryBasicSEO
  */
@@ -38,9 +39,9 @@ function bootstrap() {
  *
  * Core's `redirect_guess_404_permalink()` matches posts whose slug starts with
  * the requested slug. Guesses matching the requested slug exactly, eg after a
- * post type or permalink structure change, are reliable and retain Core's 301
- * status. Prefix only guesses are speculative so are marked as temporary
- * redirects, see `Redirects\filter_temporary_redirect_status()`.
+ * post type or permalink structure change, are reliable and are left alone.
+ * Prefix only guesses are marked as speculative redirects, see
+ * `Redirects\filter_speculative_redirect_status()`.
  *
  * @param string|false $redirect_url The redirect URL.
  * @return string|false The unmodified redirect URL.
@@ -68,7 +69,7 @@ function record_prefix_guess_redirect( $redirect_url ) {
 	}
 
 	if ( $post->post_name !== $requested_slug ) {
-		Redirects\pending_temporary_redirect_url( $redirect_url );
+		Redirects\pending_speculative_redirect_url( $redirect_url );
 	}
 
 	return $redirect_url;
