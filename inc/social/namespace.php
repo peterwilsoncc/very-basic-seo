@@ -56,6 +56,16 @@
  * REST API field, see `inc/rest.php`. The titles and descriptions are
  * templates, as the post's SEO title is: their placeholders are replaced with
  * the data of the request being rendered, and HTML is removed last.
+ *
+ * This file holds what the sharing tags are built from: the settings a post
+ * stores and how they are stored, and the values of the request itself - its
+ * locale, URL, title and description - which both sets of tags draw on. The
+ * tags themselves are split by what they describe:
+ *
+ * - `inc/social/open-graph.php` builds the `og:` tags.
+ * - `inc/social/cards.php` builds the `twitter:` tags.
+ * - `inc/social/images.php` resolves the share image and describes it.
+ * - `inc/social/profiles.php` names the site's and the author's accounts.
  */
 
 namespace PWCC\VeryBasicSEO\Social;
@@ -69,12 +79,12 @@ use PWCC\VeryBasicSEO\MetaDescription;
 use PWCC\VeryBasicSEO\Placeholders;
 use PWCC\VeryBasicSEO\Robots;
 use PWCC\VeryBasicSEO\Settings;
-use PWCC\VeryBasicSEO\SocialProfiles;
+use PWCC\VeryBasicSEO\Social\Cards;
+use PWCC\VeryBasicSEO\Social\Images;
+use PWCC\VeryBasicSEO\Social\OpenGraph;
+use PWCC\VeryBasicSEO\Social\Profiles;
 use PWCC\VeryBasicSEO\Titles;
 use WP_Post;
-use WP_Post_Type;
-
-use function PWCC\VeryBasicSEO\prepare_output_url;
 
 /**
  * Name of the image size a page is shared at.
@@ -146,15 +156,14 @@ function bootstrap() {
 	// Render after the meta description, which Core renders the title before.
 	add_action( 'wp_head', __NAMESPACE__ . '\\render_social_tags', 2 );
 
-	add_action( 'wp_head', __NAMESPACE__ . '\\render_profile_links', 2 );
-
-	add_action( 'after_setup_theme', __NAMESPACE__ . '\\register_image_size' );
-
 	// Run late so post types registered on init are included.
 	add_action( 'init', __NAMESPACE__ . '\\register_social_meta', 100 );
 
 	add_filter( 'add_post_metadata', __NAMESPACE__ . '\\prevent_storing_default', 10, 4 );
 	add_filter( 'update_post_metadata', __NAMESPACE__ . '\\prevent_storing_default', 10, 4 );
+
+	Images\bootstrap();
+	Profiles\bootstrap();
 }
 
 /**
@@ -424,9 +433,9 @@ function clean_value( $value ) {
  * Render the sharing tags of the current request.
  */
 function render_social_tags() {
-	render_tags( get_open_graph_tags(), 'property' );
-	render_tags( get_card_tags(), 'name' );
-	render_tags( get_author_tags(), 'name' );
+	render_tags( OpenGraph\get_open_graph_tags(), 'property' );
+	render_tags( Cards\get_card_tags(), 'name' );
+	render_tags( Profiles\get_author_tags(), 'name' );
 }
 
 /**
@@ -448,266 +457,6 @@ function render_tags( $tags, $attribute ) {
 			esc_attr( $content )
 		);
 	}
-}
-
-/**
- * Get the social profiles of whoever the site represents.
- *
- * A site representing an organization is its settings. A site representing
- * one of its users is that user: their own profiles are preferred, one by
- * one, and the settings answer for any they have not filled in. So a person
- * who fills in nothing is described by the settings alone, exactly as before
- * the site was set to represent them.
- *
- * A profile neither has a URL for, or whose URL is emptied by escaping, is
- * left out: the profiles are rendered as links and tags, and there is nothing
- * to render without a URL.
- *
- * @return string[] URL of each profile, keyed by profile name, in the order
- *                  the profiles are offered.
- */
-function get_profile_urls() {
-	$profiles = Settings\get_setting( 'social_profiles' );
-	$urls     = array();
-
-	if ( ! is_array( $profiles ) ) {
-		$profiles = array();
-	}
-
-	$represented = Settings\get_represented_user();
-	$preferred   = $represented ? SocialProfiles\get_user_urls( $represented->ID ) : array();
-
-	foreach ( SocialProfiles\get_profile_names() as $profile ) {
-		// The represented user's own URL is ready to render; the setting is not.
-		$url = $preferred[ $profile ] ?? false;
-
-		if ( ! $url && isset( $profiles[ $profile ] ) ) {
-			$url = prepare_output_url( $profiles[ $profile ] );
-		}
-
-		if ( $url ) {
-			$urls[ $profile ] = $url;
-		}
-	}
-
-	return $urls;
-}
-
-/**
- * Get the site's account on a network, as a tag names it.
- *
- * A profile is held as the URL of the account, which is what the other
- * profiles are; some tags name it as a handle instead. The profile's own
- * pattern reads the handle, see `SocialProfiles\get_handle()`.
- *
- * The account is the one of whoever the site represents, see
- * `get_profile_urls()`.
- *
- * @param string $profile Name of the profile.
- * @return string The handle, eg `@example`, an empty string if the site has
- *                no profile of that name or its URL holds no handle.
- */
-function get_site_handle( $profile ) {
-	return SocialProfiles\get_handle( $profile, get_profile_urls()[ $profile ] ?? '' );
-}
-
-/**
- * Get the account crediting the author of a post, as a tag names it.
- *
- * The author's own profile is named where they have one, and the site's
- * stands in where they do not: a single author site credits itself without
- * every user filling their profile in, and a site of many authors credits
- * each of them.
- *
- * @param WP_Post|null $post    The post, null for a request that renders none.
- * @param string       $profile Name of the profile.
- * @return string The handle, eg `@example`, an empty string if neither the
- *                author nor the settings name an account.
- */
-function get_author_handle( $post, $profile ) {
-	if ( ! $post instanceof WP_Post ) {
-		return '';
-	}
-
-	$handle = SocialProfiles\get_handle( $profile, SocialProfiles\get_user_url( (int) $post->post_author, $profile ) );
-
-	return '' !== $handle ? $handle : get_site_handle( $profile );
-}
-
-/**
- * Get the site's X account, as a card names it.
- *
- * @return string The handle, eg `@example`, an empty string if the settings
- *                have no X profile or its URL holds no handle.
- */
-function get_card_site() {
-	return get_site_handle( 'x' );
-}
-
-/**
- * Get the Mastodon account crediting the author of the current request.
- *
- * @return string The handle, eg `@example@mastodon.example`, an empty string
- *                if neither the author nor the settings name an account.
- */
-function get_fediverse_creator() {
-	return get_author_handle( get_queried_post(), 'mastodon' );
-}
-
-/**
- * Get the tags naming the author of the current request.
- *
- * The tags say who wrote a page rather than how it is shared, so they follow
- * the social profiles rather than the switches of the sharing tags: a site
- * rendering the Open Graph tags from its theme is credited all the same.
- *
- * The author's own profiles are named where they have them, and the site's
- * where they do not, which on a site representing a person is that person's.
- *
- * @return array The tags, keyed by name. Empty when the request is not one
- *               the plugin shares, or does not render a post.
- */
-function get_author_tags() {
-	$tags = array();
-
-	if ( is_shared_request() && get_queried_post() instanceof WP_Post ) {
-		$tags['fediverse:creator'] = get_fediverse_creator();
-	}
-
-	/**
-	 * Filters the tags naming the author of the current request.
-	 *
-	 * Runs on every front end request, including those the plugin names no
-	 * author for. The array is keyed by the name of each tag, eg
-	 * `fediverse:creator`, and a tag whose content is empty is not rendered.
-	 *
-	 * @param array $tags The tags, keyed by name.
-	 */
-	$tags = apply_filters( 'very_basic_seo_author_tags', $tags );
-
-	return is_array( $tags ) ? $tags : array();
-}
-
-/**
- * Render the site's social profiles as `rel="me"` links.
- *
- * The links say the site and the profiles are the same person or
- * organization. A service checking that looks at the site's front page, so
- * they are rendered there alone rather than on every page of the site. The
- * second page of the front page is not it: `is_front_page()` is true of every
- * page of a site showing its posts there.
- */
-function render_profile_links() {
-	if ( ! is_front_page() || is_paged() || is_feed() || is_embed() ) {
-		return;
-	}
-
-	foreach ( get_profile_urls() as $url ) {
-		echo '<link rel="me" href="' . esc_url( $url ) . '" />' . "\n";
-	}
-}
-
-/**
- * Get the Open Graph tags of the current request.
- *
- * @return array The tags, keyed by property. Empty when the tags are turned
- *               off, or the request is not one the plugin shares.
- */
-function get_open_graph_tags() {
-	$tags = array();
-
-	if ( Settings\get_setting( 'opengraph' ) && is_shared_request() ) {
-		$post = get_queried_post();
-		$url  = get_shared_url();
-
-		$tags = array(
-			'og:locale'      => get_shared_locale(),
-			'og:type'        => $post instanceof WP_Post && ! is_front_page() ? 'article' : 'website',
-			'og:title'       => get_shared_title(),
-			'og:description' => get_shared_description(),
-			'og:url'         => $url ? $url : '',
-			'og:site_name'   => clean_value( get_bloginfo( 'name' ) ),
-		);
-
-		$tags = array_merge( $tags, get_image_tags( get_shared_image_id(), 'og:image' ) );
-
-		if ( 'article' === $tags['og:type'] && $post instanceof WP_Post ) {
-			$profiles = get_profile_urls();
-
-			$tags['article:published_time'] = get_post_time( DATE_W3C, true, $post );
-			$tags['article:modified_time']  = get_post_modified_time( DATE_W3C, true, $post );
-			$tags['article:publisher']      = isset( $profiles['facebook'] ) ? $profiles['facebook'] : '';
-		}
-	}
-
-	/**
-	 * Filters the Open Graph tags of the current request.
-	 *
-	 * Runs on every front end request, including those the plugin renders no
-	 * tags for, so tags can be added as well as modified or removed. The
-	 * array is keyed by the property of each tag, eg `og:title`, and a tag
-	 * whose content is empty is not rendered.
-	 *
-	 * @param array $tags The tags, keyed by property.
-	 */
-	$tags = apply_filters( 'very_basic_seo_open_graph_tags', $tags );
-
-	return is_array( $tags ) ? $tags : array();
-}
-
-/**
- * Get the card tags of the current request.
- *
- * A network reading a card falls back to the Open Graph tags for anything the
- * card leaves out, so the title, description and image are only rendered when
- * the post overrides them, or when there are no Open Graph tags to fall back
- * to.
- *
- * @return array The tags, keyed by name. Empty when the tags are turned off,
- *               or the request is not one the plugin shares.
- */
-function get_card_tags() {
-	$tags = array();
-
-	if ( Settings\get_setting( 'twitter_cards' ) && is_shared_request() ) {
-		$post = get_queried_post();
-
-		$tags = array(
-			'twitter:card'    => get_card_type(),
-			'twitter:site'    => get_card_site(),
-			'twitter:creator' => get_author_handle( $post, 'x' ),
-		);
-
-		$title       = $post instanceof WP_Post ? get_post_template_value( $post, 'twitter_title' ) : '';
-		$description = $post instanceof WP_Post ? get_post_template_value( $post, 'twitter_description' ) : '';
-		$image_id    = $post instanceof WP_Post ? (int) get_post_setting( $post, 'twitter_image' ) : 0;
-
-		if ( ! Settings\get_setting( 'opengraph' ) ) {
-			// Nothing to fall back to: the card carries the page itself.
-			$title       = '' !== $title ? $title : get_shared_title();
-			$description = '' !== $description ? $description : get_shared_description();
-			$image_id    = $image_id ? $image_id : get_shared_image_id();
-		}
-
-		$tags['twitter:title']       = $title;
-		$tags['twitter:description'] = $description;
-
-		$tags = array_merge( $tags, get_image_tags( $image_id, 'twitter:image' ) );
-	}
-
-	/**
-	 * Filters the card tags of the current request.
-	 *
-	 * Runs on every front end request, including those the plugin renders no
-	 * tags for, so tags can be added as well as modified or removed. The
-	 * array is keyed by the name of each tag, eg `twitter:title`, and a tag
-	 * whose content is empty is not rendered.
-	 *
-	 * @param array $tags The tags, keyed by name.
-	 */
-	$tags = apply_filters( 'very_basic_seo_card_tags', $tags );
-
-	return is_array( $tags ) ? $tags : array();
 }
 
 /**
@@ -784,310 +533,4 @@ function get_shared_description() {
 	}
 
 	return MetaDescription\get_meta_description();
-}
-
-/**
- * Get the image the current request is shared with.
- *
- * @return int Attachment ID of the image, 0 if there is none.
- */
-function get_shared_image_id() {
-	if ( is_post_type_archive() ) {
-		$post_type = get_queried_object();
-
-		if ( $post_type instanceof WP_Post_Type ) {
-			return get_post_type_archive_image_id( $post_type->name );
-		}
-	}
-
-	return get_post_image_id( get_queried_post() );
-}
-
-/**
- * Get the image a post type's archive is shared with.
- *
- * The archive's own image, then the default image of the post type, then the
- * default share image of the settings, then the site icon. The posts listed
- * on the archive are not looked at: the archive is a page of its own.
- *
- * @param string $post_type Post type name.
- * @return int Attachment ID of the image, 0 if there is none.
- */
-function get_post_type_archive_image_id( $post_type ) {
-	$archive_id = Settings\get_post_type_archive_share_image( $post_type );
-
-	if ( $archive_id ) {
-		return $archive_id;
-	}
-
-	$post_type_id = Settings\get_post_type_share_image( $post_type );
-
-	if ( $post_type_id ) {
-		return $post_type_id;
-	}
-
-	return get_default_image_id();
-}
-
-/**
- * Get the image shared when nothing more specific has one.
- *
- * The default share image of the settings, then the site icon.
- *
- * @return int Attachment ID of the image, 0 if there is none.
- */
-function get_default_image_id() {
-	$default = (int) Settings\get_setting( 'default_share_image' );
-
-	return $default ? $default : (int) get_option( 'site_icon' );
-}
-
-/**
- * Get the image a post is shared with.
- *
- * The post's own image, then its featured image, then the default image of
- * its post type, then the default share image of the settings, then the site
- * icon.
- *
- * @param WP_Post|int|null $post The post, null for a request without one.
- * @return int Attachment ID of the image, 0 if there is none.
- */
-function get_post_image_id( $post ) {
-	$post = $post ? get_post( $post ) : null;
-
-	if ( $post instanceof WP_Post ) {
-		$image_id = (int) get_post_setting( $post, 'og_image' );
-
-		if ( $image_id ) {
-			return $image_id;
-		}
-
-		$thumbnail_id = (int) get_post_thumbnail_id( $post );
-
-		if ( $thumbnail_id ) {
-			return $thumbnail_id;
-		}
-
-		$post_type_id = Settings\get_post_type_share_image( $post->post_type );
-
-		if ( $post_type_id ) {
-			return $post_type_id;
-		}
-	}
-
-	return get_default_image_id();
-}
-
-/**
- * Get the card the current request is shared as.
- *
- * @return string The card type, eg summary.
- */
-function get_card_type() {
-	$post = get_queried_post();
-	$card = $post instanceof WP_Post ? (string) get_post_setting( $post, 'twitter_card' ) : '';
-
-	return '' !== $card ? $card : (string) Settings\get_setting( 'twitter_card_type' );
-}
-
-/**
- * Register the image size a page is shared at.
- *
- * A share image is rendered at its own size rather than at the size it was
- * uploaded: an original is often several thousand pixels wide, which is a
- * slow download for a network that only lays it out at 1200 by 630, and the
- * services cap the file they will fetch.
- *
- * The size is cropped, so every share image has the 1.91:1 shape the
- * networks lay out. WordPress only makes the size for images uploaded after
- * it is registered, and only for images large enough to crop to it: anything
- * without it is shared at the size it was uploaded, as it was before.
- */
-function register_image_size() {
-	add_image_size( IMAGE_SIZE, IMAGE_WIDTH, IMAGE_HEIGHT, true );
-}
-
-/**
- * Get the image size a page is shared at.
- *
- * @return string Name of the image size.
- */
-function get_image_size() {
-	/**
-	 * Filters the image size a page is shared at.
-	 *
-	 * The size the plugin registers is cropped to the shape the networks lay
-	 * a share image out in. An image that has not been made at the size, eg
-	 * one uploaded before the plugin was installed, is shared at the size it
-	 * was uploaded.
-	 *
-	 * @param string $size Name of the image size.
-	 */
-	$size = apply_filters( 'very_basic_seo_share_image_size', IMAGE_SIZE );
-
-	return is_string( $size ) && '' !== $size ? $size : IMAGE_SIZE;
-}
-
-/**
- * Get an image as it is shared.
- *
- * The share size when the image has been made at it, and the size the image
- * was uploaded when it has not. The size is checked rather than asked for:
- * `wp_get_attachment_image_src()` answers for a size that was never made with
- * the URL of the original and the dimensions of the size, which would render
- * an `og:image:width` the image does not have.
- *
- * @param int $image_id Attachment ID of the image.
- * @return array|false The URL, width and height of the image, false if there
- *                     is no image.
- */
-function get_shared_image_src( $image_id ) {
-	$image_id = (int) $image_id;
-
-	if ( ! $image_id ) {
-		return false;
-	}
-
-	$size = get_image_size();
-
-	if ( ! image_get_intermediate_size( $image_id, $size ) ) {
-		$size = 'full';
-	}
-
-	return wp_get_attachment_image_src( $image_id, $size );
-}
-
-/**
- * Get the tags describing an image.
- *
- * The dimensions and the alternative text are rendered alongside the Open
- * Graph image, so a network can lay the image out before it has loaded it.
- * A card takes the image and its alternative text alone.
- *
- * @param int    $image_id Attachment ID of the image.
- * @param string $name     Name of the image tag: `og:image` or `twitter:image`.
- * @return array The tags, keyed by name, empty if there is no image.
- */
-function get_image_tags( $image_id, $name ) {
-	$image_id = (int) $image_id;
-	$image    = get_shared_image_src( $image_id );
-
-	if ( ! $image ) {
-		return array();
-	}
-
-	list( $url, $width, $height ) = $image;
-
-	$alt  = clean_value( get_post_meta( $image_id, '_wp_attachment_image_alt', true ) );
-	$tags = array( $name => $url );
-
-	if ( 'og:image' === $name ) {
-		$mime = get_post_mime_type( $image_id );
-
-		$tags[ $name . ':width' ]  = $width ? (string) $width : '';
-		$tags[ $name . ':height' ] = $height ? (string) $height : '';
-		$tags[ $name . ':type' ]   = is_string( $mime ) ? $mime : '';
-	}
-
-	$tags[ $name . ':alt' ] = $alt;
-
-	return $tags;
-}
-
-/**
- * Get the title a post is shared with, as the REST API sends it.
- *
- * The post's own template, then the document title it is rendered with. The
- * request being rendered is not this post, so the filters of the tags are not
- * applied.
- *
- * @param WP_Post|int $post The post.
- * @return string The title, an empty string if there is none.
- */
-function get_rendered_og_title( $post ) {
-	$title = get_post_template_value( $post, 'og_title' );
-
-	return '' !== $title ? $title : Titles\get_rendered_title( $post );
-}
-
-/**
- * Get the description a post is shared with, as the REST API sends it.
- *
- * @param WP_Post|int $post The post.
- * @return string The description, an empty string if there is none.
- */
-function get_rendered_og_description( $post ) {
-	$description = get_post_template_value( $post, 'og_description' );
-
-	return '' !== $description ? $description : MetaDescription\get_rendered_description( $post );
-}
-
-/**
- * Get the title a post's card is given, as the REST API sends it.
- *
- * @param WP_Post|int $post The post.
- * @return string The title, an empty string if there is none.
- */
-function get_rendered_card_title( $post ) {
-	$title = get_post_template_value( $post, 'twitter_title' );
-
-	return '' !== $title ? $title : get_rendered_og_title( $post );
-}
-
-/**
- * Get the description a post's card is given, as the REST API sends it.
- *
- * @param WP_Post|int $post The post.
- * @return string The description, an empty string if there is none.
- */
-function get_rendered_card_description( $post ) {
-	$description = get_post_template_value( $post, 'twitter_description' );
-
-	return '' !== $description ? $description : get_rendered_og_description( $post );
-}
-
-/**
- * Get the image a post is shared with, as the REST API sends it.
- *
- * @param WP_Post|int $post The post.
- * @return string URL of the image, an empty string if there is none.
- */
-function get_rendered_og_image( $post ) {
-	return get_image_url( get_post_image_id( $post ) );
-}
-
-/**
- * Get the image a post's card is given, as the REST API sends it.
- *
- * @param WP_Post|int $post The post.
- * @return string URL of the image, an empty string if there is none.
- */
-function get_rendered_card_image( $post ) {
-	$image_id = (int) get_post_setting( $post, 'twitter_image' );
-
-	return $image_id ? get_image_url( $image_id ) : get_rendered_og_image( $post );
-}
-
-/**
- * Get the card a post is shared as, as the REST API sends it.
- *
- * @param WP_Post|int $post The post.
- * @return string The card type, eg summary.
- */
-function get_rendered_card_type( $post ) {
-	$card = (string) get_post_setting( $post, 'twitter_card' );
-
-	return '' !== $card ? $card : (string) Settings\get_setting( 'twitter_card_type' );
-}
-
-/**
- * Get the URL of an image.
- *
- * @param int $image_id Attachment ID of the image.
- * @return string The URL, an empty string if there is no image.
- */
-function get_image_url( $image_id ) {
-	$image = get_shared_image_src( $image_id );
-
-	return $image ? $image[0] : '';
 }

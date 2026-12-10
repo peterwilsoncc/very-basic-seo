@@ -81,7 +81,7 @@ function get_editor_data() {
 		$post_type_titles[ $post_type ]       = Settings\get_post_type_title( $post_type );
 		$post_type_descriptions[ $post_type ] = Settings\get_post_type_description( $post_type );
 		$post_type_schema_types[ $post_type ] = Settings\get_post_type_schema_type( $post_type );
-		$post_type_share_images[ $post_type ] = Social\get_image_url( Settings\get_post_type_share_image( $post_type ) );
+		$post_type_share_images[ $post_type ] = Social\Images\get_image_url( Settings\get_post_type_share_image( $post_type ) );
 	}
 
 	return array(
@@ -94,9 +94,9 @@ function get_editor_data() {
 		'separator'            => (string) Settings\get_setting( 'title_separator' ),
 		'cardType'             => (string) Settings\get_setting( 'twitter_card_type' ),
 		'cardTypes'            => Settings\get_twitter_card_types(),
-		'defaultImage'         => Social\get_image_url( (int) Settings\get_setting( 'default_share_image' ) ),
+		'defaultImage'         => Social\Images\get_image_url( (int) Settings\get_setting( 'default_share_image' ) ),
 		'postTypeShareImages'  => $post_type_share_images,
-		'imageSize'            => Social\get_image_size(),
+		'imageSize'            => Social\Images\get_image_size(),
 		'placeholders'         => Placeholders\get_context_values( 'post', get_post() ),
 		'placeholderLabels'    => get_placeholder_labels(),
 	);

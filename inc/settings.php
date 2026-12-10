@@ -787,7 +787,7 @@ function sanitize_schema_types( $value ) {
  * Get the image a post type's posts are shared with by default.
  *
  * The default of the post type alone: the image a post is shared with also
- * depends on the post and the settings, see `Social\get_post_image_id()`.
+ * depends on the post and the settings, see `Social\Images\get_post_image_id()`.
  *
  * @param string $post_type Post type name.
  * @return int Attachment ID of the image, 0 if the post type has none.
@@ -803,7 +803,7 @@ function get_post_type_share_image( $post_type ) {
  *
  * The archive's own image alone: the image the archive is shared with also
  * depends on the post type and the settings, see
- * `Social\get_post_type_archive_image_id()`.
+ * `Social\Images\get_post_type_archive_image_id()`.
  *
  * @param string $post_type Post type name.
  * @return int Attachment ID of the image, 0 if the archive has none.
