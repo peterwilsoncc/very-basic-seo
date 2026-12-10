@@ -269,13 +269,13 @@ function get_social_schema_properties() {
  */
 function get_rendered_social_values( $post_id ) {
 	return array(
-		'og_title'            => Social\get_rendered_og_title( $post_id ),
-		'og_description'      => Social\get_rendered_og_description( $post_id ),
-		'og_image'            => Social\get_rendered_og_image( $post_id ),
-		'twitter_card'        => Social\get_rendered_card_type( $post_id ),
-		'twitter_title'       => Social\get_rendered_card_title( $post_id ),
-		'twitter_description' => Social\get_rendered_card_description( $post_id ),
-		'twitter_image'       => Social\get_rendered_card_image( $post_id ),
+		'og_title'            => Social\OpenGraph\get_rendered_og_title( $post_id ),
+		'og_description'      => Social\OpenGraph\get_rendered_og_description( $post_id ),
+		'og_image'            => Social\OpenGraph\get_rendered_og_image( $post_id ),
+		'twitter_card'        => Social\Cards\get_rendered_card_type( $post_id ),
+		'twitter_title'       => Social\Cards\get_rendered_card_title( $post_id ),
+		'twitter_description' => Social\Cards\get_rendered_card_description( $post_id ),
+		'twitter_image'       => Social\Cards\get_rendered_card_image( $post_id ),
 	);
 }
 

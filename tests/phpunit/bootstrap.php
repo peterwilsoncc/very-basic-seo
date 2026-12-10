@@ -41,3 +41,4 @@ require "{$_pwcc_tests_directory}/includes/bootstrap.php";
 
 // Base test case.
 require_once __DIR__ . '/includes/class-test-case.php';
+require_once __DIR__ . '/includes/class-social-test-case.php';
