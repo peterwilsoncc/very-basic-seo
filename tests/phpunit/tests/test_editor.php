@@ -88,6 +88,7 @@ class Test_Editor extends Test_Case {
 		$style = wp_styles()->registered[ Editor\STYLE_HANDLE ];
 		$this->assertStringEndsWith( '/build/editor.css', $style->src, 'The built stylesheet should be enqueued.' );
 		$this->assertSame( $asset['version'], $style->ver, 'The version should be read from the asset file.' );
+		$this->assertSame( 'replace', wp_styles()->get_data( Editor\STYLE_HANDLE, 'rtl' ), 'The right to left stylesheet should replace it.' );
 	}
 
 	/**

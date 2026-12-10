@@ -220,4 +220,7 @@ function enqueue_editor_assets() {
 		array(),
 		$asset['version']
 	);
+
+	// The build writes build/editor-rtl.css beside it.
+	wp_style_add_data( STYLE_HANDLE, 'rtl', 'replace' );
 }

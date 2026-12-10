@@ -840,6 +840,7 @@ class Test_Settings extends Test_Case {
 
 		$this->assertTrue( wp_script_is( Settings\ASSET_HANDLE, 'enqueued' ), 'The script should be enqueued.' );
 		$this->assertTrue( wp_style_is( Settings\ASSET_HANDLE, 'enqueued' ), 'The styles should be enqueued.' );
+		$this->assertSame( 'replace', wp_styles()->get_data( Settings\ASSET_HANDLE, 'rtl' ), 'The right to left stylesheet should replace them.' );
 	}
 
 	/**
