@@ -64,6 +64,13 @@ class Test_Settings extends Test_Case {
 		$GLOBALS['menu'] = array();
 		// phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Simulating the admin.
 		$GLOBALS['submenu'] = array();
+
+		/*
+		 * The tests are of the form. The page built by `@wordpress/build`
+		 * takes its place wherever the plugin has been built, so it is turned
+		 * off for the tests to be of the same page either way.
+		 */
+		add_filter( 'very_basic_seo_use_boot_settings_page', '__return_false' );
 	}
 
 	/**
@@ -100,6 +107,149 @@ class Test_Settings extends Test_Case {
 		$this->assertIsString( $hook_suffix, 'The settings page should be registered.' );
 		$this->assertStringEndsWith( '_page_very-basic-seo', $hook_suffix, 'The hook suffix should include the page slug.' );
 		$this->assertContains( 'very-basic-seo', wp_list_pluck( $submenu['options-general.php'], 2 ), 'The settings page should be in the Settings menu.' );
+	}
+
+	/**
+	 * Test the form is the settings page where the built page is turned off.
+	 */
+	public function test_form_is_settings_page_without_boot_page() {
+		$this->assertFalse( Settings\is_boot_page_available(), 'The built page should be turned off.' );
+		$this->assertSame( Settings\PAGE_SLUG, Settings\get_page_slug(), 'The settings page should be the form.' );
+	}
+
+	/**
+	 * Test the built page is the settings page where it is available.
+	 */
+	public function test_boot_page_added_to_settings_menu() {
+		global $submenu;
+
+		remove_filter( 'very_basic_seo_use_boot_settings_page', '__return_false' );
+
+		if ( ! Settings\is_boot_page_available() ) {
+			$this->markTestSkipped( 'The settings page has not been built, or WordPress has no boot package.' );
+		}
+
+		wp_set_current_user( self::$ids['administrator'] );
+
+		$hook_suffix = Settings\register_settings_page();
+
+		$this->assertIsString( $hook_suffix, 'The settings page should be registered.' );
+		$this->assertStringEndsWith( '_page_' . Settings\BOOT_PAGE_SLUG, $hook_suffix, 'The hook suffix should include the slug of the built page.' );
+		$this->assertSame( $hook_suffix, Settings\get_settings_page_hook_suffix(), 'The hook suffix should be the one of the built page.' );
+		$this->assertContains( Settings\BOOT_PAGE_SLUG, wp_list_pluck( $submenu['options-general.php'], 2 ), 'The built page should be in the Settings menu.' );
+		$this->assertNotContains( Settings\PAGE_SLUG, wp_list_pluck( $submenu['options-general.php'], 2 ), 'The form should not be in the Settings menu.' );
+		$this->assertTrue( function_exists( 'pwcc_very_basic_seo_wp_admin_render_page' ), 'The files of the built page should be loaded.' );
+	}
+
+	/**
+	 * Test the form's assets are not enqueued for the built page.
+	 */
+	public function test_settings_assets_not_enqueued_for_boot_page() {
+		remove_filter( 'very_basic_seo_use_boot_settings_page', '__return_false' );
+
+		if ( ! Settings\is_boot_page_available() ) {
+			$this->markTestSkipped( 'The settings page has not been built, or WordPress has no boot package.' );
+		}
+
+		// Styles and scripts enqueued by an earlier test are not reset.
+		wp_dequeue_script( Settings\ASSET_HANDLE );
+		wp_dequeue_style( Settings\ASSET_HANDLE );
+
+		Settings\enqueue_settings_assets( Settings\get_settings_page_hook_suffix() );
+
+		$this->assertFalse( wp_script_is( Settings\ASSET_HANDLE, 'enqueued' ), 'The script should not be enqueued.' );
+		$this->assertFalse( wp_style_is( Settings\ASSET_HANDLE, 'enqueued' ), 'The styles should not be enqueued.' );
+	}
+
+	/**
+	 * Test the data of the built page covers what the form does.
+	 */
+	public function test_boot_page_data() {
+		$data = Settings\get_boot_page_data();
+
+		$this->assertSame( Robots\get_supported_post_types(), wp_list_pluck( $data['postTypes'], 'name' ), 'Every supported post type should be listed.' );
+		$this->assertSame( Settings\get_supported_taxonomies(), wp_list_pluck( $data['taxonomies'], 'name' ), 'Every supported taxonomy should be listed.' );
+		$this->assertSame( array_keys( Settings\get_archive_settings() ), wp_list_pluck( $data['archives'], 'setting' ), 'Every archive should be listed.' );
+		$this->assertSame( Settings\get_default_post_type_title(), $data['postTypes'][0]['defaults']['title'], 'A post type should carry the template its titles fall back to.' );
+		$this->assertSame( Placeholders\get_contexts(), array_keys( $data['placeholders'] ), 'The placeholders of every context should be listed.' );
+		$this->assertSame(
+			array(
+				'token' => Placeholders\get_token( 'sitename' ),
+				'label' => 'Site title',
+			),
+			$data['placeholders']['home'][0],
+			'A placeholder should be its token and its label.'
+		);
+	}
+
+	/**
+	 * Test the built page previews a post type with its latest post.
+	 */
+	public function test_boot_page_previews_post_type_with_latest_post() {
+		$post_id = self::factory()->post->create(
+			array(
+				'post_title'   => 'A post to preview',
+				'post_excerpt' => 'What the post is about.',
+			)
+		);
+
+		$data    = Settings\get_boot_page_data();
+		$preview = $data['postTypes'][0]['preview'];
+
+		$this->assertSame( 'post', $data['postTypes'][0]['name'], 'The first post type should be posts.' );
+		$this->assertSame( 'A post to preview', $preview['label'], 'The preview should be named after the post.' );
+		$this->assertSame( get_permalink( $post_id ), $preview['url'], 'The preview should be of the post\'s URL.' );
+		$this->assertSame( 'A post to preview', $preview['values'][ Placeholders\get_token( 'title' ) ], 'The title should be the post\'s.' );
+		$this->assertSame( 'What the post is about.', $preview['values'][ Placeholders\get_token( 'excerpt' ) ], 'The excerpt should be the post\'s.' );
+	}
+
+	/**
+	 * Test the built page has no preview for a post type without posts.
+	 */
+	public function test_boot_page_has_no_preview_without_posts() {
+		$data = Settings\get_boot_page_data();
+
+		$this->assertNull( $data['postTypes'][0]['preview'] );
+	}
+
+	/**
+	 * Test the built page previews the date archive of this month.
+	 */
+	public function test_boot_page_previews_date_archive() {
+		$preview = Settings\get_boot_page_archive_preview( 'date' );
+
+		$this->assertSame( wp_date( 'F Y' ), $preview['label'], 'The preview should be named after the month.' );
+		$this->assertSame( wp_date( 'F Y' ), $preview['values'][ Placeholders\get_token( 'date' ) ], 'The date should be the month.' );
+	}
+
+	/**
+	 * Test the front page falls back to the tagline when it displays the latest posts.
+	 */
+	public function test_default_home_description_is_tagline() {
+		update_option( 'show_on_front', 'posts' );
+		update_option( 'blogdescription', 'Just another site.' );
+
+		$this->assertSame( 'Just another site.', Settings\get_default_home_description() );
+	}
+
+	/**
+	 * Test the built page preloads the setting and the images it names.
+	 */
+	public function test_boot_page_preloads_settings_and_images() {
+		update_option(
+			'very_basic_seo',
+			array(
+				'default_share_image'    => 12,
+				'post_type_share_images' => array( 'post' => 34 ),
+			)
+		);
+
+		$paths = Settings\preload_boot_page_settings( array( '/' ) );
+
+		$this->assertContains( '/', $paths, 'The paths already preloaded should be kept.' );
+		$this->assertContains( '/wp/v2/settings', $paths, 'The setting should be preloaded.' );
+		$this->assertContains( '/wp/v2/media/12?context=edit', $paths, 'The default share image should be preloaded.' );
+		$this->assertContains( '/wp/v2/media/34?context=edit', $paths, 'The share image of a post type should be preloaded.' );
 	}
 
 	/**

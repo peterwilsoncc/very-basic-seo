@@ -9,11 +9,19 @@
  * it implements: a setting of a feature that is not implemented is saved, and
  * noted on the settings page, but nothing reads it yet.
  *
+ * The page is rendered one of two ways. Where WordPress ships the boot
+ * package, from WordPress 7.0, it is an application built from routes/ by
+ * `@wordpress/build`, which reads and saves the setting through the REST API.
+ * Everywhere else, and in a checkout that has not been built, it is the form
+ * rendered by this file.
+ *
  * @package VeryBasicSEO
  */
 
 namespace PWCC\VeryBasicSEO\Settings;
 
+use PWCC\VeryBasicSEO\Editor;
+use PWCC\VeryBasicSEO\MetaDescription;
 use PWCC\VeryBasicSEO\Placeholders;
 use PWCC\VeryBasicSEO\Robots;
 use PWCC\VeryBasicSEO\Social;
@@ -30,6 +38,39 @@ if ( ! defined( 'ABSPATH' ) ) {
  * @var string
  */
 const PAGE_SLUG = 'very-basic-seo';
+
+/**
+ * Id of the settings page built by `@wordpress/build`.
+ *
+ * The id the page is given in `wpPlugin.pages` of package.json.
+ *
+ * @var string
+ */
+const BOOT_PAGE_ID = 'very-basic-seo';
+
+/**
+ * Slug of the settings page built by `@wordpress/build`.
+ *
+ * The build names a page shown inside the admin after its id, and enqueues
+ * the page's assets for requests of that slug alone.
+ *
+ * @var string
+ */
+const BOOT_PAGE_SLUG = BOOT_PAGE_ID . '-wp-admin';
+
+/**
+ * Id of the script module rendering the settings page.
+ *
+ * @var string
+ */
+const BOOT_CONTENT_MODULE = 'very-basic-seo/routes/settings/content';
+
+/**
+ * Handle of the script carrying the data of the settings page.
+ *
+ * @var string
+ */
+const BOOT_DATA_HANDLE = 'very-basic-seo-settings-data';
 
 /**
  * Capability required to access the settings page.
@@ -68,6 +109,10 @@ function bootstrap() {
 	add_action( 'admin_init', __NAMESPACE__ . '\\register_settings_fields' );
 	add_action( 'admin_menu', __NAMESPACE__ . '\\register_settings_page' );
 	add_action( 'admin_enqueue_scripts', __NAMESPACE__ . '\\enqueue_settings_assets' );
+
+	// Fired by the page `@wordpress/build` generates, after it registers its routes.
+	add_action( BOOT_PAGE_SLUG . '_init', __NAMESPACE__ . '\\enqueue_boot_page_assets', 20 );
+	add_filter( 'pwcc_very_basic_seo_wp_admin_preload_paths', __NAMESPACE__ . '\\preload_boot_page_settings' );
 
 	// A represented user who is deleted is replaced by whoever takes their posts.
 	add_action( 'deleted_user', __NAMESPACE__ . '\\reassign_represented_user', 10, 2 );
@@ -2440,17 +2485,116 @@ function get_represented_user_link( $user_id ) {
 }
 
 /**
+ * Get the files `@wordpress/build` generates for the settings page.
+ *
+ * The routes and the page shown inside the admin. The build generates a
+ * second page as well, which takes over the whole screen for any request of
+ * the page's id. That one is left out: the id is the slug of the form this
+ * file renders, see PAGE_SLUG.
+ *
+ * @return string[] Paths of the files.
+ */
+function get_boot_page_files() {
+	return array(
+		Editor\get_build_dir() . 'routes.php',
+		Editor\get_build_dir() . 'pages/' . BOOT_PAGE_ID . '/page-wp-admin.php',
+	);
+}
+
+/**
+ * Get the asset file of the script module rendering the settings page.
+ *
+ * @return array|false {
+ *     The asset data, false if the page has not been built.
+ *
+ *     @type string[] $dependencies Handles of the scripts the module reads from.
+ *     @type string   $version      Hash of the module.
+ * }
+ */
+function get_boot_page_asset() {
+	$asset_file = Editor\get_build_dir() . 'routes/settings/content.min.asset.php';
+
+	return file_exists( $asset_file ) ? require $asset_file : false;
+}
+
+/**
+ * Whether the settings page built by `@wordpress/build` can be shown.
+ *
+ * It can when the page has been built and WordPress provides what it runs
+ * on: script modules, the boot package and every script the page reads from.
+ * What WordPress provides is tested for rather than read off its version.
+ *
+ * @return bool Whether the page can be shown.
+ */
+function is_boot_page_available() {
+	$asset = get_boot_page_asset();
+
+	$available = $asset
+		&& function_exists( 'wp_register_script_module' )
+		&& file_exists( ABSPATH . WPINC . '/js/dist/script-modules/boot/index.min.asset.php' )
+		&& ! array_filter(
+			array_merge(
+				array_map(
+					static function ( $file ) {
+						return ! file_exists( $file );
+					},
+					get_boot_page_files()
+				),
+				array_map(
+					static function ( $handle ) {
+						return ! wp_script_is( $handle, 'registered' );
+					},
+					$asset['dependencies']
+				)
+			)
+		);
+
+	/**
+	 * Filters whether the settings page is the one built on the boot package.
+	 *
+	 * The page can only be turned off: where it is not available, the form
+	 * is shown whatever the filter returns.
+	 *
+	 * @param bool $use_boot_page Whether to show the page. Default true.
+	 */
+	return $available && apply_filters( 'very_basic_seo_use_boot_settings_page', true );
+}
+
+/**
+ * Get the slug of the settings page.
+ *
+ * @return string The slug.
+ */
+function get_page_slug() {
+	return is_boot_page_available() ? BOOT_PAGE_SLUG : PAGE_SLUG;
+}
+
+/**
  * Register the settings page under the Settings menu.
  *
  * @return string|false The page's hook suffix, false if the user lacks the capability.
  */
 function register_settings_page() {
+	if ( ! is_boot_page_available() ) {
+		return add_options_page(
+			__( 'Very Basic SEO', 'very-basic-seo' ),
+			__( 'Very Basic SEO', 'very-basic-seo' ),
+			CAPABILITY,
+			PAGE_SLUG,
+			__NAMESPACE__ . '\\render_settings_page'
+		);
+	}
+
+	foreach ( get_boot_page_files() as $file ) {
+		require_once $file;
+	}
+
 	return add_options_page(
 		__( 'Very Basic SEO', 'very-basic-seo' ),
 		__( 'Very Basic SEO', 'very-basic-seo' ),
 		CAPABILITY,
-		PAGE_SLUG,
-		__NAMESPACE__ . '\\render_settings_page'
+		BOOT_PAGE_SLUG,
+		'pwcc_very_basic_seo_wp_admin_render_page'
 	);
 }
 
@@ -2463,7 +2607,411 @@ function register_settings_page() {
  * @return string Hook suffix of the settings page.
  */
 function get_settings_page_hook_suffix() {
-	return get_plugin_page_hookname( PAGE_SLUG, 'options-general.php' );
+	return get_plugin_page_hookname( get_page_slug(), 'options-general.php' );
+}
+
+/**
+ * Preload what the settings page built by `@wordpress/build` requests.
+ *
+ * The page reads the setting as soon as it starts, and then the images the
+ * setting names, so the responses are printed with the page rather than
+ * requested by it.
+ *
+ * @param array $paths REST API paths the page preloads.
+ * @return array The paths, with the ones of the settings page.
+ */
+function preload_boot_page_settings( $paths ) {
+	$paths[] = '/wp/v2/settings';
+
+	// An image is an attachment, and the post types are read to look one up.
+	$paths[] = '/wp/v2/types?context=view';
+
+	$image_ids = array_merge(
+		array(
+			get_setting( 'person_image' ),
+			get_setting( 'organization_logo' ),
+			get_setting( 'default_share_image' ),
+		),
+		array_values( (array) get_setting( 'post_type_share_images' ) ),
+		array_values( (array) get_setting( 'post_type_archive_share_images' ) )
+	);
+
+	foreach ( array_unique( array_filter( array_map( 'absint', $image_ids ) ) ) as $image_id ) {
+		$paths[] = "/wp/v2/media/{$image_id}?context=edit";
+	}
+
+	return $paths;
+}
+
+/**
+ * Enqueue what the settings page built by `@wordpress/build` needs.
+ *
+ * A script module can not depend on a script, and the build only loads the
+ * scripts of the boot package. The ones the page reads from are loaded by a
+ * script with no file of its own, which also carries the page's data: it is
+ * available to the module as `veryBasicSeoSettings`.
+ */
+function enqueue_boot_page_assets() {
+	$asset = get_boot_page_asset();
+
+	if ( ! $asset ) {
+		return;
+	}
+
+	// The images are chosen from the media library.
+	wp_enqueue_media();
+
+	wp_register_script( BOOT_DATA_HANDLE, false, $asset['dependencies'], $asset['version'], true );
+
+	wp_add_inline_script(
+		BOOT_DATA_HANDLE,
+		'var veryBasicSeoSettings = ' . wp_json_encode( get_boot_page_data(), JSON_HEX_TAG | JSON_UNESCAPED_SLASHES ) . ';'
+	);
+
+	wp_enqueue_script( BOOT_DATA_HANDLE );
+
+	if ( function_exists( 'wp_set_script_module_translations' ) ) {
+		wp_set_script_module_translations( BOOT_CONTENT_MODULE, 'very-basic-seo' );
+	}
+}
+
+/**
+ * Get the placeholders of a context, as the settings page offers them.
+ *
+ * @param string $context Placeholder context.
+ * @return array[] {
+ *     The placeholders, in the order they are offered.
+ *
+ *     @type string $token Token of the placeholder, eg `%%title%%`.
+ *     @type string $label Label of the placeholder, eg `Title`.
+ * }
+ */
+function get_boot_page_placeholders( $context ) {
+	$placeholders = array();
+
+	foreach ( Placeholders\get_context_placeholders( $context ) as $name => $placeholder ) {
+		$placeholders[] = array(
+			'token' => Placeholders\get_token( $name ),
+			'label' => $placeholder['label'],
+		);
+	}
+
+	return $placeholders;
+}
+
+/**
+ * Get a list of options, as the settings page offers them.
+ *
+ * @param string[] $labels Labels, keyed by value.
+ * @return array[] {
+ *     The options.
+ *
+ *     @type string $value Value of the option.
+ *     @type string $label Label of the option.
+ * }
+ */
+function get_boot_page_options( $labels ) {
+	$options = array();
+
+	foreach ( $labels as $value => $label ) {
+		$options[] = array(
+			'value' => (string) $value,
+			'label' => $label,
+		);
+	}
+
+	return $options;
+}
+
+/**
+ * Get what a preview of the settings page is a preview of.
+ *
+ * The settings page shows what a title and a description come to as a search
+ * result. Templates come to nothing without a page to be the templates of,
+ * so each preview is of one page of the site: the values of its placeholders
+ * are the ones that page is rendered with.
+ *
+ * @param string   $context        Placeholder context of the page.
+ * @param mixed    $queried_object The queried object of the page: a post, term, user or post type.
+ * @param string   $label          Name of the page, eg the title of the post.
+ * @param string   $url            URL of the page.
+ * @param string[] $values         Optional. Values to use in place of the context's, keyed by token.
+ * @return array {
+ *     The page.
+ *
+ *     @type string   $label  Name of the page.
+ *     @type string   $url    URL of the page.
+ *     @type string[] $values Value of every placeholder of the context, keyed by token.
+ * }
+ */
+function get_boot_page_preview( $context, $queried_object, $label, $url, $values = array() ) {
+	return array(
+		'label'  => (string) $label,
+		'url'    => is_string( $url ) ? $url : home_url( '/' ),
+		'values' => array_merge( Placeholders\get_context_values( $context, $queried_object ), $values ),
+	);
+}
+
+/**
+ * Get the post a post type is previewed with.
+ *
+ * @param string $post_type Post type name.
+ * @return array|null The page, see `get_boot_page_preview()`. Null when the
+ *                    post type has no published post.
+ */
+function get_boot_page_post_preview( $post_type ) {
+	$posts = get_posts(
+		array(
+			'post_type'        => $post_type,
+			'post_status'      => 'publish',
+			'numberposts'      => 1,
+			'suppress_filters' => false,
+		)
+	);
+
+	if ( ! $posts ) {
+		return null;
+	}
+
+	return get_boot_page_preview( 'post', $posts[0], get_the_title( $posts[0] ), get_permalink( $posts[0] ) );
+}
+
+/**
+ * Get the term a taxonomy is previewed with.
+ *
+ * The term with the most posts, as the one most likely to be recognised.
+ *
+ * @param string $taxonomy Taxonomy name.
+ * @param string $context  Placeholder context of the taxonomy's archives.
+ * @return array|null The page, see `get_boot_page_preview()`. Null when the
+ *                    taxonomy has no terms.
+ */
+function get_boot_page_term_preview( $taxonomy, $context ) {
+	$terms = get_terms(
+		array(
+			'taxonomy'   => $taxonomy,
+			'number'     => 1,
+			'orderby'    => 'count',
+			'order'      => 'DESC',
+			'hide_empty' => false,
+		)
+	);
+
+	if ( ! is_array( $terms ) || ! $terms ) {
+		return null;
+	}
+
+	return get_boot_page_preview( $context, $terms[0], $terms[0]->name, get_term_link( $terms[0] ) );
+}
+
+/**
+ * Get the page an archive is previewed with.
+ *
+ * The archive of this month, of the user looking at the settings, and of the
+ * post format with the most posts. A site that has used no post format has
+ * no archive of one to preview.
+ *
+ * @param string $key Archive key: date, author or post_format.
+ * @return array|null The page, see `get_boot_page_preview()`. Null when the
+ *                    archive has no page to preview.
+ */
+function get_boot_page_archive_preview( $key ) {
+	if ( 'post_format' === $key ) {
+		return get_boot_page_term_preview( 'post_format', 'post_format' );
+	}
+
+	if ( 'author' === $key ) {
+		$user = wp_get_current_user();
+
+		return get_boot_page_preview( 'author', $user, $user->display_name, get_author_posts_url( $user->ID ) );
+	}
+
+	if ( 'date' === $key ) {
+		/* translators: Month archive date format. See https://www.php.net/manual/datetime.format.php */
+		$month = wp_date( __( 'F Y', 'very-basic-seo' ) );
+
+		return get_boot_page_preview(
+			'date',
+			null,
+			$month,
+			get_month_link( (int) wp_date( 'Y' ), (int) wp_date( 'n' ) ),
+			// The date is read from the request, and this is not one for an archive.
+			array( Placeholders\get_token( 'date' ) => $month )
+		);
+	}
+
+	return null;
+}
+
+/**
+ * Get the description the front page has when the setting gives it none.
+ *
+ * The site's tagline when the front page displays the latest posts, and the
+ * description of the page when it displays a static one. See
+ * `MetaDescription\get_meta_description()`.
+ *
+ * @return string The description.
+ */
+function get_default_home_description() {
+	$page = 'page' === get_option( 'show_on_front' ) ? get_post( (int) get_option( 'page_on_front' ) ) : null;
+
+	return $page
+		? MetaDescription\get_post_description( $page )
+		: MetaDescription\clean_description( get_option( 'blogdescription' ) );
+}
+
+/**
+ * Get the data passed to the settings page built by `@wordpress/build`.
+ *
+ * What the page can not read from the setting: what there is to configure,
+ * and what each setting falls back to while it is empty.
+ *
+ * @return array {
+ *     Settings page data.
+ *
+ *     @type array    $site             Name, icon and URL of the site, as a search result shows them.
+ *     @type array    $homePreview      What the front page is previewed with, and the description it falls back to.
+ *     @type string   $homeTitleDefault Title template the front page falls back to.
+ *     @type string[] $separators       Title separators that can be chosen.
+ *     @type array[]  $representations  Value and label of what a site can represent.
+ *     @type array[]  $users            ID and name of each user the site can represent.
+ *     @type string   $userEditUrl      URL of the screen a user is edited on.
+ *     @type array[]  $schemaTypes      Value and label of each Schema.org type.
+ *     @type array[]  $postTypes        Name, label, defaults and preview of each supported post type.
+ *     @type array[]  $taxonomies       Name, label, defaults and preview of each supported taxonomy.
+ *     @type array[]  $archives         Setting, key, context, labels, defaults and preview of each archive.
+ *     @type array[]  $postTypeArchives Name, label, defaults and preview of each post type with an archive.
+ *     @type array[]  $cardTypes        Value and label of each card type.
+ *     @type array[]  $profiles         Name and label of each social profile.
+ *     @type array[]  $placeholders     Token and label of each placeholder, keyed by context.
+ *     @type int[]    $imageSize        Width and height share images are cropped to.
+ *     @type array[]  $notes            Title and note of each feature that has no settings yet.
+ * }
+ */
+function get_boot_page_data() {
+	$post_types = array();
+
+	foreach ( Robots\get_supported_post_types() as $post_type ) {
+		$post_types[] = array(
+			'name'     => $post_type,
+			'label'    => get_post_type_object( $post_type )->labels->name,
+			'defaults' => array(
+				'title'       => get_default_template( 'post_type_titles', $post_type ),
+				'description' => get_default_template( 'post_type_descriptions', $post_type ),
+				'schemaType'  => get_default_post_type_schema_type( $post_type ),
+			),
+			'preview'  => get_boot_page_post_preview( $post_type ),
+		);
+	}
+
+	$taxonomies = array();
+
+	foreach ( get_supported_taxonomies() as $taxonomy ) {
+		$taxonomies[] = array(
+			'name'     => $taxonomy,
+			'label'    => get_taxonomy( $taxonomy )->labels->name,
+			'defaults' => array(
+				'title'       => get_default_template( 'taxonomy_titles', $taxonomy ),
+				'description' => get_default_template( 'taxonomy_descriptions', $taxonomy ),
+			),
+			'preview'  => get_boot_page_term_preview( $taxonomy, 'taxonomy' ),
+		);
+	}
+
+	$archives = array();
+
+	foreach ( get_archive_settings() as $setting => $archive ) {
+		$archives[] = array(
+			'setting'  => $setting,
+			'key'      => $archive['key'],
+			'context'  => $archive['context'],
+			'title'    => $archive['title'],
+			'label'    => $archive['label'],
+			'defaults' => array(
+				'title'       => get_default_template( 'archive_titles', $archive['key'] ),
+				'description' => get_default_template( 'archive_descriptions', $archive['key'] ),
+			),
+			'preview'  => get_boot_page_archive_preview( $archive['key'] ),
+		);
+	}
+
+	$post_type_archives = array();
+
+	foreach ( get_archive_post_types() as $post_type ) {
+		$post_type_archives[] = array(
+			'name'     => $post_type,
+			'label'    => get_post_type_object( $post_type )->labels->name,
+			'defaults' => array(
+				'title'       => get_default_template( 'post_type_archive_titles', $post_type ),
+				'description' => get_default_template( 'post_type_archive_descriptions', $post_type ),
+			),
+			'preview'  => get_boot_page_preview(
+				'post_type_archive',
+				get_post_type_object( $post_type ),
+				get_post_type_object( $post_type )->labels->name,
+				get_post_type_archive_link( $post_type )
+			),
+		);
+	}
+
+	$users = array();
+
+	// The users `wp_dropdown_users()` lists on the form this page replaces.
+	$site_users = get_users(
+		array(
+			'fields'  => array( 'ID', 'display_name' ),
+			'orderby' => 'display_name',
+		)
+	);
+
+	foreach ( $site_users as $user ) {
+		$users[] = array(
+			'value' => (int) $user->ID,
+			'label' => $user->display_name,
+		);
+	}
+
+	$profiles = array();
+
+	foreach ( Social\Networks\get_profile_labels() as $name => $label ) {
+		$profiles[] = array(
+			'name'  => $name,
+			'label' => $label,
+		);
+	}
+
+	return array(
+		'site'             => array(
+			'name'    => (string) get_bloginfo( 'name' ),
+			'iconUrl' => (string) get_site_icon_url( 64 ),
+			'url'     => home_url( '/' ),
+		),
+		'homePreview'      => array_merge(
+			get_boot_page_preview( 'home', null, '', home_url( '/' ) ),
+			array( 'description' => get_default_home_description() )
+		),
+		'homeTitleDefault' => get_default_home_title(),
+		'separators'       => get_title_separators(),
+		'representations'  => get_boot_page_options( get_site_representations() ),
+		'users'            => $users,
+		'userEditUrl'      => admin_url( 'user-edit.php' ),
+		'schemaTypes'      => get_boot_page_options( get_schema_types() ),
+		'postTypes'        => $post_types,
+		'taxonomies'       => $taxonomies,
+		'archives'         => $archives,
+		'postTypeArchives' => $post_type_archives,
+		'cardTypes'        => get_boot_page_options( get_twitter_card_types() ),
+		'profiles'         => $profiles,
+		'placeholders'     => array_combine(
+			Placeholders\get_contexts(),
+			array_map( __NAMESPACE__ . '\\get_boot_page_placeholders', Placeholders\get_contexts() )
+		),
+		'imageSize'        => array(
+			'width'  => Social\IMAGE_WIDTH,
+			'height' => Social\IMAGE_HEIGHT,
+		),
+		'notes'            => array_values( get_unimplemented_sections() ),
+	);
 }
 
 /**
@@ -2472,10 +3020,13 @@ function get_settings_page_hook_suffix() {
  * The script switches between the tabs and chooses the images. Without it
  * every tab's panel is shown and the images that are stored are kept.
  *
+ * They are the assets of the form alone: the page built by `@wordpress/build`
+ * has its own, see `enqueue_boot_page_assets()`.
+ *
  * @param string $hook_suffix Hook suffix of the current admin page.
  */
 function enqueue_settings_assets( $hook_suffix ) {
-	if ( get_settings_page_hook_suffix() !== $hook_suffix ) {
+	if ( is_boot_page_available() || get_settings_page_hook_suffix() !== $hook_suffix ) {
 		return;
 	}
 
