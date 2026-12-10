@@ -1,0 +1,220 @@
+/**
+ * Very Basic SEO: the template field.
+ *
+ * Imported by the field itself, see token-field.jsx, so the block editor and
+ * the settings page each build it into their own stylesheet.
+ */
+
+/*
+ * A template field.
+ *
+ * The box, the type and the focus ring are the ones @wordpress/components
+ * gives a text field, so the field sits among the form's own controls as one
+ * of them. It is a contenteditable element, which takes none of that from
+ * the editor's stylesheet.
+ */
+.very-basic-seo-tokenizer {
+	box-sizing: border-box;
+	width: 100%;
+	min-height: 40px;
+
+	/* Room at the end for the button that opens the menu of variables. */
+	padding: 7px 40px 7px 12px;
+	border: 1px solid #949494;
+	border-radius: 2px;
+	background: #fff;
+	color: #1e1e1e;
+	font-family: inherit;
+	font-size: 13px;
+	line-height: 24px;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+/* Two lines to start with: the field grows with what is written in it. */
+.very-basic-seo-tokenizer.is-multiline {
+	min-height: 64px;
+}
+
+/* The focus style the editor gives a field, from the properties it uses. */
+.very-basic-seo-tokenizer:focus {
+	border-color: var( --wp-admin-theme-color, #3858e9 );
+	box-shadow: 0 0 0 0.5px var( --wp-admin-theme-color, #3858e9 );
+	outline: 2px solid transparent;
+}
+
+/* A field smaller than 16px is zoomed into by a phone as it is focused. */
+@media ( pointer: coarse ) {
+	.very-basic-seo-tokenizer,
+	.very-basic-seo-tokenizer__placeholder {
+		font-size: 16px;
+	}
+}
+
+/*
+ * What the post falls back to, shown while the field is empty.
+ *
+ * A contenteditable element has no placeholder of its own. It is laid over
+ * the field instead, from the same box and in the same cell of a grid, so
+ * its words sit where the writer's own would, and it is cut to the lines
+ * the field has: a fallback can be the whole of a generated excerpt.
+ */
+.very-basic-seo-tokenizer__wrap {
+	position: relative;
+	display: grid;
+}
+
+.very-basic-seo-tokenizer__wrap > .very-basic-seo-tokenizer,
+.very-basic-seo-tokenizer__wrap > .very-basic-seo-tokenizer__placeholder {
+	grid-area: 1 / 1;
+}
+
+.very-basic-seo-tokenizer__placeholder {
+	display: -webkit-box;
+	box-sizing: border-box;
+	overflow: hidden;
+	width: 0;
+	min-width: 100%;
+	max-height: 40px;
+	padding: 7px 40px 7px 12px;
+	border: 1px solid transparent;
+	color: #757575;
+	font-size: 13px;
+	line-height: 24px;
+	pointer-events: none;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 1;
+}
+
+.very-basic-seo-tokenizer.is-multiline + .very-basic-seo-tokenizer__placeholder {
+	max-height: 64px;
+	-webkit-line-clamp: 2;
+}
+
+/*
+ * A variable: a word of the template that is not the writer's to spell.
+ *
+ * Tinted with the colour of the admin scheme rather than filled with it, so
+ * a title of three variables is still a line of text, and one unit to the
+ * cursor: it is selected and deleted whole, and dragged to where it should be.
+ */
+.very-basic-seo-token {
+	display: inline-block;
+	margin: 0 1px;
+	padding: 0 6px;
+	border-radius: 2px;
+	background: color-mix( in srgb, var( --wp-admin-theme-color, #3858e9 ) 10%, transparent );
+	color: var( --wp-admin-theme-color-darker-10, #2145e6 );
+	font-size: 12px;
+	font-weight: 500;
+	line-height: 20px;
+	vertical-align: 1px;
+	cursor: grab;
+	user-select: all;
+}
+
+/*
+ * A variable that is selected: filled, as a thing that is picked up rather
+ * than text that is highlighted. The browser's own highlight is left off it.
+ */
+.very-basic-seo-token.is-selected {
+	background: var( --wp-admin-theme-color, #3858e9 );
+	color: #fff;
+}
+
+.very-basic-seo-token::selection {
+	background: transparent;
+	color: inherit;
+}
+
+/* The variable left behind while it is dragged to somewhere else. */
+.very-basic-seo-token.is-dragging {
+	opacity: 0.4;
+}
+
+/* Where a variable being dragged would be put down. */
+.very-basic-seo-tokenizer__drop {
+	position: absolute;
+	width: 2px;
+	border-radius: 1px;
+	background: var( --wp-admin-theme-color, #3858e9 );
+	pointer-events: none;
+}
+
+.very-basic-seo-tokenizer__placeholder .very-basic-seo-token {
+	background: #f0f0f0;
+	color: inherit;
+}
+
+/*
+ * The button that opens the menu of variables, inside the end of the field.
+ *
+ * 24px to the eye, and the 40px height of the field to the pointer.
+ */
+.very-basic-seo-token-field__insert.components-button {
+	position: absolute;
+	top: 8px;
+	right: 8px;
+	color: #757575;
+}
+
+.very-basic-seo-token-field__insert.components-button::before {
+	position: absolute;
+	inset: -8px;
+	content: "";
+}
+
+.very-basic-seo-token-field__insert.components-button:hover,
+.very-basic-seo-token-field__insert.components-button[aria-expanded="true"] {
+	color: var( --wp-admin-theme-color, #3858e9 );
+}
+
+/*
+ * The menu of variables: each by name, with what it comes to for this post
+ * beside it, as the menus of the editor show a shortcut.
+ */
+.very-basic-seo-variables .components-popover__content {
+	width: 256px;
+	padding: 4px;
+}
+
+.very-basic-seo-variables__list {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.very-basic-seo-variables__item {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 16px;
+	min-height: 32px;
+	margin: 0;
+	padding: 0 8px;
+	border-radius: 2px;
+	font-size: 13px;
+	cursor: default;
+}
+
+.very-basic-seo-variables__item.is-active {
+	background: var( --wp-admin-theme-color, #3858e9 );
+	color: #fff;
+}
+
+.very-basic-seo-variables__name {
+	flex-shrink: 0;
+}
+
+.very-basic-seo-variables__value {
+	overflow: hidden;
+	color: #757575;
+	font-size: 12px;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.very-basic-seo-variables__item.is-active .very-basic-seo-variables__value {
+	color: inherit;
+	opacity: 0.8;
+}
