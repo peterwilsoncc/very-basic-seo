@@ -4,12 +4,10 @@
  *
  * Handling shared by the plugin's redirects.
  *
- * Speculative redirects are redirected with a 301 status, the
- * `X-Robots-Tag: noindex, follow` header and a `Cache-Control` header capping
- * the cache at a day. The 301 consolidates search engine signals on to the
- * destination, the capped cache allows the redirect to be revised should the
- * requested URL come to exist, and the `X-Robots-Tag` keeps the requested URL
- * itself out of the index.
+ * Speculative redirects are redirected with a 301 status and a `Cache-Control`
+ * header capping the cache at a day. The 301 consolidates search engine
+ * signals on to the destination, the capped cache allows the redirect to be
+ * revised should the requested URL come to exist.
  *
  * A redirect is marked as speculative by recording its URL with
  * `pending_speculative_redirect_url()` before `wp_redirect()` is called. This
@@ -87,10 +85,10 @@ function current_speculative_redirect_location( $location = null ) {
 /**
  * Get the additional headers sent with a redirect.
  *
- * Speculative redirects are sent with an `X-Robots-Tag: noindex, follow`
- * header and a `Cache-Control` header capping the cache at
- * `SPECULATIVE_REDIRECT_MAX_AGE`. Other redirects, including the plugin's own
- * permanent redirects and Core's, are sent without additional headers.
+ * Speculative redirects are sent with a `Cache-Control` header capping the
+ * cache at `SPECULATIVE_REDIRECT_MAX_AGE`. Other redirects, including the
+ * plugin's own permanent redirects and Core's, are sent without additional
+ * headers.
  *
  * @param int    $status   The HTTP status code.
  * @param string $location The sanitized redirect location.
@@ -104,7 +102,6 @@ function get_redirect_headers( $status, $location ) {
 	}
 
 	return array(
-		'X-Robots-Tag'  => 'noindex, follow',
 		'Cache-Control' => 'max-age=' . SPECULATIVE_REDIRECT_MAX_AGE,
 	);
 }

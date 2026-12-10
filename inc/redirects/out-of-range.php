@@ -4,8 +4,7 @@
  *
  * Requests for a page beyond the last page of a post split by page breaks, or
  * a comment page beyond the last comment page, redirect to page 1 as
- * speculative redirects: a 301 status, the `X-Robots-Tag: noindex, follow`
- * header and a capped `Cache-Control`.
+ * speculative redirects: a 301 status and a capped `Cache-Control` header.
  *
  * - WordPress Core's `redirect_canonical()` performs most of these redirects,
  *   the additional headers are added to them.

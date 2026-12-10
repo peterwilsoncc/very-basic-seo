@@ -9,9 +9,8 @@
  * - Guesses matching the requested slug exactly, eg after a post type or
  *   permalink structure change, retain Core's 301 status.
  * - Guesses matching the requested slug as a prefix only are speculative so
- *   keep the 301 status but add the `X-Robots-Tag: noindex, follow` header
- *   and a `Cache-Control` header capping the cache at a day, allowing the
- *   guess to be revised.
+ *   keep the 301 status but add a `Cache-Control` header capping the cache at
+ *   a day, allowing the guess to be revised.
  *
  * @package VeryBasicSEO
  */
