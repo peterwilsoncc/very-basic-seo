@@ -4,12 +4,17 @@
  *
  * Handling shared by the plugin's redirects.
  *
- * Temporary redirects are redirected with a 302 status and the
- * `X-Robots-Tag: noindex, follow` header. A redirect is marked as temporary by
- * recording its URL with `pending_temporary_redirect_url()` before
- * `wp_redirect()` is called. This allows the status of redirects performed by
- * WordPress Core's `redirect_canonical()`, which uses a 301 status, to be
- * modified via its `redirect_canonical` filter.
+ * Speculative redirects are redirected with a 301 status, the
+ * `X-Robots-Tag: noindex, follow` header and a `Cache-Control` header capping
+ * the cache at a day. The 301 consolidates search engine signals on to the
+ * destination, the capped cache allows the redirect to be revised should the
+ * requested URL come to exist, and the `X-Robots-Tag` keeps the requested URL
+ * itself out of the index.
+ *
+ * A redirect is marked as speculative by recording its URL with
+ * `pending_speculative_redirect_url()` before `wp_redirect()` is called. This
+ * allows the redirects performed by WordPress Core's `redirect_canonical()` to
+ * be identified via its `redirect_canonical` filter.
  *
  * @package VeryBasicSEO
  */
@@ -21,26 +26,36 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
+ * The HTTP status code of a speculative redirect.
+ */
+const SPECULATIVE_REDIRECT_STATUS = 301;
+
+/**
+ * The number of seconds a speculative redirect may be cached for.
+ */
+const SPECULATIVE_REDIRECT_MAX_AGE = DAY_IN_SECONDS;
+
+/**
  * Bootstrap the redirect functionality.
  */
 function bootstrap() {
-	add_filter( 'wp_redirect_status', __NAMESPACE__ . '\\filter_temporary_redirect_status', 10, 2 );
+	add_filter( 'wp_redirect_status', __NAMESPACE__ . '\\filter_speculative_redirect_status', 10, 2 );
 
 	OutOfRange\bootstrap();
 	FileNotFoundGuesses\bootstrap();
 }
 
 /**
- * Get or set the URL of a pending temporary redirect.
+ * Get or set the URL of a pending speculative redirect.
  *
- * Recorded before `wp_redirect()` is called for temporary redirects, whether
+ * Recorded before `wp_redirect()` is called for speculative redirects, whether
  * by Core's `redirect_canonical()` or by the plugin, so the redirect can be
- * identified in `filter_temporary_redirect_status()`.
+ * identified in `filter_speculative_redirect_status()`.
  *
  * @param string|false|null $url Optional. URL to record, false to clear. Default null to get the URL.
  * @return string|false The recorded URL, false if none is recorded.
  */
-function pending_temporary_redirect_url( $url = null ) {
+function pending_speculative_redirect_url( $url = null ) {
 	static $recorded_url = false;
 
 	if ( null !== $url ) {
@@ -51,15 +66,15 @@ function pending_temporary_redirect_url( $url = null ) {
 }
 
 /**
- * Get or set the location of the current temporary redirect.
+ * Get or set the location of the current speculative redirect.
  *
- * Set by `filter_temporary_redirect_status()` for each redirect, the
- * sanitized location of a temporary redirect or false for other redirects.
+ * Set by `filter_speculative_redirect_status()` for each redirect, the
+ * sanitized location of a speculative redirect or false for other redirects.
  *
  * @param string|false|null $location Optional. Location to record, false to clear. Default null to get the location.
  * @return string|false The recorded location, false if none is recorded.
  */
-function current_temporary_redirect_location( $location = null ) {
+function current_speculative_redirect_location( $location = null ) {
 	static $recorded_location = false;
 
 	if ( null !== $location ) {
@@ -72,22 +87,25 @@ function current_temporary_redirect_location( $location = null ) {
 /**
  * Get the additional headers sent with a redirect.
  *
- * Temporary redirects are sent with an `X-Robots-Tag: noindex, follow`
- * header. Other redirects are sent without additional headers.
+ * Speculative redirects are sent with an `X-Robots-Tag: noindex, follow`
+ * header and a `Cache-Control` header capping the cache at
+ * `SPECULATIVE_REDIRECT_MAX_AGE`. Other redirects, including the plugin's own
+ * permanent redirects and Core's, are sent without additional headers.
  *
  * @param int    $status   The HTTP status code.
  * @param string $location The sanitized redirect location.
  * @return string[] Header values keyed by header name.
  */
 function get_redirect_headers( $status, $location ) {
-	$temporary_location = current_temporary_redirect_location();
+	$speculative_location = current_speculative_redirect_location();
 
-	if ( 302 !== (int) $status || ! $temporary_location || $temporary_location !== $location ) {
+	if ( SPECULATIVE_REDIRECT_STATUS !== (int) $status || ! $speculative_location || $speculative_location !== $location ) {
 		return array();
 	}
 
 	return array(
-		'X-Robots-Tag' => 'noindex, follow',
+		'X-Robots-Tag'  => 'noindex, follow',
+		'Cache-Control' => 'max-age=' . SPECULATIVE_REDIRECT_MAX_AGE,
 	);
 }
 
@@ -109,31 +127,31 @@ function send_redirect_headers( $headers ) {
 }
 
 /**
- * Modify the status of temporary redirects to 302 and send additional headers.
+ * Set the status of speculative redirects and send their additional headers.
  *
  * @param int    $status   The HTTP status code.
  * @param string $location The redirect location.
  * @return int The modified HTTP status code.
  */
-function filter_temporary_redirect_status( $status, $location ) {
+function filter_speculative_redirect_status( $status, $location ) {
 	// Reset for each redirect.
-	current_temporary_redirect_location( false );
+	current_speculative_redirect_location( false );
 
-	$recorded_url = pending_temporary_redirect_url();
+	$recorded_url = pending_speculative_redirect_url();
 
 	if ( ! $recorded_url || $recorded_url !== $location ) {
 		return $status;
 	}
 
 	// Each recorded redirect only applies once.
-	pending_temporary_redirect_url( false );
+	pending_speculative_redirect_url( false );
 
 	// `wp_redirect()` sanitizes the location after applying this filter.
 	$location = wp_sanitize_redirect( $location );
-	current_temporary_redirect_location( $location );
-	send_redirect_headers( get_redirect_headers( 302, $location ) );
+	current_speculative_redirect_location( $location );
+	send_redirect_headers( get_redirect_headers( SPECULATIVE_REDIRECT_STATUS, $location ) );
 
-	return 302;
+	return SPECULATIVE_REDIRECT_STATUS;
 }
 
 /**
