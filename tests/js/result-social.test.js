@@ -2,7 +2,7 @@
  * Test the values a post is shared with.
  *
  * The editor resolves the chains PHP resolves, so the previews show what a
- * network would show. PHP's chains are in `inc/social.php`, and their tests
+ * network would show. PHP's chains are in `inc/social/namespace.php`, and their tests
  * are in `Test_Social`.
  */
 
