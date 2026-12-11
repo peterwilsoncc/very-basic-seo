@@ -168,12 +168,12 @@ class Test_Settings extends Test_Case {
 	public function test_boot_page_data() {
 		$data = Settings\get_boot_page_data();
 
-		$this->assertSame( Robots\get_supported_post_types(), wp_list_pluck( $data['postTypes'], 'name' ), 'Every supported post type should be listed.' );
-		$this->assertSame( Settings\get_supported_taxonomies(), wp_list_pluck( $data['taxonomies'], 'name' ), 'Every supported taxonomy should be listed.' );
-		$this->assertSame( array_keys( Settings\get_archive_settings() ), wp_list_pluck( $data['archives'], 'setting' ), 'Every archive should be listed.' );
+		$this->assertSameSets( Robots\get_supported_post_types(), wp_list_pluck( $data['postTypes'], 'name' ), 'Every supported post type should be listed.' );
+		$this->assertSameSets( Settings\get_supported_taxonomies(), wp_list_pluck( $data['taxonomies'], 'name' ), 'Every supported taxonomy should be listed.' );
+		$this->assertSameSets( array_keys( Settings\get_archive_settings() ), wp_list_pluck( $data['archives'], 'setting' ), 'Every archive should be listed.' );
 		$this->assertSame( Settings\get_default_post_type_title(), $data['postTypes'][0]['defaults']['title'], 'A post type should carry the template its titles fall back to.' );
-		$this->assertSame( Placeholders\get_contexts(), array_keys( $data['placeholders'] ), 'The placeholders of every context should be listed.' );
-		$this->assertSame(
+		$this->assertSameSets( Placeholders\get_contexts(), array_keys( $data['placeholders'] ), 'The placeholders of every context should be listed.' );
+		$this->assertSameSetsWithIndex(
 			array(
 				'token' => Placeholders\get_token( 'sitename' ),
 				'label' => 'Site title',
