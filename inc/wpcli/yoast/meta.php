@@ -171,6 +171,7 @@ function migrate_posts( $dry_run, $overwrite, $batch_size ) {
 	$migrated  = 0;
 	$kept      = 0;
 	$canonical = 0;
+	$by_type   = array();
 
 	foreach ( array_chunk( $ids, $batch_size ) as $batch ) {
 		_prime_post_caches( $batch, false, true );
@@ -180,6 +181,11 @@ function migrate_posts( $dry_run, $overwrite, $batch_size ) {
 
 			$migrated += $result['migrated'] ? 1 : 0;
 			$kept     += $result['kept'] ? 1 : 0;
+
+			if ( $result['migrated'] ) {
+				$post_type             = get_post_type_name( $post_id );
+				$by_type[ $post_type ] = ( $by_type[ $post_type ] ?? 0 ) + 1;
+			}
 
 			if ( '' !== (string) get_post_meta( $post_id, Yoast\META_PREFIX . 'canonical', true ) ) {
 				++$canonical;
@@ -199,9 +205,25 @@ function migrate_posts( $dry_run, $overwrite, $batch_size ) {
 		$notices[] = sprintf( 'Yoast SEO holds a canonical URL for %d %s, which Very Basic SEO has no setting for.', $canonical, Utils\pluralize( 'post', $canonical ) );
 	}
 
-	report_objects( $dry_run, $migrated, $kept, 'post' );
+	report_objects( $dry_run, $migrated, $kept, 'post', $by_type );
 
 	return $notices;
+}
+
+/**
+ * Get the name of a post's type, for the breakdown a migration reports.
+ *
+ * The migration reads the meta table directly, so it reaches a post whose
+ * type is no longer registered and a meta row whose post has been deleted.
+ * Neither has a post type to name, so both are counted as unknown.
+ *
+ * @param int $post_id The post ID.
+ * @return string The post type, or `unknown`.
+ */
+function get_post_type_name( $post_id ) {
+	$post_type = get_post_type( $post_id );
+
+	return is_string( $post_type ) && '' !== $post_type ? $post_type : 'unknown';
 }
 
 /**
@@ -532,17 +554,51 @@ function get_user_ids( $keys ) {
  * @param int    $migrated Number of objects with a setting to migrate.
  * @param int    $kept     Number of objects whose settings this plugin already held.
  * @param string $noun     Name of the object, singular, eg `post`.
+ * @param int[]  $by_type  Optional. Number of objects of each type, keyed by type name.
  */
-function report_objects( $dry_run, $migrated, $kept, $noun ) {
-	$plural = Utils\pluralize( $noun, $migrated );
+function report_objects( $dry_run, $migrated, $kept, $noun, $by_type = array() ) {
+	$plural    = Utils\pluralize( $noun, $migrated );
+	$breakdown = format_breakdown( $by_type );
 
 	WPCLI\report(
 		$dry_run,
-		sprintf( 'Migrated %d %s.', $migrated, $plural ),
-		sprintf( '%d %s to migrate.', $migrated, $plural )
+		sprintf( 'Migrated %d %s%s.', $migrated, $plural, $breakdown ),
+		sprintf( '%d %s%s to migrate.', $migrated, $plural, $breakdown )
 	);
 
 	if ( $kept ) {
 		WP_CLI::log( sprintf( 'Kept the settings Very Basic SEO already holds on %d %s. Pass --overwrite to replace them.', $kept, Utils\pluralize( $noun, $kept ) ) );
 	}
+}
+
+/**
+ * Format the per-type breakdown of what a step of the migration did.
+ *
+ * A site whose objects are all of one type learns nothing from a breakdown
+ * repeating the total, so one is written only where there are several types.
+ * The largest type is named first, and two of a size are named in alphabetical
+ * order: PHP 7.4 does not sort equal values in a stable order.
+ *
+ * @param int[] $by_type Number of objects of each type, keyed by type name.
+ * @return string The breakdown, eg ` (104 post, 14 page)`, or an empty string.
+ */
+function format_breakdown( $by_type ) {
+	if ( count( $by_type ) < 2 ) {
+		return '';
+	}
+
+	uksort(
+		$by_type,
+		static function ( $a, $b ) use ( $by_type ) {
+			return array( $by_type[ $b ], $a ) <=> array( $by_type[ $a ], $b );
+		}
+	);
+
+	$parts = array();
+
+	foreach ( $by_type as $type => $count ) {
+		$parts[] = sprintf( '%d %s', $count, $type );
+	}
+
+	return sprintf( ' (%s)', implode( ', ', $parts ) );
 }

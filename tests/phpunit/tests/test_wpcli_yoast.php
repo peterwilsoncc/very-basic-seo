@@ -1209,4 +1209,50 @@ class Test_WPCLI_Yoast extends Test_Case {
 
 		$this->assertSameSets( array_intersect( $profiles, \PWCC\VeryBasicSEO\Social\Networks\get_profile_names() ), $profiles );
 	}
+
+	/**
+	 * Test the per type breakdown a migration reports.
+	 *
+	 * @dataProvider data_format_breakdown
+	 *
+	 * @param array  $by_type  Number of objects of each type, keyed by type name.
+	 * @param string $expected The breakdown.
+	 */
+	public function test_format_breakdown( $by_type, $expected ) {
+		$this->assertSame( $expected, Meta\format_breakdown( $by_type ) );
+	}
+
+	/**
+	 * Data provider for test_format_breakdown.
+	 *
+	 * @return array[] Test data.
+	 */
+	public function data_format_breakdown() {
+		return array(
+			'nothing migrated'  => array( array(), '' ),
+			'one type'          => array( array( 'post' => 123 ), '' ),
+			'the largest first' => array(
+				array(
+					'page'      => 14,
+					'post'      => 104,
+					'shortnote' => 5,
+				),
+				' (104 post, 14 page, 5 shortnote)',
+			),
+			'a size shared'     => array(
+				array(
+					'post' => 3,
+					'page' => 3,
+				),
+				' (3 page, 3 post)',
+			),
+			'an unknown type'   => array(
+				array(
+					'post'    => 2,
+					'unknown' => 7,
+				),
+				' (7 unknown, 2 post)',
+			),
+		);
+	}
 }
