@@ -829,6 +829,59 @@ class Test_Settings extends Test_Case {
 	}
 
 	/**
+	 * Test package.json declares the settings page's capability.
+	 *
+	 * `@wordpress/build` takes the capability of a page from
+	 * `wpPlugin.pages[0].capability` and bakes it into the page it generates,
+	 * so it can not be read from `Settings\CAPABILITY` at build time. The
+	 * build's documentation asks for the two to be matched by hand, which is
+	 * what this pins.
+	 *
+	 * package.json is not part of an installed plugin, which is what the
+	 * build branch is, so its absence passes.
+	 */
+	public function test_capability_declared_for_the_build() {
+		$package_file = __DIR__ . '/../../../package.json';
+
+		if ( ! file_exists( $package_file ) ) {
+			$this->markTestSkipped( 'The plugin has no package.json.' );
+		}
+
+		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Fine for the tests.
+		$package_data = json_decode( file_get_contents( $package_file ), true );
+		$page         = $package_data['wpPlugin']['pages'][0];
+
+		$this->assertSame( Settings\BOOT_PAGE_ID, $page['id'], 'The page of package.json should be the settings page.' );
+		$this->assertSame( Settings\CAPABILITY, $page['capability'], 'The capability in package.json should be the capability the settings page is registered with.' );
+	}
+
+	/**
+	 * Test the built page is generated with the settings page's capability.
+	 *
+	 * The page package.json's capability reaches is the one that takes over
+	 * the whole screen, which enforces the capability itself because it
+	 * renders outside the menu page callback flow. The plugin does not load
+	 * it, see `Settings\get_boot_page_files()`, but it is shipped, so a build
+	 * made against a stale package.json is worth catching.
+	 */
+	public function test_capability_matches_the_built_page() {
+		$page_file = Editor\get_build_dir() . 'pages/' . Settings\BOOT_PAGE_ID . '/page.php';
+
+		if ( ! file_exists( $page_file ) ) {
+			$this->markTestSkipped( 'The settings page has not been built.' );
+		}
+
+		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Fine for the tests.
+		$page = file_get_contents( $page_file );
+
+		$this->assertStringContainsString(
+			"current_user_can( '" . Settings\CAPABILITY . "' )",
+			$page,
+			'The built page should check the capability the settings page is registered with.'
+		);
+	}
+
+	/**
 	 * Test the script and styles are enqueued on the settings page.
 	 */
 	public function test_settings_assets_enqueued_on_settings_page() {
