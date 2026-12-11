@@ -200,9 +200,13 @@ function enqueue_editor_assets() {
 		true
 	);
 
+	/*
+	 * `JSON_HEX_TAG` escapes `<` and `>`, so no value the data carries, eg a
+	 * post's title, can close the script element early.
+	 */
 	wp_add_inline_script(
 		SCRIPT_HANDLE,
-		'var veryBasicSeoEditor = ' . wp_json_encode( get_editor_data() ) . ';',
+		'var veryBasicSeoEditor = ' . wp_json_encode( get_editor_data(), JSON_HEX_TAG ) . ';',
 		'before'
 	);
 
