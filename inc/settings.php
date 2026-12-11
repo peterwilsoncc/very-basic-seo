@@ -73,6 +73,12 @@ const BOOT_DATA_HANDLE = 'very-basic-seo-settings-data';
 /**
  * Capability required to access the settings page.
  *
+ * Declared a second time, as `wpPlugin.pages[0].capability` in package.json:
+ * `@wordpress/build` bakes the capability into the page it generates at build
+ * time, so it can not be read from here. The two are held in step by
+ * `Test_Settings::test_capability_matches_the_built_page()`, which is what
+ * the build's own documentation asks for.
+ *
  * @var string
  */
 const CAPABILITY = 'manage_options';
