@@ -10,7 +10,9 @@
 
 namespace PWCC\VeryBasicSEO\Schema\WebSite;
 
+use PWCC\VeryBasicSEO\MetaDescription;
 use PWCC\VeryBasicSEO\Schema;
+use PWCC\VeryBasicSEO\Titles;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit; // Exit if accessed directly.
@@ -28,6 +30,10 @@ function get_id() {
 /**
  * Get the node describing the site.
  *
+ * WordPress stores the title and the tagline with their HTML entities encoded,
+ * which a consumer of the graph does not decode, so both are converted to
+ * plain text.
+ *
  * @return array The node.
  */
 function get_node() {
@@ -35,8 +41,8 @@ function get_node() {
 		'@type'       => 'WebSite',
 		'@id'         => get_id(),
 		'url'         => Schema\get_id_base(),
-		'name'        => get_bloginfo( 'name' ),
-		'description' => get_bloginfo( 'description' ),
+		'name'        => Titles\clean_title( get_bloginfo( 'name' ) ),
+		'description' => MetaDescription\clean_description( get_bloginfo( 'description' ) ),
 		'publisher'   => array( '@id' => Schema\get_publisher_id() ),
 		'inLanguage'  => get_bloginfo( 'language' ),
 	);

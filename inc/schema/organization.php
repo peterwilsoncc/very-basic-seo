@@ -16,6 +16,7 @@ use PWCC\VeryBasicSEO\Schema;
 use PWCC\VeryBasicSEO\Schema\ImageObject;
 use PWCC\VeryBasicSEO\Settings;
 use PWCC\VeryBasicSEO\Social;
+use PWCC\VeryBasicSEO\Titles;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit; // Exit if accessed directly.
@@ -38,7 +39,7 @@ function get_id() {
 function get_name() {
 	$name = Settings\get_setting( 'organization_name' );
 
-	return is_string( $name ) && '' !== trim( $name ) ? $name : get_bloginfo( 'name' );
+	return is_string( $name ) && '' !== trim( $name ) ? $name : Titles\clean_title( get_bloginfo( 'name' ) );
 }
 
 /**

@@ -15,6 +15,7 @@
 namespace PWCC\VeryBasicSEO\Schema\ImageObject;
 
 use PWCC\VeryBasicSEO\Schema\WebPage;
+use PWCC\VeryBasicSEO\Titles;
 use WP_Post;
 use WP_User;
 
@@ -84,7 +85,7 @@ function get_avatar_node( $user, $id, $size ) {
 		'@id'        => $id,
 		'url'        => $url,
 		'contentUrl' => $url,
-		'caption'    => $user->display_name,
+		'caption'    => Titles\clean_title( $user->display_name ),
 	);
 }
 
