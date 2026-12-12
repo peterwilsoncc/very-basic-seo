@@ -76,7 +76,7 @@ const DEFAULT_VALUE = 'default';
  * the fields without it would give the sidebar rows that cannot be edited.
  */
 function bootstrap() {
-	if ( ! is_supported() || ! Editor\has_build() ) {
+	if ( ! is_active() ) {
 		return;
 	}
 
@@ -92,6 +92,20 @@ function bootstrap() {
  */
 function is_supported() {
 	return function_exists( 'wp_register_entity_fields' );
+}
+
+/**
+ * Whether the plugin's settings are registered as fields of the post.
+ *
+ * What `bootstrap()` registers them on, and what the editor is told so it
+ * knows whether to put the settings in a modal of its own instead. The two
+ * have to answer alike: were the editor told the settings are fields where
+ * none had been registered, they would have nowhere to be edited at all.
+ *
+ * @return bool Whether the settings are fields.
+ */
+function is_active() {
+	return is_supported() && Editor\has_build();
 }
 
 /**
@@ -328,11 +342,17 @@ function add_form_filters() {
  * Discussion: each is summarised in a word or two, and opens the settings
  * that are read together.
  *
+ * The configuration is not type checked against `WP_View_Config_Data`: the
+ * Gutenberg plugin filters the configuration with a class of its own,
+ * `Gutenberg_View_Config_Data`, which carries the same methods without
+ * extending the class WordPress ships. Checking for the method the rows are
+ * added with takes the configuration from either.
+ *
  * @param WP_View_Config_Data $data The view configuration of the post type.
  * @return WP_View_Config_Data The view configuration, with the plugin's rows.
  */
 function filter_view_config( $data ) {
-	if ( ! $data instanceof WP_View_Config_Data ) {
+	if ( ! is_object( $data ) || ! method_exists( $data, 'merge' ) ) {
 		return $data;
 	}
 
