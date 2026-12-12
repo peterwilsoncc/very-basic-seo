@@ -133,7 +133,7 @@ function get_editor_data() {
 	}
 
 	return array(
-		'hasEntityFields'      => Fields\is_supported(),
+		'hasEntityFields'      => Fields\is_active(),
 		'postTypeRobots'       => $post_type_robots,
 		'siteDiscouraged'      => Robots\does_site_discourage_search_indexing(),
 		'postTypeTitles'       => $post_type_titles,
