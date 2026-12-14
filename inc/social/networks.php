@@ -104,6 +104,13 @@ function get_profiles() {
 			'handle_pattern' => '',
 			'handle_format'  => '',
 		),
+		'github'    => array(
+			'label'          => __( 'GitHub URL', 'very-basic-seo' ),
+			'site_tag'       => '',
+			'author_tag'     => '',
+			'handle_pattern' => '',
+			'handle_format'  => '',
+		),
 		'wikipedia' => array(
 			'label'          => __( 'Wikipedia URL', 'very-basic-seo' ),
 			'site_tag'       => '',

@@ -44,6 +44,7 @@ class Test_Social_User_Accounts extends Test_Case {
 		'instagram' => 'very_basic_seo_instagram',
 		'linkedin'  => 'very_basic_seo_linkedin',
 		'youtube'   => 'very_basic_seo_youtube',
+		'github'    => 'very_basic_seo_github',
 		'wikipedia' => 'very_basic_seo_wikipedia',
 	);
 

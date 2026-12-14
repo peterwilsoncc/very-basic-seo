@@ -423,7 +423,7 @@ function first_value( $first, $first_key, $second, $second_key ) {
  *
  * This plugin holds the URL of each profile. Yoast SEO holds a URL for most
  * of them, a handle for X, and a list of URLs it does not name a network for,
- * which is where a Bluesky profile is found.
+ * which is where a Bluesky or GitHub profile is found.
  *
  * @param array    $social  The `wpseo_social` option.
  * @param string[] $notices Notices gathered so far. Passed by reference.
@@ -454,6 +454,11 @@ function build_profiles( $social, &$notices ) {
 
 		if ( '' === ( $profiles['bluesky'] ?? '' ) && preg_match( '/(^|\.)(bsky\.app|bsky\.social)$/i', $host ) ) {
 			$profiles['bluesky'] = trim( $url );
+			continue;
+		}
+
+		if ( '' === ( $profiles['github'] ?? '' ) && preg_match( '/(^|\.)github\.com$/i', $host ) ) {
+			$profiles['github'] = trim( $url );
 			continue;
 		}
 

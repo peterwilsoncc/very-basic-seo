@@ -54,6 +54,7 @@ class Test_Social_Networks extends Test_Case {
 		'instagram',
 		'linkedin',
 		'youtube',
+		'github',
 		'wikipedia',
 	);
 
