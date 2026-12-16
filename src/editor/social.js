@@ -32,6 +32,7 @@ import { useInstanceId } from '@wordpress/compose';
 import { store as coreStore } from '@wordpress/core-data';
 import { useSelect } from '@wordpress/data';
 import { store as editorStore } from '@wordpress/editor';
+import { applyFilters } from '@wordpress/hooks';
 import { __, sprintf } from '@wordpress/i18n';
 
 /**
@@ -98,30 +99,73 @@ export function useSocialResult( values, result, edited ) {
 		edited,
 		result.description
 	);
-	const ogImage = getSharedImage( [
+	const defaultOgImage = getSharedImage( [
 		ownImage,
 		featuredImage,
 		getPostTypeImage( postType ),
 		getDefaultImage(),
 		site?.site_icon_url,
 	] );
+	const defaultCardType = getCardType( values.twitter_card );
+
+	const images = useSelect(
+		( select ) => {
+			const shared = {
+				ogImage: defaultOgImage,
+				cardType: defaultCardType,
+				cardImage: '',
+			};
+
+			/**
+			 * Filters the image and the card the previews show.
+			 *
+			 * The JavaScript half of the `very_basic_seo_open_graph_tags` and
+			 * `very_basic_seo_card_tags` filters: a site that changes the tags
+			 * in PHP, for instance to share a generated image, changes the
+			 * previews here so they keep showing what a network would show.
+			 *
+			 * It runs inside `useSelect()`, so a callback reading a store
+			 * with `context.select` updates the previews when that store
+			 * changes. Return a new object rather than changing the one given.
+			 *
+			 * @param {Object}                           shared           What the post is shared with.
+			 * @param {string}                           shared.ogImage   URL of the Open Graph image.
+			 * @param {string}                           shared.cardType  The card type, eg `summary`.
+			 * @param {string}                           shared.cardImage URL of the card's own image, empty to show the Open Graph image.
+			 * @param {Object}                           context          The post.
+			 * @param {(store: Object|string) => Object} context.select   The registry's `select()`.
+			 * @param {Object}                           context.values   The post's settings, keyed by setting name.
+			 * @param {string}                           context.postType The post type.
+			 */
+			return applyFilters( 'veryBasicSeo.socialPreview', shared, {
+				select,
+				values,
+				postType,
+			} );
+		},
+		[ defaultOgImage, defaultCardType, values, postType ]
+	);
 
 	return {
 		url: permalink || site?.url || '',
 		og: {
 			title: ogTitle,
 			description: ogDescription,
-			image: ogImage,
+			image: images.ogImage,
 		},
 		card: {
-			type: getCardType( values.twitter_card ),
+			type: images.cardType,
 			title: getSharedValue( values.twitter_title, edited, ogTitle ),
 			description: getSharedValue(
 				values.twitter_description,
 				edited,
 				ogDescription
 			),
-			image: getSharedImage( [ cardImage, ogImage ] ),
+			image: getSharedImage( [
+				cardImage,
+				images.cardImage,
+				images.ogImage,
+			] ),
 		},
 	};
 }
