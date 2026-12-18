@@ -107,18 +107,23 @@ function get_redirect_headers( $status, $location ) {
 }
 
 /**
- * Send additional redirect headers.
+ * Send the additional headers of a redirect.
  *
- * Headers are not sent if output has started.
+ * The headers are the ones `get_redirect_headers()` gives for the redirect,
+ * so a header is sent as the plugin built it rather than as a caller named
+ * it.
  *
- * @param string[] $headers Header values keyed by header name.
+ * Nothing is sent if output has started.
+ *
+ * @param int    $status   The HTTP status code.
+ * @param string $location The sanitized redirect location.
  */
-function send_redirect_headers( $headers ) {
+function send_redirect_headers( $status, $location ) {
 	if ( headers_sent() ) {
 		return;
 	}
 
-	foreach ( $headers as $name => $value ) {
+	foreach ( get_redirect_headers( $status, $location ) as $name => $value ) {
 		header( "{$name}: {$value}" );
 	}
 }
@@ -146,7 +151,7 @@ function filter_speculative_redirect_status( $status, $location ) {
 	// `wp_redirect()` sanitizes the location after applying this filter.
 	$location = wp_sanitize_redirect( $location );
 	current_speculative_redirect_location( $location );
-	send_redirect_headers( get_redirect_headers( SPECULATIVE_REDIRECT_STATUS, $location ) );
+	send_redirect_headers( SPECULATIVE_REDIRECT_STATUS, $location );
 
 	return SPECULATIVE_REDIRECT_STATUS;
 }
