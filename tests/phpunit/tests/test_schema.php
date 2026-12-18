@@ -118,6 +118,22 @@ class Test_Schema extends Test_Case {
 	}
 
 	/**
+	 * Test the site's title and tagline are plain text.
+	 *
+	 * WordPress stores both with their HTML entities encoded, which a consumer
+	 * of the graph does not decode.
+	 */
+	public function test_website_node_is_plain_text() {
+		$this->set_option( 'blogname', 'Tom &amp; Jerry&#039;s &quot;Site&quot;' );
+		$this->set_option( 'blogdescription', 'I&#039;m a &quot;tagline&quot; &amp; nothing more.' );
+
+		$website = $this->get_node( $this->get_graph(), 'WebSite' );
+
+		$this->assertSame( 'Tom & Jerry\'s "Site"', $website['name'] );
+		$this->assertSame( 'I\'m a "tagline" & nothing more.', $website['description'] );
+	}
+
+	/**
 	 * Test the website is published by the node describing who the site is.
 	 */
 	public function test_website_publisher() {
@@ -161,6 +177,17 @@ class Test_Schema extends Test_Case {
 		$organization = $this->get_node( $this->get_graph(), 'Organization' );
 
 		$this->assertSame( 'A Site', $organization['name'] );
+	}
+
+	/**
+	 * Test an organisation named by the site's title is plain text.
+	 */
+	public function test_organization_name_from_the_site_is_plain_text() {
+		$this->set_option( 'blogname', 'Tom &amp; Jerry&#039;s &quot;Site&quot;' );
+
+		$organization = $this->get_node( $this->get_graph(), 'Organization' );
+
+		$this->assertSame( 'Tom & Jerry\'s "Site"', $organization['name'] );
 	}
 
 	/**
@@ -216,6 +243,34 @@ class Test_Schema extends Test_Case {
 		$this->assertSame( 'ImageObject', $person['image']['@type'] );
 		$this->assertSame( get_avatar_url( self::$ids['user'], array( 'size' => Person\IMAGE_SIZE ) ), $person['image']['url'] );
 		$this->assertSame( 'A Person', $person['image']['caption'] );
+	}
+
+	/**
+	 * Test a person's name is plain text.
+	 *
+	 * WordPress stores a display name with its ampersands and angle brackets
+	 * encoded.
+	 */
+	public function test_person_name_is_plain_text() {
+		$user_id = self::factory()->user->create(
+			array(
+				'role'         => 'author',
+				'display_name' => 'Tom & Jerry',
+			)
+		);
+
+		$this->set_settings(
+			array(
+				'site_represents' => 'person',
+				'person_user_id'  => $user_id,
+			)
+		);
+
+		$person = $this->get_node( $this->get_graph(), 'Person' );
+
+		$this->assertSame( 'Tom &amp; Jerry', get_userdata( $user_id )->display_name, 'The display name should be stored encoded.' );
+		$this->assertSame( 'Tom & Jerry', $person['name'] );
+		$this->assertSame( 'Tom & Jerry', $person['image']['caption'] );
 	}
 
 	/**
@@ -514,7 +569,8 @@ class Test_Schema extends Test_Case {
 	 * Test the graph is pretty printed and cannot close its own element.
 	 */
 	public function test_graph_is_readable() {
-		$this->set_option( 'blogname', 'A <script></script> & Site' );
+		// The title as WordPress stores it, with its HTML entities encoded.
+		$this->set_option( 'blogname', 'A &lt;script&gt;&lt;/script&gt; &amp; Site' );
 
 		$encoded = $this->get_encoded_graph();
 

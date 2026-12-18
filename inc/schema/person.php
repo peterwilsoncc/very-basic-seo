@@ -26,6 +26,7 @@ use PWCC\VeryBasicSEO\Schema;
 use PWCC\VeryBasicSEO\Schema\ImageObject;
 use PWCC\VeryBasicSEO\Settings;
 use PWCC\VeryBasicSEO\Social;
+use PWCC\VeryBasicSEO\Titles;
 use WP_Post;
 use WP_User;
 
@@ -95,7 +96,7 @@ function get_node( $user ) {
 	$node = array(
 		'@type' => 'Person',
 		'@id'   => get_id( $user ),
-		'name'  => $user->display_name,
+		'name'  => Titles\clean_title( $user->display_name ),
 		'url'   => get_id_base( $user ),
 	);
 
@@ -152,7 +153,7 @@ const IMAGE_SIZE = 512;
  */
 function get_image( $user ) {
 	$image_id = is_represented( $user ) ? (int) Settings\get_setting( 'person_image' ) : 0;
-	$image    = ImageObject\get_node( $image_id, get_image_id( $user ), $user->display_name );
+	$image    = ImageObject\get_node( $image_id, get_image_id( $user ), Titles\clean_title( $user->display_name ) );
 
 	if ( $image ) {
 		return $image;
