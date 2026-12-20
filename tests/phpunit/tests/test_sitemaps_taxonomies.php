@@ -7,6 +7,8 @@
 
 namespace PWCC\VeryBasicSEO\Tests;
 
+use PWCC\VeryBasicSEO\DataStore;
+use PWCC\VeryBasicSEO\Robots;
 use PWCC\VeryBasicSEO\Sitemaps\Taxonomies;
 
 /**
@@ -383,9 +385,9 @@ class Test_Sitemaps_Taxonomies extends Test_Case {
 	/**
 	 * Test the taxonomy sitemap query filters the terms with a subquery.
 	 *
-	 * The term meta table is read once by its indexed meta_key column, and is
-	 * not joined, so the cost doesn't grow with the amount of other term meta
-	 * and the terms need no deduplicating.
+	 * The robots index is read once by its covering index, and is not joined,
+	 * so the cost doesn't grow with the amount of term meta a site holds and
+	 * the terms need no deduplicating. The term meta is not read at all.
 	 *
 	 * @dataProvider data_taxonomy_query_uses_subquery
 	 *
@@ -398,12 +400,18 @@ class Test_Sitemaps_Taxonomies extends Test_Case {
 		$this->set_option( 'very_basic_seo', array( 'noindex_taxonomies' => $noindex_taxonomies ) );
 		wp_cache_flush();
 
-		$queries = array();
+		$index = DataStore\get_table_name();
+
+		$queries      = array();
+		$meta_queries = array();
 		add_filter(
 			'query',
-			static function ( $query ) use ( &$queries, $wpdb ) {
-				if ( str_contains( $query, $wpdb->termmeta ) ) {
+			static function ( $query ) use ( &$queries, &$meta_queries, $wpdb, $index ) {
+				if ( str_contains( $query, $index ) ) {
 					$queries[] = $query;
+				}
+				if ( str_contains( $query, $wpdb->termmeta ) ) {
+					$meta_queries[] = $query;
 				}
 				return $query;
 			}
@@ -411,10 +419,11 @@ class Test_Sitemaps_Taxonomies extends Test_Case {
 
 		$this->get_taxonomy_sitemap_urls( self::TAXONOMY );
 
-		$this->assertCount( 1, $queries, 'Only the sitemap query should reference the term meta table.' );
-		$this->assertStringContainsString( "{$expected} ( SELECT 1 FROM {$wpdb->termmeta}", $queries[0], 'The terms should be filtered by a subquery.' );
-		$this->assertStringContainsString( 'very_basic_seo_robots.meta_key', $queries[0], 'The subquery should read the term meta by its key.' );
-		$this->assertStringNotContainsString( "JOIN {$wpdb->termmeta}", $queries[0], 'The query should not join the term meta table.' );
+		$this->assertCount( 0, $meta_queries, 'The sitemap should not read the term meta at all.' );
+		$this->assertNotEmpty( $queries, 'The sitemap should read the robots index.' );
+		$this->assertStringContainsString( "{$expected} ( SELECT 1 FROM {$index}", $queries[0], 'The terms should be filtered by a subquery.' );
+		$this->assertStringContainsString( 'very_basic_seo_robots.directive', $queries[0], 'The subquery should read the index by its directive.' );
+		$this->assertStringNotContainsString( "JOIN {$index}", $queries[0], 'The query should not join the robots index.' );
 		$this->assertStringNotContainsString( 'DISTINCT', $queries[0], 'The query should not need deduplicating.' );
 	}
 

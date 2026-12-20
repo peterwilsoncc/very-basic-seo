@@ -5,7 +5,7 @@
  * Terms hidden from search engines are excluded from the taxonomy sitemaps,
  * either by their own setting or their taxonomy's default. The queries are
  * flagged in `filter_taxonomies_query_args()` and filtered in
- * `filter_term_clauses()`.
+ * `filter_term_clauses()`, which reads the plugin's data store.
  *
  * Post formats store no settings of their own: their sitemap is removed
  * outright by the post format archive setting, see
@@ -16,6 +16,7 @@
 
 namespace PWCC\VeryBasicSEO\Sitemaps\Taxonomies;
 
+use PWCC\VeryBasicSEO\DataStore;
 use PWCC\VeryBasicSEO\Robots;
 use PWCC\VeryBasicSEO\Settings;
 
@@ -84,10 +85,13 @@ function filter_taxonomies_query_args( $args, $taxonomy ) {
 /**
  * Filter a flagged term query by the terms' robots settings.
  *
- * Uses a correlated `EXISTS` or `NOT EXISTS` subquery, as the post type
- * sitemaps do, rather than the meta query the arguments could carry. A meta
- * query joins the term meta table, and `wp_count_terms()` counts the rows of
- * the join rather than the terms:
+ * Asks the plugin's data store rather than the term meta, with a correlated
+ * subquery rather than the meta query the arguments could carry: see
+ * `inc/data-store.php` for the measurements behind both choices.
+ *
+ * A meta query is not an option here whatever it cost. It joins the term meta
+ * table, and `wp_count_terms()` then counts the rows of the join rather than
+ * the terms:
  *
  * - Excluding the noindexed terms needs a term with no setting at all to
  *   match, which a meta query can only express as `NOT EXISTS` OR `= index`.
@@ -95,14 +99,11 @@ function filter_taxonomies_query_args( $args, $taxonomy ) {
  *   a term is counted once for every meta row it holds. Measured on 20,000
  *   terms carrying five other meta rows each, the count came back 88,400
  *   rather than 18,000: Core would have listed 45 sitemap pages where there
- *   were 9, the rest of them empty. The subquery also ran the count in a
- *   sixth of the time.
+ *   were 9, the rest of them empty.
  * - Including only the indexed terms is a single `INNER JOIN`, which counts a
  *   term once for each duplicate setting it holds.
  *
- * The subquery reads the term meta table once by the indexed meta_key column,
- * so its cost doesn't grow with the amount of other term meta, and it adds no
- * join for `DISTINCT` or `GROUP BY` to undo.
+ * The subquery adds no join for `DISTINCT` or `GROUP BY` to undo.
  *
  * @param string[] $clauses    The clauses of the term query.
  * @param string[] $taxonomies The taxonomies being queried.
@@ -110,23 +111,17 @@ function filter_taxonomies_query_args( $args, $taxonomy ) {
  * @return string[] The modified clauses.
  */
 function filter_term_clauses( $clauses, $taxonomies, $args ) {
-	global $wpdb;
+	$exclude = ! empty( $args[ EXCLUDE_NOINDEXED_QUERY_VAR ] );
+	$include = ! empty( $args[ INCLUDE_INDEXED_QUERY_VAR ] );
 
-	$noindex = Robots\get_directive_storage( 'noindex' );
-
-	if ( ! empty( $args[ EXCLUDE_NOINDEXED_QUERY_VAR ] ) ) {
-		$clauses['where'] .= $wpdb->prepare(
-			" AND NOT EXISTS ( SELECT 1 FROM {$wpdb->termmeta} AS very_basic_seo_robots WHERE very_basic_seo_robots.term_id = t.term_id AND very_basic_seo_robots.meta_key = %s AND very_basic_seo_robots.meta_value = %s )",
-			$noindex['meta_key_name'],
-			$noindex['set']
-		);
-	} elseif ( ! empty( $args[ INCLUDE_INDEXED_QUERY_VAR ] ) ) {
-		$clauses['where'] .= $wpdb->prepare(
-			" AND EXISTS ( SELECT 1 FROM {$wpdb->termmeta} AS very_basic_seo_robots WHERE very_basic_seo_robots.term_id = t.term_id AND very_basic_seo_robots.meta_key = %s AND very_basic_seo_robots.meta_value = %s )",
-			$noindex['meta_key_name'],
-			$noindex['unset']
-		);
+	if ( ! $exclude && ! $include ) {
+		return $clauses;
 	}
+
+	$noindex   = Robots\get_directive_storage( 'noindex' );
+	$directive = $exclude ? $noindex['set'] : $noindex['unset'];
+
+	$clauses['where'] .= DataStore\get_exists_clause( 'term', $directive, 't', 'term_id', $include );
 
 	return $clauses;
 }

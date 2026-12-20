@@ -91,6 +91,32 @@ abstract class Test_Case extends WP_UnitTestCase {
 	public $response_headers = null;
 
 	/**
+	 * Leave the next test class an empty robots index.
+	 *
+	 * The suite empties the core tables between classes with direct SQL, so
+	 * the hooks keeping the index in step never run and it is left holding
+	 * rows for objects that are gone. Those IDs are handed out again to the
+	 * next class's fixtures, which would inherit a setting they never asked
+	 * for.
+	 *
+	 * It has to happen here rather than before a class: `set_up_before_class()`
+	 * reconnects to the database, which throws away anything uncommitted, and
+	 * by the time it has reconnected it has also created the class's own
+	 * shared fixtures, which should keep their rows. On a real site the
+	 * equivalent of this is the reindex command, see `inc/wpcli/robots.php`.
+	 */
+	public static function tear_down_after_class() {
+		global $wpdb;
+
+		parent::tear_down_after_class();
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- The plugin's own table, which nothing caches.
+		$wpdb->query( "DELETE FROM {$wpdb->prefix}very_basic_seo_robots" );
+
+		self::commit_transaction();
+	}
+
+	/**
 	 * Set up each test.
 	 *
 	 * - Two posts per page and five comments per page.

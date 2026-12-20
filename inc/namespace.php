@@ -22,6 +22,7 @@ function bootstrap() {
 	MetaDescription\bootstrap();
 	Titles\bootstrap();
 	Robots\bootstrap();
+	DataStore\bootstrap();
 	Terms\bootstrap();
 	Social\bootstrap();
 	Schema\bootstrap();
