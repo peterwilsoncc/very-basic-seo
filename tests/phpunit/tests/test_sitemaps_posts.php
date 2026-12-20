@@ -7,6 +7,7 @@
 
 namespace PWCC\VeryBasicSEO\Tests;
 
+use PWCC\VeryBasicSEO\DataStore;
 use PWCC\VeryBasicSEO\Sitemaps\Posts;
 
 /**
@@ -177,7 +178,7 @@ class Test_Sitemaps_Posts extends Test_Case {
 	 * Test a shown post type's sitemap excludes noindexed posts in the query.
 	 *
 	 * The query uses a `NOT EXISTS` condition rather than joining the post
-	 * meta table, and the posts' meta isn't queried separately. The condition
+	 * robots index, and the posts' meta isn't read at all. The condition
 	 * quotes the posts table's ID column so WP_Query's cache key for `ids`
 	 * queries isn't changed by it.
 	 */
@@ -208,12 +209,24 @@ class Test_Sitemaps_Posts extends Test_Case {
 
 		$this->get_post_type_sitemap_urls( 'post' );
 
+		$index = DataStore\get_table_name();
+
 		$this->assertCount( 1, $requests, 'There should be one posts query.' );
-		$this->assertStringContainsString( "NOT EXISTS ( SELECT 1 FROM {$wpdb->postmeta}", $requests[0], 'The query should exclude noindexed posts with a NOT EXISTS condition.' );
-		$this->assertStringContainsString( "very_basic_seo_robots.post_id = {$wpdb->posts}.`ID` AND", $requests[0], 'The condition should quote the ID column.' );
-		$this->assertStringNotContainsString( "JOIN {$wpdb->postmeta}", $requests[0], 'The query should not join the post meta table.' );
+		$this->assertStringContainsString( "NOT EXISTS ( SELECT 1 FROM {$index}", $requests[0], 'The query should exclude noindexed posts with a NOT EXISTS condition.' );
+		$this->assertStringContainsString( "very_basic_seo_robots.object_id = `{$wpdb->posts}`.`ID` )", $requests[0], 'The condition should quote the ID column.' );
+
+		/*
+		 * Only within the condition: Core's own ORDER BY names the column
+		 * unquoted, and always has. What matters is that the condition adds
+		 * no second reference for the cache key's search and replace to find.
+		 */
+		preg_match( '/AND NOT EXISTS \(.*?\)/', $requests[0], $condition );
+
+		$this->assertNotEmpty( $condition, 'The condition should be in the query.' );
+		$this->assertStringNotContainsString( "{$wpdb->posts}.ID", $condition[0], 'The condition should not name the ID column unquoted.' );
+		$this->assertStringNotContainsString( "JOIN {$index}", $requests[0], 'The query should not join the robots index.' );
 		$this->assertStringNotContainsString( 'GROUP BY', $requests[0], 'The query should not be grouped.' );
-		$this->assertCount( 1, $meta_queries, 'Only the sitemap query should reference the post meta table.' );
+		$this->assertCount( 0, $meta_queries, 'The sitemap should not read the post meta at all.' );
 	}
 
 	/**
@@ -325,10 +338,10 @@ class Test_Sitemaps_Posts extends Test_Case {
 	}
 
 	/**
-	 * Test a hidden post type's sitemap doesn't query each post's meta.
+	 * Test a hidden post type's sitemap doesn't query any post's meta.
 	 *
-	 * The query only includes posts with the index setting, so the posts'
-	 * robots settings aren't checked.
+	 * The query asks the robots index for the posts with the index setting,
+	 * so no post's meta is read, the listed posts' included.
 	 */
 	public function test_hidden_post_type_meta_not_queried_per_post() {
 		global $wpdb;
@@ -349,7 +362,7 @@ class Test_Sitemaps_Posts extends Test_Case {
 
 		$this->get_post_type_sitemap_urls( 'post' );
 
-		$this->assertCount( 1, $meta_queries, 'Only the sitemap query should reference the post meta table.' );
+		$this->assertCount( 0, $meta_queries, 'The sitemap should not read the post meta at all.' );
 	}
 
 	/**

@@ -39,6 +39,13 @@ tests_add_filter( 'muplugins_loaded', '_pwcc_tests_manually_load_plugin' );
 // Start up the WP testing environment.
 require "{$_pwcc_tests_directory}/includes/bootstrap.php";
 
+/*
+ * Start the run with an empty robots index. Each test class empties it again
+ * when it is done, see `PWCC\VeryBasicSEO\Tests\Test_Case`, but a run that
+ * ended badly can leave rows behind for this one to inherit.
+ */
+$GLOBALS['wpdb']->query( 'DELETE FROM ' . PWCC\VeryBasicSEO\DataStore\get_table_name() );
+
 // Base test case.
 require_once __DIR__ . '/includes/class-test-case.php';
 require_once __DIR__ . '/includes/class-social-test-case.php';

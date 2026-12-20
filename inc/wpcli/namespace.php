@@ -32,11 +32,13 @@ function bootstrap() {
 		return;
 	}
 
+	require_once __DIR__ . '/robots.php';
 	require_once __DIR__ . '/yoast/namespace.php';
 	require_once __DIR__ . '/yoast/templates.php';
 	require_once __DIR__ . '/yoast/settings.php';
 	require_once __DIR__ . '/yoast/meta.php';
 
+	Robots\register_commands();
 	Yoast\register_commands();
 }
 
