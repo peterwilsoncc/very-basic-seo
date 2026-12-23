@@ -24,6 +24,7 @@ use PWCC\VeryBasicSEO\Schema;
 use PWCC\VeryBasicSEO\Schema\ImageObject;
 use PWCC\VeryBasicSEO\Schema\Person;
 use PWCC\VeryBasicSEO\Schema\WebSite;
+use PWCC\VeryBasicSEO\Titles;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit; // Exit if accessed directly.
@@ -73,7 +74,7 @@ function get_node() {
 		'@type'       => get_type(),
 		'@id'         => get_id(),
 		'url'         => get_id(),
-		'name'        => wp_get_document_title(),
+		'name'        => Titles\clean_title( wp_get_document_title() ),
 		'description' => MetaDescription\get_meta_description(),
 		'isPartOf'    => array( '@id' => WebSite\get_id() ),
 		'inLanguage'  => get_bloginfo( 'language' ),
