@@ -191,8 +191,15 @@ function get_rendered_title( $post ) {
  * Core builds the title of a request this returns nothing for, as it does
  * without the plugin.
  *
+ * The title is escaped. Core returns a title from `pre_get_document_title` as
+ * it is, without the escaping it gives a title it builds, and prints it in the
+ * `<title>` element. The title is plain text, with its HTML entities decoded,
+ * so a title holding `&lt;/title&gt;` as text would otherwise close the
+ * element. Code reading `wp_get_document_title()` gets escaped HTML, as it does
+ * from Core, and converts it back to plain text where it needs text.
+ *
  * @param string $title The document title, an empty string by default.
- * @return string The document title.
+ * @return string The document title, escaped for HTML.
  */
 function filter_document_title( $title ) {
 	if ( is_string( $title ) && '' !== $title ) {
@@ -200,7 +207,7 @@ function filter_document_title( $title ) {
 		return $title;
 	}
 
-	return get_document_title();
+	return esc_html( get_document_title() );
 }
 
 /**

@@ -7,6 +7,8 @@
 
 namespace PWCC\VeryBasicSEO\Tests;
 
+use PWCC\VeryBasicSEO\Titles;
+
 /**
  * Test the structured data of an archive.
  *
@@ -110,7 +112,7 @@ class Test_Schema_Archives extends Test_Case {
 		$this->assertNotNull( $page, 'An archive lists the site\'s posts.' );
 		$this->assertSame( home_url( $path ), $page['@id'], 'The archive is identified by its own URL.' );
 		$this->assertSame( home_url( $path ), $page['url'] );
-		$this->assertSame( wp_get_document_title(), $page['name'] );
+		$this->assertSame( Titles\clean_title( wp_get_document_title() ), $page['name'] );
 		$this->assertSame( get_bloginfo( 'language' ), $page['inLanguage'] );
 	}
 
@@ -225,7 +227,7 @@ class Test_Schema_Archives extends Test_Case {
 		$this->assertNotNull( $page, 'An author archive is read for the person.' );
 		$this->assertSame( $url, $page['@id'] );
 		$this->assertSame( $url, $page['url'] );
-		$this->assertSame( wp_get_document_title(), $page['name'] );
+		$this->assertSame( Titles\clean_title( wp_get_document_title() ), $page['name'] );
 		$this->assertNull( $this->get_node( $graph, 'CollectionPage' ), 'A profile is not a collection.' );
 	}
 

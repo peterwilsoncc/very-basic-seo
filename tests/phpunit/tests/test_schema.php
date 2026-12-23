@@ -9,6 +9,7 @@ namespace PWCC\VeryBasicSEO\Tests;
 
 use PWCC\VeryBasicSEO\Schema\Person;
 use PWCC\VeryBasicSEO\Social;
+use PWCC\VeryBasicSEO\Titles;
 
 /**
  * Test the structured data.
@@ -291,7 +292,7 @@ class Test_Schema extends Test_Case {
 		$this->assertNotNull( $page, 'A front page listing posts is a collection.' );
 		$this->assertSame( home_url( '/' ), $page['@id'], 'A page is identified by its own URL.' );
 		$this->assertSame( home_url( '/' ), $page['url'] );
-		$this->assertSame( wp_get_document_title(), $page['name'], 'The page is named by the title the plugin renders.' );
+		$this->assertSame( Titles\clean_title( wp_get_document_title() ), $page['name'], 'The page is named by the title the plugin renders, as plain text.' );
 		$this->assertSame( get_bloginfo( 'language' ), $page['inLanguage'] );
 	}
 

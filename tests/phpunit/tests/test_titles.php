@@ -722,6 +722,9 @@ class Test_Titles extends Test_Case {
 	 * HTML is removed last, after the placeholders are replaced: markup in the
 	 * value of a placeholder is removed as markup in a template is.
 	 *
+	 * The title is returned escaped, as Core escapes a title it builds: an
+	 * entity decoded with the markup is encoded again.
+	 *
 	 * @dataProvider data_document_title_html_removed
 	 *
 	 * @param int    $post_id  ID of the post to request, a key of the fixtures.
@@ -742,10 +745,10 @@ class Test_Titles extends Test_Case {
 	 */
 	public function data_document_title_html_removed() {
 		return array(
-			'markup in the post title'    => array( 'html_post', '%%title%%', 'A bold & brash title' ),
+			'markup in the post title'    => array( 'html_post', '%%title%%', 'A bold &amp; brash title' ),
 			'markup in the template'      => array( 'post', '<em>%%title%%</em>', 'A post title' ),
 			'a script in the template'    => array( 'post', '%%title%% <script>alert(1)</script>', 'A post title' ),
-			'an entity in the template'   => array( 'post', '%%title%% &amp; more', 'A post title & more' ),
+			'an entity in the template'   => array( 'post', '%%title%% &amp; more', 'A post title &amp; more' ),
 			'a comment in the template'   => array( 'post', '%%title%% <!-- a comment -->', 'A post title' ),
 			'whitespace left by the tags' => array( 'post', "<p>%%title%%</p>\n<p>more</p>", 'A post title more' ),
 		);

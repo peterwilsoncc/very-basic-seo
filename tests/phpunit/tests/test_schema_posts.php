@@ -9,6 +9,7 @@ namespace PWCC\VeryBasicSEO\Tests;
 
 use PWCC\VeryBasicSEO\Schema;
 use PWCC\VeryBasicSEO\Social;
+use PWCC\VeryBasicSEO\Titles;
 use PWCC\VeryBasicSEO\Settings;
 
 /**
@@ -369,7 +370,7 @@ class Test_Schema_Posts extends Test_Case {
 
 		$this->assertSame( $url, $page['@id'], 'A page is identified by its own URL.' );
 		$this->assertSame( $url, $page['url'] );
-		$this->assertSame( wp_get_document_title(), $page['name'] );
+		$this->assertSame( 'A post & its title - ' . get_bloginfo( 'name' ), $page['name'], 'The page should be named by its title as plain text.' );
 		$this->assertSame( '2025-06-15T00:00:00+00:00', $page['datePublished'] );
 		$this->assertArrayNotHasKey( 'about', $page, 'A post is about its own subject, not the site owner.' );
 	}
@@ -540,7 +541,7 @@ class Test_Schema_Posts extends Test_Case {
 
 		$this->assertNotNull( $page, 'The page is still a page of the site.' );
 		$this->assertSame( wp_get_canonical_url(), $page['@id'], 'The page is identified by its own canonical URL.' );
-		$this->assertSame( wp_get_document_title(), $page['name'] );
+		$this->assertSame( Titles\clean_title( wp_get_document_title() ), $page['name'] );
 		$this->assertNotNull( $this->get_node( $graph, 'WebSite' ), 'The site is described beside it.' );
 	}
 
